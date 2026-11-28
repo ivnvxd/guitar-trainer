@@ -81,20 +81,34 @@
     if (A.metronomeRunning) { toggle.firstChild.textContent = 'Stop'; bpmOut.value = A.metronomeBpm; A.metronomeView(drawDots, opts()); }
     return () => { document.removeEventListener('keydown', onKey); A.metronomeView(null); };
   }
-  // The metronome keeps its click when you open another page. A small bar then shows its tempo, opens the
-  // metronome and stops it.
+  // The metronome keeps its click when you open another page. A small bar then changes its tempo, opens the
+  // metronome and stops it. The tempo works as in the Library: a tap is one beat per minute, a held button runs,
+  // and the number can be typed.
   const clickBar = { el: null };
   function showClickBar() {
     const on = A.metronomeRunning && !location.hash.startsWith('#/tools/metronome');
     if (on && !clickBar.el) {
-      clickBar.bpm = h('b', { class: 'play-bar-chord' });
+      const setBpm = v => {
+        const bpm = Math.max(40, Math.min(220, Math.round(v) || A.metronomeBpm));
+        A.setTempo(bpm);
+        store.set('metronome', Object.assign({}, store.get('metronome', {}), { bpm }));
+        clickBar.num.value = bpm;
+      };
+      clickBar.num = h('input', { type: 'number', class: 'tempo-num', min: 40, max: 220, inputmode: 'numeric', 'aria-label': 'Tempo in beats per minute' });
+      clickBar.num.addEventListener('change', () => setBpm(Number(clickBar.num.value)));
+      clickBar.num.addEventListener('focus', () => clickBar.num.select());
+      const step = (text, by, name) => GT.held(h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': name }, text), () => setBpm(A.metronomeBpm + by));
       clickBar.el = h('div', { class: 'play-bar click-bar', role: 'region', 'aria-label': 'The metronome that runs' }, h('span', { class: 'play-bar-dot', 'aria-hidden': 'true' }),
-        h('a', { class: 'play-bar-name', href: '#/tools/metronome' }, 'Metronome'), clickBar.bpm, h('button', { type: 'button', class: 'btn', onclick: () => A.stopMetronome() }, '■ Stop'));
+        h('a', { class: 'play-bar-name', href: '#/tools/metronome', title: 'Open the metronome' }, 'Metronome'),
+        h('span', { class: 'stepper' }, step('−', -1, 'Slower'), h('label', { class: 'tempo-box' }, clickBar.num, h('span', null, 'bpm')), step('+', 1, 'Faster')),
+        h('button', { type: 'button', class: 'btn', onclick: () => A.stopMetronome() }, '■ Stop'));
       document.body.append(clickBar.el);
+      // A tempo that rises by itself shows in the bar too.
+      setInterval(() => { if (!clickBar.el.hidden && document.activeElement !== clickBar.num) clickBar.num.value = A.metronomeBpm; }, 1000);
     }
     if (!clickBar.el) return;
     clickBar.el.hidden = !on;
-    if (on) clickBar.bpm.textContent = `${A.metronomeBpm} bpm`;
+    if (on) clickBar.num.value = A.metronomeBpm;
     document.body.classList.toggle('has-click-bar', on);
   }
   A.onMetronome = showClickBar;
@@ -181,11 +195,11 @@
   // line and picture.
   const page = id => Object.assign({ lib: true }, GT.library.toolPages[id]);
   const SHELVES = [
-    { name: 'Your chords', items: [page('name'), page('fit'), page('changes')] },
+    { name: 'Your chords', items: [page('fit'), page('changes')] },
     { name: 'Play along', items: [page('rhythm'),
       { id: 'minute', name: 'One-minute changes', title: 'One-minute changes', short: 'Two chords, one minute', line: 'Two chords take turns for one minute. Count your changes and beat your best.' }] },
     { name: 'Helpers', items: [
-      { id: 'tune', name: 'Tuner', title: 'Tuner', short: 'Tune with the microphone', line: 'Tune your guitar with the microphone.' },
+      { id: 'tune', name: 'Tuner', title: 'Tuner', short: 'By ear, microphone or cable', line: 'Tune by ear, with the microphone, or with a guitar plugged into a sound card.' },
       { id: 'metronome', name: 'Metronome', title: 'Metronome', short: 'A click that trains your time', line: 'Tempo, accents, silent bars and a rising tempo.' }] }
   ];
   // Slow down is the large tool: your own songs, with loops, parts, a key change and a chord guess. It has a wide
@@ -220,6 +234,8 @@
     render(main, parts) {
       if (cleanup) { cleanup(); cleanup = null; }
       const id = parts[0], tool = TOOLS.find(t => t.id === id);
+      // Name it lives in the Library. A link from the short time it was a tool goes there.
+      if (id === 'name') { history.replaceState(history.state, '', `#/library/${parts.join('/')}`); GT.render(); return; }
       // A page of the Library draws itself, with the rows of Tools above it.
       if (tool && tool.lib) { GT.library.page.render(main, parts, true); cleanup = GT.library.page.leave; return; }
       // A tool page starts with the submenu row; the page of the tool goes under it.

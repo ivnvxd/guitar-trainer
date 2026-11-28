@@ -259,10 +259,21 @@
   // The version of the site: major.minor.patch. The first number goes up for a redesign, the middle one for new
   // features, the last one for fixes only. Give VERSION in sw.js the same version when you publish new files.
   // Each version has a release with its notes on GitHub, tagged v and the version.
-  GT.version = '2.3.4';
+  GT.version = '3.0.0';
   // A submenu row as in the Library: a round button to the start page of the section (or none), then its pages.
   // items: [{ href, text, current, apart }]. An item with apart: true stands after a thin line.
   // The chosen page scrolls to the middle of the row when the row is wider than the screen.
+  // A button that repeats while it is held: at once, then after a short wait faster and faster.
+  function held(button, fn) {
+    let timer = null;
+    const stop = () => { clearTimeout(timer); timer = null; };
+    const run = wait => { fn(); timer = setTimeout(() => run(Math.max(35, wait * 0.85)), wait); };
+    button.addEventListener('pointerdown', e => { if (e.button) return; stop(); fn(); timer = setTimeout(() => run(120), 420); });
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) button.addEventListener(type, stop);
+    // The keyboard and a screen reader give a click with no pointer before it.
+    button.addEventListener('click', e => { if (!e.detail) fn(); });
+    return button;
+  }
   // Two rows of tabs, for the Library and for Tools: the shelves, then the pages of the shelf you are on.
   // shelves: [{ name, items: [{ id, name, href }] }]. A shelf opens its first page. home: the button before the rows.
   function shelfNav(label, home, shelves, current) {
@@ -299,5 +310,5 @@
     requestAnimationFrame(mark);
   }
 
-  Object.assign(GT, { h, store, settings, saveSettings, applyTheme, applySound, setMuted, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
+  Object.assign(GT, { h, store, settings, saveSettings, applyTheme, applySound, setMuted, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, held, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
 })(window);

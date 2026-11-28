@@ -598,7 +598,7 @@
     const full = steps.length >= 12;
     const chips = items => h('div', { class: 'chips' }, items.map(([title, href]) => h('button', { type: 'button', class: 'chip', disabled: full, onclick: () => add(title, href) }, title)));
     // The pages of the Library and of Tools that you looked at, each in the state you left it.
-    const seen = Object.values(GT.library.last()).filter(Boolean).map(x => [x.title, '#/' + x.href.replace(/^library\/(name|fit|changes|rhythm)/, 'tools/$1')]);
+    const seen = Object.values(GT.library.last()).filter(Boolean).map(x => [x.title, '#/' + x.href.replace(/^library\/(fit|changes|rhythm)/, 'tools/$1')]);
     const example = [['A minor pentatonic, position 1', '#/library/scales/minor-pentatonic/a/position-1'], ['One-minute changes', '#/tools/minute'], ['Intervals by ear', '#/train/ear-intervals']];
     main.append(trainNav('routine'),
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Routine'), h('p', null, 'Your own practice plan: a few steps, each with its minutes. Start opens the first step, and a bar at the bottom of the screen counts its time. Two notes sound when the time is over.'))),

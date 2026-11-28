@@ -1,6 +1,6 @@
 /* Library: the reference part of the site. A start page with search, then the pages of theory on three shelves:
-   the neck, melody, and chords and keys. This file also draws the pages that Tools opens: Name it, Scales for
-   chords, Chord to chord, Strumming and counting, and the tuner. Every view has its own link,
+   the neck, melody, and chords and keys. This file also draws the pages that Tools opens: Scales for chords,
+   Chord to chord, Strumming and counting, and the tuner. Every view has its own link,
    for example #/library/scales/blues/a or #/library/chords/maj7/c/caged-e. */
 (function (root) {
   'use strict';
@@ -32,19 +32,19 @@
   const READ = { id: 'read', short: 'What the pictures mean', name: 'How to read it', title: 'How to read the pictures', line: 'The neck, a chord diagram and tab: what each line, dot and number means.', find: 'how to read tab tablature chord diagram chart legend colors degrees fingers numbers roman numerals help' };
   const CHANGES_PAGE = { id: 'changes', short: 'From one chord to the next', name: 'Chord to chord', title: 'Chord to chord', line: 'A progression in triads, each chord in the shape nearest to the one before.', find: 'chord changes voice leading nearest triad inversions progression move between chords' };
   const RHYTHM_PAGE = { id: 'rhythm', short: 'Patterns to play along with', name: 'Strumming', title: 'Strumming and counting', line: 'Strumming patterns to play along with, and how to count notes, rests and time signatures.', find: 'rhythm strumming strum pattern counting note values rests time signature meter swing triplets sixteenths eighths' };
-  // A tool beside the topics: from notes on the neck to their name.
+  // The third page of the neck: from notes that you tap to their name.
   const PLAYER = { id: 'play', name: 'Slow down', title: 'Slow down', line: 'Slow down a song file or a YouTube video without changing its pitch. Loop a part, change the key, and play along.', find: 'slow down player transcribe loop youtube speed tempo pitch transpose song learn by ear practice recording' };
-  const TUNE = { id: 'tune', name: 'Tuner', title: 'Tuner', line: 'Tune your guitar with the microphone of your phone or computer.', find: 'tuner tune tuning microphone pitch strings' };
+  const TUNE = { id: 'tune', name: 'Tuner', title: 'Tuner', line: 'Tune by ear, with the microphone, or with a guitar plugged into a sound card.', find: 'tuner tune tuning microphone pitch strings by ear sound card input cable' };
   // A second tool: the scales that fit the chords of a song.
   const FIT = { id: 'fit', short: 'Type chords, get the scale', name: 'Scales for chords', title: 'Scales for chords', line: 'Add the chords of a song and get the scales that hold every note of them. Loop the chords and play over them.', find: 'scale chord fit over solo improvise what scale progression song chords to scales' };
   const LOOKUP = { id: 'name', short: 'Tap notes, get the chord', name: 'Name it', title: 'Name it', line: 'Tap notes on the neck and get the name of the chord and the scales that hold them.', find: 'identify chord finder namer reverse lookup what is this' };
   // The start page and the tab row show the pages on five shelves. A new page goes on its shelf.
   const SHELVES = [
-    { name: 'The neck', items: ['notes', 'intervals'] }, { name: 'Melody', items: ['scales', 'arpeggios', 'thirds'] }, { name: 'Chords and keys', items: ['chords', 'triads', 'keys'] }
+    { name: 'The neck', items: ['notes', 'intervals', LOOKUP.id] }, { name: 'Melody', items: ['scales', 'arpeggios', 'thirds'] }, { name: 'Chords and keys', items: ['chords', 'triads', 'keys'] }
   ];
   // The Library pages of Tools, by their id. Tools lists them on its shelves.
-  const TOOL_PAGES = { name: LOOKUP, fit: FIT, changes: CHANGES_PAGE, rhythm: RHYTHM_PAGE };
-  const shelfItem = id => TOPICS.find(t => t.id === id) || TOOL_PAGES[id] || (id === READ.id ? READ : id === TUNE.id ? TUNE : id === PLAYER.id ? PLAYER : null);
+  const TOOL_PAGES = { fit: FIT, changes: CHANGES_PAGE, rhythm: RHYTHM_PAGE };
+  const shelfItem = id => TOPICS.find(t => t.id === id) || TOOL_PAGES[id] || (id === LOOKUP.id ? LOOKUP : null) || (id === READ.id ? READ : id === TUNE.id ? TUNE : id === PLAYER.id ? PLAYER : null);
   // The drills that train what a topic shows: [drill id, text of the link].
   const PRACTICE = {
     notes: ['neck-notes', 'neck-find', 'neck-staff', 'neck-play'],
@@ -323,17 +323,7 @@
     A.setLoopTempo(tempo());
     document.querySelectorAll('.tempo-num').forEach(i => { i.value = tempo(); });
   }
-  // A button that repeats while it is held: at once, then after a short wait faster and faster.
-  function held(button, fn) {
-    let timer = null;
-    const stop = () => { clearTimeout(timer); timer = null; };
-    const run = wait => { fn(); timer = setTimeout(() => run(Math.max(35, wait * 0.85)), wait); };
-    button.addEventListener('pointerdown', e => { if (e.button) return; stop(); fn(); timer = setTimeout(() => run(120), 420); });
-    for (const type of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) button.addEventListener(type, stop);
-    // The keyboard and a screen reader give a click with no pointer before it.
-    button.addEventListener('click', e => { if (!e.detail) fn(); });
-    return button;
-  }
+  const held = GT.held;
   function tempoStepper() {
     const num = h('input', { type: 'number', class: 'tempo-num', min: TEMPOS.min, max: TEMPOS.max, value: tempo(), inputmode: 'numeric', 'aria-label': 'Tempo in beats per minute' });
     num.addEventListener('change', () => setTempo(Number(num.value)));
@@ -2164,7 +2154,7 @@
         .filter(([s, f]) => Number.isInteger(s) && Number.isInteger(f) && s >= 0 && s < 6 && f >= 0 && f <= lastFret());
       return { places };
     },
-    link: s => 'tools/name' + (s.places.length ? '/' + s.places.map(p => p.join('.')).join('-') : ''),
+    link: s => 'library/name' + (s.places.length ? '/' + s.places.map(p => p.join('.')).join('-') : ''),
     title: () => LOOKUP.title,
     render(state) {
       let places = state.places.slice(), showAll = false;
@@ -2264,7 +2254,7 @@
       const down = h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All notes one fret lower', onclick: () => move(-1) }, '−');
       const up = h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All notes one fret higher', onclick: () => move(1) }, '+');
       const everywhere = h('button', { type: 'button', class: 'chip chip-toggle', 'aria-pressed': String(!!lib.nameAll), title: 'Show the same notes in every other place of the neck', onclick: () => { saveLib({ nameAll: !lib.nameAll }); everywhere.setAttribute('aria-pressed', String(!!lib.nameAll)); draw(); } }, 'All places');
-      const clear = h('button', { type: 'button', class: 'btn btn-text', onclick: () => { places = []; history.replaceState(history.state, '', '#/tools/name'); saveLib({ last: Object.assign({}, lib.last, { name: null }) }); draw(); } }, 'Clear');
+      const clear = h('button', { type: 'button', class: 'btn btn-text', onclick: () => { places = []; history.replaceState(history.state, '', '#/library/name'); saveLib({ last: Object.assign({}, lib.last, { name: null }) }); draw(); } }, 'Clear');
       draw();
       return [
         head(LOOKUP.title, 'Tap notes on the neck. The page names the chord, and the scales that hold the notes.', [play, clear]),
@@ -2528,6 +2518,7 @@
     const add = (title, kind, href, type, more = '', rank = title.length, words = plain(`${title} ${more}`).split(' ')) => index.push({ title, kind, href, type, rank, words });
     TOPICS.forEach((t, i) => add(t.title, 'Topic', 'library/' + t.id, 'topic:' + t.id, t.find, i - 30));
     add(READ.title, 'Help', 'library/read', 'topic:read', READ.find, -25);
+    add(LOOKUP.title, 'Topic', 'library/name', 'topic:name', LOOKUP.find, -24.5);
     Object.values(TOOL_PAGES).forEach((t, i) => add(t.title, 'Tool', 'tools/' + t.id, 'topic:' + t.id, t.find, i - 24));
     add(TUNE.title, 'Tool', 'tools/tune', 'topic:tune', TUNE.find, -22);
     add(PLAYER.title, 'Tool', 'tools/play', 'topic:play', PLAYER.find, -21);
@@ -2653,11 +2644,23 @@
       box.append(svg);
       return box;
     }
-    // Metronome: four beats, the first one strong, over a line of time.
+    // Tuner: the dial of a tuner, with the needle on the mark in the middle.
+    if (id === 'tune') {
+      const el = FB.el, svg = el('svg', { viewBox: '0 0 120 64', class: 'thumb-strum' });
+      el('path', { d: 'M 18 54 A 42 42 0 0 1 102 54', class: 'is-ghost' }, svg);
+      [-60, -30, 30, 60].forEach(deg => { const a = deg * Math.PI / 180; el('line', { x1: (60 + 34 * Math.sin(a)).toFixed(1), y1: (54 - 34 * Math.cos(a)).toFixed(1), x2: (60 + 26 * Math.sin(a)).toFixed(1), y2: (54 - 26 * Math.cos(a)).toFixed(1), class: 'is-up' }, svg); });
+      el('line', { x1: 60, y1: 54, x2: 60, y2: 16, class: 'is-down' }, svg);
+      el('circle', { cx: 60, cy: 54, r: 5, class: 'is-dot is-down' }, svg);
+      box.append(svg);
+      return box;
+    }
+    // Metronome: its body, and the arm with its weight, leaning to one side.
     if (id === 'metronome') {
       const el = FB.el, svg = el('svg', { viewBox: '0 0 120 64', class: 'thumb-strum' });
-      el('line', { x1: 10, x2: 110, y1: 46, y2: 46, class: 'is-ghost' }, svg);
-      [0, 1, 2, 3].forEach(i => el('line', { x1: 22 + i * 25, x2: 22 + i * 25, y1: i ? 28 : 14, y2: 46, class: i ? 'is-up' : 'is-down' }, svg));
+      el('path', { d: 'M 42 58 L 52 8 L 68 8 L 78 58 Z', class: 'is-ghost' }, svg);
+      el('line', { x1: 60, y1: 50, x2: 76, y2: 14, class: 'is-down' }, svg);
+      el('circle', { cx: 71, cy: 25, r: 6, class: 'is-dot is-down' }, svg);
+      el('line', { x1: 50, y1: 46, x2: 70, y2: 46, class: 'is-up' }, svg);
       box.append(svg);
       return box;
     }
@@ -2702,7 +2705,6 @@
         links: [{ points: [[0, 5], [0, 8], [1, 7], [2, 7], [3, 5], [4, 5], [5, 5], [5, 8]].map(([string, fret]) => ({ string, fret })), cls: 'is-shape' }] },
       name: { from: 0, to: 4, markers: [[1, 3], [2, 2], [4, 1]].map(([string, fret]) => ({ string, fret, kind: 'target', label: '?' })) },
       // A scale under a chord: the chord notes bright, the other notes of the scale faint.
-      tune: { from: 0, to: 4, markers: ['E', 'A', 'D', 'G', 'B', 'e'].map((label, string) => ({ string, fret: 0, kind: string === 1 ? 'root' : 'other', label })) },
       fit: { from: 0, to: 4, markers: [dot(1, 3, 'root'), dot(2, 2, 'third'), dot(3, 0, 'fifth'), dot(4, 1, 'root'), dot(1, 0, 'ghost'), dot(2, 0, 'ghost'), dot(3, 2, 'ghost'), dot(4, 3, 'ghost'), dot(5, 1, 'ghost'), dot(5, 3, 'ghost')] }
     };
     FB.render(box, Object.assign({ tuning: T.STANDARD, bare: true, orientation: 'horizontal' }, pictures[id]));
