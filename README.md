@@ -47,6 +47,12 @@ node tests/site.test.js
 node tests/player.test.js
 ```
 
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+The file `js/vendor/signalsmith-stretch.js` is Signalsmith Stretch by Geraint Luff / Signalsmith Audio Ltd. It has its own MIT license, at the top of that file.
+
 ## Support
 
 Thank you for using this project! If you find it helpful and want to support my work, kindly consider buying me a coffee. Your support is greatly appreciated!
