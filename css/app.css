@@ -417,6 +417,11 @@ input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px;
 .lib-tabs .lib-tool-link + .lib-tool-link::before { display: none; }
 .lib-tabs .lib-tool-link::before { content: ""; position: absolute; left: -5px; top: 9px; bottom: 9px; width: 1px; background: var(--line-strong); }
 .lib-stage { min-width: 0; }
+/* The Library has two rows of tabs: the search button and the shelves, then the pages of one shelf under them. */
+.lib-nav-two { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; }
+.lib-nav-two .lib-pages { grid-column: 1 / -1; }
+.lib-pages a { font-size: 14px; padding: 6px 13px; }
+.lib-pages a[aria-current="true"] { color: var(--accent-text); background: var(--accent-soft-2); }
 /* Links from a topic to its drills. */
 .practice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; }
 .practice-label { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -560,6 +565,8 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
 .topic-start { display: inline-block; margin-top: 6px; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft-2); color: var(--accent-text); font-size: 12px; font-weight: 600; letter-spacing: 0; }
 .topic-text p { margin-top: 5px; color: var(--muted); font-size: 14px; }
 .topic-text .topic-last { color: var(--accent-text); font-size: 14px; }
+/* A card has a short line for a small tile and a full line for the rest. */
+.topic-text .topic-short { display: none; }
 
 /* Circle of fifths. The wheel turns the chosen key to the top; the words turn back so they stay upright.
    The seven chords of the key are filled with the color of their kind. The other keys are dim. */
@@ -739,6 +746,9 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
 .tempo-row { display: flex; align-items: center; gap: 12px; width: min(460px, 100%); }
 .tempo-row input { flex: 1; min-width: 0; }
 .bpm { display: block; font-size: 60px; font-weight: 700; line-height: 1; letter-spacing: -.04em; }
+input.bpm { width: 3.2ch; margin: 0 auto; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--text); font-family: inherit; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+input.bpm::-webkit-outer-spin-button, input.bpm::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input.bpm:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .beats { display: flex; gap: 12px; }
 .beats i { width: 18px; height: 18px; border-radius: 50%; background: var(--surface-3); }
 .beats i.on { background: var(--text); }
@@ -787,6 +797,12 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
   .lib { gap: 14px; }
   .lib-tabs { margin: -4px -16px -4px -4px; padding: 4px 16px 4px 4px; gap: 2px; }
   .lib-tabs a { padding: 7px 11px; font-size: 14px; }
+  /* On a phone the five shelves take the whole first row, and the search button stands at the end of the second. */
+  .lib-nav-two { grid-template-columns: minmax(0, 1fr) auto; }
+  .lib-nav-two .lib-shelves { grid-column: 1 / -1; grid-row: 1; margin-left: -4px; }
+  .lib-nav-two .lib-shelves a { padding: 7px 8px; }
+  .lib-nav-two .lib-pages { grid-column: 1; grid-row: 2; margin-left: -4px; margin-right: 0; padding-right: 4px; }
+  .lib-nav-two .lib-home-link { grid-column: 2; grid-row: 2; }
   .lib-play .btn { min-height: 38px; padding: 6px 12px; font-size: 14px; }
   /* The neck comes first and the choices follow it, in reach of the thumb. The choices have no box here. */
   .lib-stage:has(svg.fb-horizontal) { display: flex; flex-direction: column-reverse; }
@@ -824,13 +840,14 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
   .topics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   /* The tiles say what the page holds, so its opening line gives them its room. */
   .lib-home .page-head { margin-bottom: 16px; }
-  .lib-home .page-head p { display: none; }
+  .lib-home .lede-more { display: none; }
   .topics > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .topics > li:not(:last-child:nth-child(odd)) .topic { flex-direction: column; align-items: stretch; gap: 10px; }
   .topics > li:not(:last-child:nth-child(odd)) .topic-thumb { flex: none; height: 66px; display: flex; align-items: center; justify-content: center; }
   .topics > li:not(:last-child:nth-child(odd)) .topic-thumb .neck-scroll { height: 100%; display: flex; justify-content: center; overflow: visible; }
   .topics > li:not(:last-child:nth-child(odd)) .topic-thumb svg { width: auto; height: 100%; max-width: 100%; }
-  .topics > li:not(:last-child:nth-child(odd)) .topic-text p:not(.topic-last) { display: none; }
+  .topics > li:not(:last-child:nth-child(odd)) .topic-text .topic-line { display: none; }
+  .topics > li:not(:last-child:nth-child(odd)) .topic-text .topic-short { display: block; margin-top: 3px; font-size: 13px; line-height: 1.3; }
   .prompt { padding: 16px; border-radius: var(--radius); }
   .prompt h2 { font-size: 22px; }
   /* Three sound buttons fit one row: the key hints go, a phone has no keys. */
@@ -840,7 +857,8 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
   .answers { --min: 58px; --cols: 4; --gap: 6px; }
   .answers[data-long="true"] { --min: 104px; --cols: 3; }
   .answer { min-height: 54px; padding: 8px 10px; }
-  .answer span:not(.kbd) { display: none; }
+  /* The second line stays on a phone, small: "M3" alone says nothing to a new player. */
+  .answer span:not(.kbd) { font-size: 11px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .answer .kbd { display: none; }
   .answer-mark { top: 6px; right: 6px; width: 18px; height: 18px; }
   .result { padding: 14px; scroll-margin-bottom: calc(92px + env(safe-area-inset-bottom)); }
@@ -1008,6 +1026,11 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
 .fit-add .controls { margin-top: 10px; }
 /* The chord types: one row on a wide screen. On a phone eight types make two rows of four, and six two rows of three. */
 @media (max-width: 660px) { .fit-types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } .fit-types[style*="--n:6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fit-types .chip { justify-content: center; padding-inline: 4px; } }
+/* Links to scales: the modes from bright to dark, and every scale in its group. */
+.scale-links .chip small { margin-left: 6px; color: var(--accent-text); font-weight: 700; }
+.scale-links .chip[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft-2); }
+.scale-group { margin-top: 12px; }
+.scale-group .ctl-label { display: block; margin-bottom: 6px; }
 /* Ready progressions: a fold with the chips of two keys. */
 .fit-ready { margin-top: 10px; }
 .fit-ready summary { width: fit-content; padding: 6px 0; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -1029,6 +1052,7 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
 .fit-play b { color: var(--accent-text); }
 .fit-changes ul { margin: 0 0 8px; padding-left: 20px; }
 .fit-chords { margin: 4px 0 12px; }
+.lib-title + .fit-chords { margin-top: 14px; }
 .fit-chord { padding-right: 4px; }
 .fit-remove { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; min-width: 28px; min-height: 28px; border-radius: 999px; }
 .fit-remove:focus-visible { outline: 2px solid var(--accent); }
@@ -1493,7 +1517,22 @@ body.has-play-bar main { padding-bottom: calc(150px + env(safe-area-inset-bottom
 @media (max-width: 339px) { .player-edge-set { font-size: 13px; } }
 
 /* The Tools tab: three cards in a row. */
-.tool-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tool-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .tool-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* One-minute changes: the two chord charts, the clock and the chips of the open chords. */
+.minute-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 190px)); gap: 12px; margin: 16px 0; }
+.minute-chart h3 { font-size: 18px; }
+.minute-box { display: grid; gap: 12px; justify-items: center; text-align: center; }
+.minute-say { margin: 0; min-height: 1.5em; }
+.minute-result { justify-content: center; align-items: center; gap: 10px; }
+.minute-result[hidden] { display: none; }
+.minute-ask { display: flex; align-items: center; gap: 8px; }
+.minute-count { width: 4ch; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); text-align: center; font-size: 18px; }
+/* 28 open chords: four rows of seven, and on a phone seven rows of four. */
+.minute-picks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 640px; }
+.minute-picks .chip { justify-content: center; padding-inline: 4px; }
+@media (max-width: 660px) { .minute-picks { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.play-bar-next { font-size: 13px; white-space: nowrap; }
 /* A phone: one card in each row, so three tools do not leave one alone. */
 @media (max-width: 560px) { .tool-cards { grid-template-columns: minmax(0, 1fr); gap: 10px; } }
 .tool-card { display: grid; align-content: start; gap: 6px; padding: 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid transparent; color: inherit; text-decoration: none; transition: border-color .15s, background-color .15s; }
@@ -1606,6 +1645,12 @@ body.has-play-bar main { padding-bottom: calc(150px + env(safe-area-inset-bottom
 .neck-tools .chip.chip-toggle::before { width: 8px; height: 8px; }
 .tempo { flex-wrap: wrap; row-gap: 6px; }
 .tempo .stepper output { min-width: 62px; padding: 0 4px; }
+/* The tempo as a number you can type, with its unit beside it. */
+.tempo-box { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 8px; cursor: text; }
+.tempo-box span { color: var(--muted); font-size: 14px; }
+.tempo-num { width: 3.2ch; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: right; -moz-appearance: textfield; appearance: textfield; }
+.tempo-num::-webkit-outer-spin-button, .tempo-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.tempo-num:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 /* The smallest phones: every switch is a little tighter, and a named row of switches puts its name above them. */
 @media (max-width: 389px) {
   .player-pair.is-short { flex-wrap: wrap; }

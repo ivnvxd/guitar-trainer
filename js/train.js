@@ -262,7 +262,7 @@
       statLine.replaceChildren(
         h('span', null, h('b', null, length ? `${Math.min(session.count + (session.answered ? 0 : 1), length)} / ${length}` : session.count + 1), 'question'),
         h('span', null, h('b', null, session.count ? acc + '%' : '–'), 'right'),
-        h('span', null, h('b', null, med ? (med / 1000).toFixed(1) + ' s' : '–'), 'typical', h('small', { class: 'stat-long' }, ' time')),
+        h('span', null, h('b', null, med ? (med / 1000).toFixed(1) + ' s' : '–'), h('small', { class: 'stat-long' }, 'typical '), 'time'),
         h('span', { class: session.streak >= 3 ? 'is-hot' : '' }, h('b', null, session.streak), 'in a row'));
     }
     function pool() { const all = d.pool(config); return session.only ? all.filter(item => session.only.includes(item)) : all; }

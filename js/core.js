@@ -160,6 +160,7 @@
   let marks = 0, traversed = false;
   root.addEventListener('popstate', () => { traversed = true; });
   root.addEventListener('scroll', () => { const st = history.state; if (st && st.gt) places.set(st.gt, root.scrollY); }, { passive: true });
+  const lastIn = {};
   function render() {
     const came = traversed && history.state && history.state.gt;
     traversed = false;
@@ -181,7 +182,12 @@
     current = views[name];
     // Progress belongs to Train: the Train tab stays lit on it.
     const tab = name === 'progress' ? 'train' : name;
-    document.querySelectorAll('[data-nav]').forEach(a => a.setAttribute('aria-current', String(a.dataset.nav === tab)));
+    // The main menu goes back to the page you left in a section. A tap on the section you are in opens its start page.
+    if (tab !== 'settings' && rest.length) lastIn[tab] = location.hash; else delete lastIn[tab];
+    document.querySelectorAll('[data-nav]').forEach(a => {
+      a.setAttribute('aria-current', String(a.dataset.nav === tab));
+      a.setAttribute('href', a.dataset.nav !== tab && lastIn[a.dataset.nav] ? lastIn[a.dataset.nav] : `#/${a.dataset.nav}`);
+    });
     current.render(main, rest);
     const title = main.querySelector('h1');
     document.title = (title ? title.textContent + ' · ' : '') + GT.siteName;

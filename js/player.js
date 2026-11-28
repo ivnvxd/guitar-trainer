@@ -555,7 +555,7 @@
       stream.getTracks().forEach(t => t.stop());
       clearInterval(P.recTimer);
       P.rec = null;
-      if (P.ui.recBtn) P.ui.recBtn.textContent = '● Record a part from a tab';
+      if (P.ui.recBtn) P.ui.recBtn.textContent = '● Record a part from a browser tab';
       say('Opening the recording…', 'busy');
       const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
       const id = `r${Date.now()}`, name = `Recording ${new Date().toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
@@ -1501,7 +1501,7 @@
           rows.push(h('div', { class: 'player-field' }, h('span', { class: 'player-label' }, 'Speed'),
             h('div', { class: 'player-speeds', style: `--n:${P.ytRates.length > 6 ? Math.ceil(P.ytRates.length / 2) : P.ytRates.length}` }, P.ytRates.map(r => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(Math.abs(P.rate - r) < 0.001), onclick: () => { setRate(r); draw(); } }, `${Math.round(r * 100)}%`)))));
           rows.push(h('div', { class: 'player-field' }, btn('Download as a file', () => showGet(P.ytId, 'tab')),
-            canRecord() ? btn(P.rec ? '■ Stop recording' : '● Record a part from a tab', () => record()) : null,
+            canRecord() ? btn(P.rec ? '■ Stop recording' : '● Record a part from a browser tab', () => record()) : null,
             h('p', { class: 'small muted player-hint' }, 'YouTube gives a video only these speeds, and no key change, cuts, waveform or notes. As a file, the song gets every tool. ',
               canRecord() ? 'A recording of a part gets them too: open the video in another tab and share that tab with its sound.' : 'On a computer with Chrome or Edge you can also record a part of it, and the recording gets every tool.')));
         } else {
@@ -1673,7 +1673,7 @@
       if (P.ui && P.ui.box) { watchTransport(null); if (P.ui.dock) P.ui.dock.remove(); }
       P.ui = { box: h('div', { class: 'player' }), media: h('div', { class: 'player-media' }), now: h('div', { class: 'player-now' }), say: h('p', { class: 'player-say say', role: 'status', hidden: true }),
         get: h('div', { class: 'controls player-get', role: 'region', 'aria-label': 'Download with your computer', hidden: true }), pick: () => file.click() };
-      const recBtn = canRecord() ? btn(P.rec ? '■ Stop recording' : '● Record a part from a tab', () => record()) : null;
+      const recBtn = canRecord() ? btn(P.rec ? '■ Stop recording' : '● Record a part from a browser tab', () => record()) : null;
       P.ui.recBtn = recBtn;
       // Your songs, the last one first: each file that you opened (the browser keeps a copy), each recording and
       // each video. One tap opens a song again, with its loop and parts. A file from before the copies has no
@@ -1725,7 +1725,7 @@
         h('div', { class: 'row player-open' }, btn('Open a song file', () => file.click(), { class: 'btn btn-primary' }), file,
           h('span', { class: 'small muted' }, 'mp3, m4a, wav, flac, or a video (mp4, mov, webm), up to 300 MB.', h('span', { class: 'mouse-only' }, ' Or drop it on this page.'), ' The browser keeps a copy, so the song opens again with one tap.')),
         h('div', { class: 'row player-open' }, link, btn('Open the video', () => openYouTube(link.value)), btn('Download as a file', () => showGet(link.value, 'box'))),
-        h('p', { class: 'small muted player-hint' }, 'A video plays in the frame of YouTube, with few tools. As a file, the song gets every tool.'),
+        h('p', { class: 'small muted player-hint' }, 'A video plays in the frame of YouTube: a few speeds only, and no key change, drum cut or chord reading. As a file, the song gets all of them.'),
         recBtn ? h('div', { class: 'row player-open' }, recBtn, h('span', { class: 'small muted' }, 'Chrome or Edge: share the YouTube tab with its sound, play the part, and the player keeps it.')) : null);
       // The ways to add a song stand together: a file, a video, a recording of a tab. The panel with the download
       // command opens under them.
