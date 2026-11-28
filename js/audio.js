@@ -321,6 +321,8 @@
     fresh();
     askedWhileMuted();
     stopLoop();
+    // A loop has its own time: a metronome that still runs would click against it.
+    stopMetronome();
     Object.assign(backing, { chords, bpm, beats, at: 0, nextTime: ctx.currentTime + 0.1, onChord });
     scheduleLoop();
     backing.timer = setInterval(scheduleLoop, 25);
@@ -392,7 +394,7 @@
       if (c.sound) click(at, c.accent, sub > 0);
       if (sub === 0 && m.onBeat) {
         const delay = Math.max(0, (at - ctx.currentTime) * 1000), silent = !c.sound;
-        setTimeout(() => m.running && m.run === run && m.onBeat(beat, silent), delay);
+        setTimeout(() => m.running && m.run === run && m.onBeat && m.onBeat(beat, silent), delay);
       }
       m.idx = (m.idx + 1) % (m.beats * m.sub);
       if (m.idx === 0) m.bar++;
@@ -407,12 +409,16 @@
     Object.assign(metronome, { running: true, run: (metronome.run || 0) + 1, bpm, base: bpm, beats, sub: opts.sub || 1, bar: 0, idx: 0, plan: null, opts, nextTime: ctx.currentTime + 0.08, onBeat });
     schedule();
     metronome.timer = setInterval(schedule, 25);
+    if (GT.audio.onMetronome) GT.audio.onMetronome();
     return true;
   }
   function stopMetronome() {
+    const was = metronome.running;
     metronome.running = false;
     clearInterval(metronome.timer);
     metronome.timer = null;
+    // The metronome runs on while you open other pages: a bar that shows it must know when it stops.
+    if (was && GT.audio.onMetronome) GT.audio.onMetronome();
   }
   function setTempo(bpm) { metronome.bpm = bpm; metronome.base = bpm; }
 
@@ -481,6 +487,7 @@
     fresh();
     askedWhileMuted();
     stopRhythm();
+    stopMetronome();
     const beat = o.barSeconds / o.beats, start = ctx.currentTime + 0.12, count = o.countIn || 0;
     for (let k = 0; k < count; k++) click(start + k * beat, k % o.beats === 0, false, rhythm.nodes);
     Object.assign(rhythm, { o, bar: 0, next: start + count * beat });
@@ -589,6 +596,9 @@
     setLoopTempo(bpm) { backing.bpm = bpm; },
     setDrums(v) { backing.drums = !!v; },
     get metronomeRunning() { return metronome.running; },
+    get metronomeBpm() { return Math.round(metronome.bpm); },
+    // The metronome page opens again while the click runs: it takes over the beat dots and the modes.
+    metronomeView(onBeat, opts) { metronome.onBeat = onBeat; if (opts) metronome.opts = opts; },
     get loopRunning() { return !!backing.chords; },
     // The pitch class of the drone that sounds, or null.
     get droneRoot() { return backing.drone ? backing.drone.pc : null; },

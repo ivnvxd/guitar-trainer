@@ -14,7 +14,7 @@
   ];
   // The submenu of Train, as in the Library: Today (the page with the day's goal), the four tracks, and Progress.
   function trainNav(current) {
-    const nav = GT.subnav('Train', null, [{ href: '#/train', text: 'Today', current: current === 'today' }]
+    const nav = GT.subnav('Train', null, [{ href: '#/train', text: 'Today', current: current === 'today' }, { href: '#/train/routine', text: 'Routine', current: current === 'routine' }]
       .concat(TRACKS.map(t => ({ href: `#/train/${t.id}`, text: t.short, current: current === t.id })),
         { href: '#/progress', text: 'Progress', current: current === 'progress', apart: true }));
     nav.classList.add('page-subnav');
@@ -74,6 +74,7 @@
         h('div', { class: 'stat' }, h('b', null, day.q), h('span', null, 'answers today')),
         h('div', { class: 'stat' }, h('b', null, streak), h('span', null, streak === 1 ? 'day in a row' : 'days in a row')),
         h('a', { class: 'btn btn-primary btn-big', href: '#/train/' + last.id }, day.q ? `Continue: ${last.title}` : `Start: ${last.title}`)),
+      routineCard(),
       // Today shows what to do now. The full lists of drills are on the track pages.
       next.length ? h('section', { class: 'today-section' }, h('h2', null, 'Next up'),
         h('p', { class: 'track-intro' }, 'Picked for today: answers you missed come first, then drills you left for a while, then something new.'),
@@ -166,6 +167,13 @@
     // only: the items of a review round, after "Practice the missed ones". length: its number of questions.
     const session = { count: 0, correct: 0, streak: 0, times: [], missed: {}, requeue: [], last: null, q: null, answered: false, started: 0, done: false, only: null, length: 0, backTo: null };
     let advanceTimer = null;
+    // A round of one minute: as many right answers as you can. The minute starts with your first answer, so the
+    // time to start the sound does not count. ends is the moment it stops, and the clock shows the seconds that
+    // are left. The round ends at the first answer after the time is up.
+    let ends = 0, clock = null;
+    const startClock = () => { ends = performance.now() + 60000; clearInterval(clock); clock = setInterval(() => { if (session.done) clearInterval(clock); else updateStats(); }, 500); };
+    const timed = () => config.length === 'min' && !session.only;
+    const secondsLeft = () => Math.max(0, Math.ceil((ends - performance.now()) / 1000));
     const glide = (top, by) => root[by ? 'scrollBy' : 'scrollTo']({ top, behavior: root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     // Bring the top of a box back on the screen, for example the question after the result moved the page down.
     const showTop = box => { const top = box.getBoundingClientRect().top; if (top < 0) glide(top - 8, true); };
@@ -260,13 +268,14 @@
       const med = P.median(session.times);
       const length = sessionLength();
       statLine.replaceChildren(
-        h('span', null, h('b', null, length ? `${Math.min(session.count + (session.answered ? 0 : 1), length)} / ${length}` : session.count + 1), 'question'),
+        timed() ? h('span', { class: ends && !secondsLeft() ? 'is-hot' : '' }, h('b', null, ends ? `${secondsLeft()} s` : '60 s'), 'left')
+          : h('span', null, h('b', null, length ? `${Math.min(session.count + (session.answered ? 0 : 1), length)} / ${length}` : session.count + 1), 'question'),
         h('span', null, h('b', null, session.count ? acc + '%' : '–'), 'right'),
         h('span', null, h('b', null, med ? (med / 1000).toFixed(1) + ' s' : '–'), h('small', { class: 'stat-long' }, 'typical '), 'time'),
         h('span', { class: session.streak >= 3 ? 'is-hot' : '' }, h('b', null, session.streak), 'in a row'));
     }
     function pool() { const all = d.pool(config); return session.only ? all.filter(item => session.only.includes(item)) : all; }
-    const sessionLength = () => session.only ? session.length : config.length || 0;
+    const sessionLength = () => session.only ? session.length : timed() ? 0 : config.length || 0;
     function nextItem() {
       const due = session.requeue.findIndex(r => r.at <= session.count);
       if (due >= 0) { const [r] = session.requeue.splice(due, 1); if (pool().includes(r.item)) return r.item; }
@@ -277,6 +286,7 @@
       clearTimeout(advanceTimer);
       A.silence();
       if (sessionLength() && session.count >= sessionLength()) return finish();
+      if (timed() && ends && performance.now() >= ends) return finish();
       const item = nextItem();
       if (item === null) { stage.replaceChildren(h('p', null, 'Choose at least one item in Options.')); return; }
       session.q = d.make(item, config, session);
@@ -327,6 +337,7 @@
       const id = statsId(d, config);
       P.record(id, q.item, correct, ms, fast);
       session.count++;
+      if (timed() && !ends) startClock();
       if (correct) { session.correct++; session.streak++; if (!q.assisted) session.times.push(ms); }
       else {
         session.streak = 0;
@@ -416,11 +427,17 @@
     }
     function finish() {
       session.done = true;
+      clearInterval(clock);
       if (d.stop) d.stop();
       const acc = session.count ? Math.round(session.correct / session.count * 100) : 0;
+      // The best round of one minute, for this drill with these options.
+      const minute = timed() && ends, bestKey = 'minute.' + statsId(d, config), was = minute ? store.get(bestKey, 0) : 0;
+      if (minute && session.correct > was) store.set(bestKey, session.correct);
+      ends = 0;
       const missed = Object.entries(session.missed).sort((a, b) => b[1] - a[1]);
       stage.replaceChildren(h('div', { class: 'prompt done-panel' },
-        h('h2', null, acc >= 85 ? 'Good session' : 'Session done'),
+        h('h2', null, minute ? `${session.correct} right in one minute` : acc >= 85 ? 'Good session' : 'Session done'),
+        minute ? h('p', { class: 'result-new' }, session.correct > was ? (was ? `A new best. Before, it was ${was}.` : 'That is your first number for this drill.') : `Your best is ${was}.`) : null,
         h('p', { class: 'muted' }, acc >= 85 ? 'Most answers were right. Slow answers still come back more often.' : 'The items you missed come back more often next time.'),
         h('div', { class: 'stats-row' },
           h('div', null, h('b', null, `${acc}%`), h('span', null, 'right')),
@@ -440,6 +457,8 @@
       Object.assign(session, { count: 0, correct: 0, streak: 0, times: [], missed: {}, requeue: [], last: null, q: null, answered: false, done: false, only, length, backTo: null });
       promptBox.style.minHeight = '';
       stage.replaceChildren(promptBox);
+      clearInterval(clock);
+      ends = 0;
       next();
       showTop(promptBox);
     }
@@ -478,7 +497,8 @@
       settingsPanel.replaceChildren(
         d.options ? d.options(config, patch => { Object.assign(config, patch); saveConfig(d, config); buildSettings(); restart(); }) : null,
         h('div', { class: 'opts' },
-          h('div', { class: 'field' }, h('span', null, 'Session length'), GT.segmented('Session length', [[10, '10'], [20, '20'], [40, '40'], [0, 'No end']], config.length, v => { config.length = v; saveConfig(d, config); buildSettings(); updateStats(); }))),
+          h('div', { class: 'field' }, h('span', null, 'Session length'), GT.segmented('Session length', [[10, '10'], [20, '20'], [40, '40'], ['min', '1 minute'], [0, 'No end']], config.length, v => { const clockChange = (v === 'min') !== (config.length === 'min'); config.length = v; saveConfig(d, config); buildSettings(); if (clockChange) restart(); else updateStats(); })),
+          config.length === 'min' ? h('p', { class: 'small muted' }, `One minute: as many right answers as you can. The minute starts with your first answer. The page keeps your best number${store.get('minute.' + statsId(d, config), 0) ? `: ${store.get('minute.' + statsId(d, config), 0)}` : ''}.`) : null),
         h('button', { type: 'button', class: 'btn btn-primary opts-done', onclick: closeOptions }, 'Done'));
       settingsPanel.querySelectorAll('.pickset').forEach(even);
     }
@@ -506,7 +526,99 @@
     // The phone was turned: an open question is drawn again with the neck that fits the new shape of the screen.
     redraw = () => { if (session.q && !session.answered && !session.done) { d.render(session.q, ui); onResize(); } };
     // A drill that listens stops the microphone when you leave it.
-    return () => { spent(); document.removeEventListener('keydown', onKey); root.removeEventListener('resize', onResize); clearTimeout(advanceTimer); redraw = null; if (d.stop) d.stop(); };
+    return () => { spent(); document.removeEventListener('keydown', onKey); root.removeEventListener('resize', onResize); clearTimeout(advanceTimer); clearInterval(clock); redraw = null; if (d.stop) d.stop(); };
+  }
+
+  // ---------- routine ----------
+  // Your own practice plan: a list of steps, each a page of the site with a number of minutes. Start runs them in
+  // order. A bar at the bottom of the screen shows the step and its time on every page, and Next opens the next one.
+  const routine = { steps: () => store.get('routine', []), save: steps => store.set('routine', steps) };
+  const going = { at: -1, ends: 0, timer: null, bar: null, over: false };
+  const kindOf = href => href.startsWith('#/train') ? 'Drill' : href.startsWith('#/tools') ? 'Tool' : 'Library';
+  function routineBar() {
+    if (going.bar) return going.bar;
+    const b = going.bar = { count: h('span', { class: 'play-bar-name' }), name: h('a', { class: 'routine-bar-name' }), time: h('b', { class: 'play-bar-chord' }) };
+    b.next = h('button', { type: 'button', class: 'btn', onclick: () => routineStep(going.at + 1) }, 'Next ▶');
+    b.el = h('div', { class: 'play-bar routine-bar', role: 'region', 'aria-label': 'Your practice routine', hidden: true }, b.count, b.name, b.time, b.next,
+      h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Stop the routine', title: 'Stop the routine', onclick: () => routineStop() }, '✕'));
+    document.body.append(b.el);
+    return b;
+  }
+  function routineTick() {
+    const steps = routine.steps(), step = steps[going.at], b = routineBar();
+    if (!step) return routineStop();
+    const left = Math.max(0, Math.ceil((going.ends - performance.now()) / 1000));
+    b.count.textContent = `${going.at + 1}/${steps.length}`;
+    b.name.textContent = step.title;
+    b.name.href = step.href;
+    b.time.textContent = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Time';
+    b.next.textContent = going.at + 1 < steps.length ? 'Next ▶' : 'Done ✓';
+    b.next.classList.toggle('btn-primary', !left);
+    // Two notes say that the time of the step is over. The step goes on until you tap Next.
+    if (!left && !going.over) { going.over = true; A.note(84, 0, 0.25, 0.4); A.note(88, 0.3, 0.45, 0.4); }
+  }
+  function routineStep(i) {
+    const steps = routine.steps();
+    if (i >= steps.length) return routineStop();
+    Object.assign(going, { at: i, ends: performance.now() + steps[i].min * 60000, over: false });
+    clearInterval(going.timer);
+    going.timer = setInterval(routineTick, 500);
+    routineBar().el.hidden = false;
+    document.body.classList.add('has-routine');
+    routineTick();
+    if (location.hash !== steps[i].href) location.hash = steps[i].href; else GT.render();
+  }
+  function routineStop() {
+    clearInterval(going.timer);
+    going.at = -1;
+    if (going.bar) going.bar.el.hidden = true;
+    document.body.classList.remove('has-routine');
+    if (location.hash.startsWith('#/train')) GT.render();
+  }
+  // A page adds itself from its share menu. The time of a running step counts as practice (see progress.js).
+  GT.routine = {
+    add(step) { routine.save(routine.steps().concat(Object.assign({ min: 5 }, step)).slice(0, 12)); },
+    counting: () => going.at >= 0 && !going.over
+  };
+  const total = steps => steps.reduce((sum, s) => sum + s.min, 0);
+  // On Today: the routine in one line, with Start.
+  function routineCard() {
+    const steps = routine.steps();
+    return h('section', { class: 'today-section routine-card' }, h('h2', null, 'Your routine'),
+      steps.length ? h('div', { class: 'row routine-row' }, h('p', null, `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}, ${total(steps)} minutes: ${steps.map(s => s.title).join(', ')}.`),
+        h('button', { type: 'button', class: 'btn btn-primary', onclick: () => going.at >= 0 ? routineStop() : routineStep(0) }, going.at >= 0 ? '■ Stop' : '▶ Start'), h('a', { class: 'btn', href: '#/train/routine' }, 'Change'))
+        : h('div', { class: 'row routine-row' }, h('p', null, 'A list of what you practice, with minutes for each step. The site takes you from one step to the next.'), h('a', { class: 'btn', href: '#/train/routine' }, 'Make a routine')));
+  }
+  function routinePage(main) {
+    const steps = routine.steps();
+    const save = next => { routine.save(next); GT.go('train/routine', true); };
+    const change = (i, patch) => save(steps.map((s, k) => k === i ? Object.assign({}, s, patch) : s));
+    const move = (i, by) => { const next = steps.slice(), [s] = next.splice(i, 1); next.splice(i + by, 0, s); save(next); };
+    const add = (title, href) => save(steps.concat({ title, href, min: 5 }));
+    const full = steps.length >= 12;
+    const chips = items => h('div', { class: 'chips' }, items.map(([title, href]) => h('button', { type: 'button', class: 'chip', disabled: full, onclick: () => add(title, href) }, title)));
+    // The pages of the Library and of Tools that you looked at, each in the state you left it.
+    const seen = Object.values(GT.library.last()).filter(Boolean).map(x => [x.title, '#/' + x.href.replace(/^library\/(name|fit|changes|rhythm)/, 'tools/$1')]);
+    const example = [['A minor pentatonic, position 1', '#/library/scales/minor-pentatonic/a/position-1'], ['One-minute changes', '#/tools/minute'], ['Intervals by ear', '#/train/ear-intervals']];
+    main.append(trainNav('routine'),
+      h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Routine'), h('p', null, 'Your own practice plan: a few steps, each with its minutes. Start opens the first step, and a bar at the bottom of the screen counts its time. Two notes sound when the time is over.'))),
+      steps.length ? h('div', { class: 'routine' },
+        h('ol', { class: 'routine-steps' }, steps.map((s, i) => h('li', { class: 'routine-step', 'aria-current': String(going.at === i) },
+          h('a', { class: 'routine-step-name', href: s.href }, h('b', null, `${i + 1}. ${s.title}`), h('small', { class: 'muted' }, kindOf(s.href))),
+          h('span', { class: 'stepper' }, h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'One minute less', disabled: s.min <= 1, onclick: () => change(i, { min: s.min - 1 }) }, '−'), h('output', null, `${s.min} min`),
+            h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'One minute more', disabled: s.min >= 30, onclick: () => change(i, { min: s.min + 1 }) }, '+')),
+          h('span', { class: 'routine-step-tools' },
+            h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': `Move ${s.title} up`, disabled: i === 0, onclick: () => move(i, -1) }, '↑'),
+            h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': `Move ${s.title} down`, disabled: i === steps.length - 1, onclick: () => move(i, 1) }, '↓'),
+            h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': `Remove ${s.title}`, onclick: () => save(steps.filter((_, k) => k !== i)) }, '×'))))),
+        h('div', { class: 'row routine-row' }, h('p', { class: 'muted' }, `${total(steps)} minutes in all.`),
+          h('button', { type: 'button', class: 'btn btn-primary btn-big', onclick: () => going.at >= 0 ? routineStop() : routineStep(0) }, going.at >= 0 ? '■ Stop the routine' : '▶ Start the routine')))
+        : h('div', { class: 'prompt routine-empty' }, h('p', null, 'No steps yet. Add them below, or start from an example and change it.'),
+          h('button', { type: 'button', class: 'btn btn-primary', onclick: () => save(example.map(([title, href]) => ({ title, href, min: 5 }))) }, 'Start from an example')),
+      h('section', { class: 'today-section' }, h('h2', null, 'Add a step'), h('p', { class: 'track-intro' }, full ? 'Twelve steps is the most. Remove one to add another.' : 'A tap adds a step of 5 minutes. On a page of the Library or of Tools, the share button has "Add to my routine" too: it keeps the page as you see it.'),
+        seen.length ? h('div', { class: 'routine-group' }, h('h3', null, 'Pages you looked at'), chips(seen)) : null,
+        h('div', { class: 'routine-group' }, h('h3', null, 'Tools'), chips([['One-minute changes', '#/tools/minute'], ['Strumming and counting', '#/tools/rhythm'], ['Slow down', '#/tools/play'], ['Metronome', '#/tools/metronome'], ['Tuner', '#/tools/tune']])),
+        TRACKS.map(t => h('div', { class: 'routine-group' }, h('h3', null, `Drills: ${t.name.toLowerCase()}`), chips(list.filter(d => d.track === t.id).map(d => [d.title, '#/train/' + d.id]))))));
   }
 
   let cleanup = null, redraw = null;
@@ -514,7 +626,7 @@
     render(main, parts) {
       if (cleanup) { cleanup(); cleanup = null; }
       const d = byId[parts[0]], track = TRACKS.find(t => t.id === parts[0]);
-      if (d) cleanup = run(main, d); else if (track) trackPage(main, track); else hub(main);
+      if (parts[0] === 'routine') routinePage(main); else if (d) cleanup = run(main, d); else if (track) trackPage(main, track); else hub(main);
     },
     leave() { if (cleanup) { cleanup(); cleanup = null; } },
     resize() { if (redraw) redraw(); }

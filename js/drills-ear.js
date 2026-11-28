@@ -349,6 +349,58 @@
     }
   });
 
+  // ---------- scales ----------
+  // One scale, up and down on a random root. Major and minor first: the third tells them apart. Then the two
+  // pentatonic scales, then the modes that differ from major or minor by one note.
+  const SCALE_STAGES = [['major', 'minor'], ['minor-pentatonic', 'major-pentatonic'], ['dorian', 'mixolydian', 'harmonic-minor'], ['blues', 'phrygian', 'lydian']];
+  const scaleName = id => T.scaleById(id).name.replace(/ \(.*\)$/, '');
+  D.add({
+    id: 'ear-scales', track: 'ear',
+    title: 'Scale by ear',
+    blurb: 'Major or minor first, then the pentatonic scales, then the modes.',
+    hint: 'Listen for the third first. Then listen for the one note that sets a mode apart.',
+    help: [
+      'You hear one scale, up and down, on a random root. Name it.',
+      'A pentatonic scale has five notes: you hear two gaps in it. A mode is a major or minor scale with one note changed.',
+      'After a miss, Compare plays your answer and the right scale on the same root.'
+    ],
+    defaults: { auto: true, set: ['major', 'minor'] },
+    stages: SCALE_STAGES,
+    fastMs: 6000,
+    ids(c) { return SCALE_STAGES.flat().filter(id => c.set.includes(id)); },
+    pool(c) { return this.ids(c); },
+    unlockText(added) { return `New scales added: ${added.map(id => scaleName(id).toLowerCase()).join(', ')}.`; },
+    itemName: item => scaleName(item),
+    notes(id, rootMidi) { const up = T.scaleById(id).toneList.map(t => rootMidi + t.semi).concat(rootMidi + 12); return up.concat(up.slice(0, -1).reverse()); },
+    make(item) { const rootMidi = randInt(48, 57); return { id: item, rootMidi, midis: this.notes(item, rootMidi) }; },
+    render(q, ui) {
+      ui.title('Which scale?');
+      ui.sub('Up and down from the root.');
+      ui.actions([['▶ Replay', () => ui.play(), 'R']]);
+      ui.choices(this.ids(ui.config).map(id => ({ value: id, main: scaleName(id), sub: T.scaleById(id).tones })));
+    },
+    // The clock starts when the scale has reached its top.
+    play(q) { if (!q) return 0; A.notes(q.midis, 'up', 0.26, 0.4); return (q.midis.length + 1) / 2 * 0.26; },
+    check: (q, v) => v === q.id,
+    feedback(q, v, correct) {
+      const sc = T.scaleById(q.id), rootName = name(q.rootMidi);
+      return {
+        text: `${correct ? '' : `You chose ${scaleName(v).toLowerCase()}. `}It was ${rootName} ${scaleName(q.id).toLowerCase()} (${sc.tones}): ${T.tonesOn(rootName, sc).map(t => t.name).join(' ')}.`,
+        actions: (correct ? [] : [['▶ Compare', () => {
+          const mine = this.notes(v, q.rootMidi);
+          A.silence();
+          A.notes(mine, 'up', 0.22, 0.4);
+          A.later(() => A.notes(q.midis, 'up', 0.22, 0.4), mine.length * 220 + 600);
+        }]]).concat([['▶ Replay', () => this.play(q)], ['Open in Library', () => GT.go(`library/scales/${q.id}/${GT.rootSlug(rootName)}`)]])
+      };
+    },
+    options(c, set) {
+      return h('div', { class: 'opts' },
+        D.pickset('Scales', SCALE_STAGES.flat().map(id => ({ value: id, main: scaleName(id), sub: T.scaleById(id).tones })), c.set, v => set({ set: v })),
+        D.autoRow(this, c, set, 'scales', id => scaleName(id).toLowerCase()));
+    }
+  });
+
   // ---------- progressions ----------
   const NUMERAL_STAGES = [['I', 'IV', 'V'], ['vi'], ['ii'], ['iii']];
   // The chords of the drill, by the step of the scale they stand on. Your set holds the names of the major key.

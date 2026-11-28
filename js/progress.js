@@ -42,7 +42,8 @@
   setInterval(() => {
     const A = GT.audio;
     if (document.visibilityState !== 'visible' || !A || location.hash.startsWith('#/train/')) return;
-    if (A.metronomeRunning || A.loopRunning || A.droneRoot !== null || A.rhythmRunning) logTime(TICK);
+    // A step of your routine that runs counts too, until its time is over.
+    if (A.metronomeRunning || A.loopRunning || A.droneRoot !== null || A.rhythmRunning || (GT.routine && GT.routine.counting())) logTime(TICK);
   }, TICK);
   // Weighted random choice. "avoid" lowers the chance of asking the same item twice in a row.
   function choose(drillId, pool, avoid) {

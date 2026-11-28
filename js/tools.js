@@ -77,8 +77,28 @@
         toggle),
       h('section', { class: 'lib-section' }, h('h2', null, 'Practice your time'), modes),
       h('p', { class: 'small muted drill-keys', style: 'margin-top:14px' }, 'Keys: ', h('span', { class: 'kbd' }, 'Space'), ' start or stop, ', h('span', { class: 'kbd' }, '↑'), h('span', { class: 'kbd' }, '↓'), ' tempo, ', h('span', { class: 'kbd' }, 'T'), ' tap the tempo.')));
-    return () => { document.removeEventListener('keydown', onKey); A.stopMetronome(); };
+    // A click that runs already goes on: the page shows it and takes over its dots.
+    if (A.metronomeRunning) { toggle.firstChild.textContent = 'Stop'; bpmOut.value = A.metronomeBpm; A.metronomeView(drawDots, opts()); }
+    return () => { document.removeEventListener('keydown', onKey); A.metronomeView(null); };
   }
+  // The metronome keeps its click when you open another page. A small bar then shows its tempo, opens the
+  // metronome and stops it.
+  const clickBar = { el: null };
+  function showClickBar() {
+    const on = A.metronomeRunning && !location.hash.startsWith('#/tools/metronome');
+    if (on && !clickBar.el) {
+      clickBar.bpm = h('b', { class: 'play-bar-chord' });
+      clickBar.el = h('div', { class: 'play-bar click-bar', role: 'region', 'aria-label': 'The metronome that runs' }, h('span', { class: 'play-bar-dot', 'aria-hidden': 'true' }),
+        h('a', { class: 'play-bar-name', href: '#/tools/metronome' }, 'Metronome'), clickBar.bpm, h('button', { type: 'button', class: 'btn', onclick: () => A.stopMetronome() }, '■ Stop'));
+      document.body.append(clickBar.el);
+    }
+    if (!clickBar.el) return;
+    clickBar.el.hidden = !on;
+    if (on) clickBar.bpm.textContent = `${A.metronomeBpm} bpm`;
+    document.body.classList.toggle('has-click-bar', on);
+  }
+  A.onMetronome = showClickBar;
+  root.addEventListener('hashchange', showClickBar);
 
   // The Tools tab: the tools you use with the guitar in your hands.
   // One-minute changes: two chords take turns for one minute. You count the changes yourself, and the page keeps
@@ -157,28 +177,39 @@
     return () => { stop(); A.silence(); };
   }
 
-  const TOOLS = [
-    { id: 'tune', title: 'Tuner', line: 'Tune your guitar with the microphone.', icon: 'M4 16a8 8 0 0 1 16 0M12 16l4-6M3 20h18' },
-    { id: 'metronome', title: 'Metronome', line: 'Tempo, accents, silent bars and a rising tempo.', icon: 'M8.5 20h7l-2.4-15h-2.2zM12 15l5-8' },
-    { id: 'play', title: 'Slow down', line: 'Slow down a song or a YouTube video, loop a part and play along.', icon: 'M3 12h1.5M7 8v8M11 5v14M15 9v6M19 10.5v3' },
-    { id: 'minute', title: 'One-minute changes', line: 'Two chords take turns for one minute. Count your changes and beat your best.', icon: 'M12 7.5V12l3 2M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17' }
+  // The tools on three shelves. A tool with lib: true is a page that the Library draws: it brings its own title,
+  // line and picture.
+  const page = id => Object.assign({ lib: true }, GT.library.toolPages[id]);
+  const SHELVES = [
+    { name: 'Your chords', items: [page('name'), page('fit'), page('changes')] },
+    { name: 'Play along', items: [page('rhythm'),
+      { id: 'minute', name: 'One-minute changes', title: 'One-minute changes', short: 'Two chords, one minute', line: 'Two chords take turns for one minute. Count your changes and beat your best.' }] },
+    { name: 'Helpers', items: [
+      { id: 'tune', name: 'Tuner', title: 'Tuner', short: 'Tune with the microphone', line: 'Tune your guitar with the microphone.' },
+      { id: 'metronome', name: 'Metronome', title: 'Metronome', short: 'A click that trains your time', line: 'Tempo, accents, silent bars and a rising tempo.' }] }
   ];
+  // Slow down is the large tool: your own songs, with loops, parts, a key change and a chord guess. It has a wide
+  // card above the shelves and a place of its own in the tab row.
+  const SONGS = { id: 'play', name: 'Slow down', title: 'Slow down', line: 'Play a song file or a YouTube video slower, at the same pitch. Loop a part, change the key, cut the drums or the voice, and see the chords as a guess.' };
+  const TOOLS = SHELVES.flatMap(sh => sh.items).concat(SONGS);
+  // A Library page of Tools opens where you left it.
+  const hrefOf = t => '#/' + (t.lib && GT.library.last()[t.id] ? GT.library.last()[t.id].href.replace(/^library\//, 'tools/') : 'tools/' + t.id);
   function toolsHome(main) {
-    const el = GT.fretboard.el;
-    main.append(
+    // The song you opened last: its name stands on the card.
+    const songs = Object.values((store.get('player', {}).songs) || {}).filter(s => s && s.name && s.at).sort((a, b) => b.at - a.at);
+    main.append(h('div', { class: 'lib-home tools-home' },
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Tools'), h('p', null, 'For practice with the guitar in your hands.'))),
-      h('div', { class: 'tool-cards' }, TOOLS.map((t, i) => {
-        const svg = el('svg', { viewBox: '0 0 24 24', class: 'tool-icon', 'aria-hidden': 'true' });
-        el('path', { d: t.icon }, svg);
-        return h('a', { class: 'tool-card', href: `#/tools/${t.id}` }, svg, h('h2', null, h('span', { class: 'topic-no' }, i + 1), h('span', null, t.title)), h('p', null, t.line));
-      })));
+      h('a', { class: 'topic tool-feature', href: '#/tools/play' }, GT.library.thumb('play'),
+        h('div', { class: 'topic-text' }, h('h2', null, SONGS.title), h('p', null, SONGS.line),
+          h('p', { class: 'topic-last' }, songs.length ? `Go on with: ${songs[0].name}` : 'Open your first song'))),
+      h('div', { class: 'shelves', style: `--shelves:${SHELVES.length}` }, SHELVES.map(sh => h('section', { class: 'shelf', 'aria-label': sh.name, style: `--n:${sh.items.length}` }, h('h2', { class: 'shelf-name' }, sh.name),
+        h('ul', { class: 'topics' }, sh.items.map(t => h('li', null, h('a', { class: 'topic', href: hrefOf(t) }, GT.library.thumb(t.id),
+          h('div', { class: 'topic-text' }, h('h3', null, t.title), h('p', { class: 'topic-line' }, t.line), h('p', { class: 'topic-short' }, t.short)))))))))));
   }
-  // The submenu of the Tools tab, on each tool page: the tools in a row, as in the Library.
-  const toolsNav = id => {
-    const nav = GT.subnav('Tools', { href: '#/tools', label: 'All tools', icon: 'grid' }, TOOLS.map(t => ({ href: `#/tools/${t.id}`, text: t.title, current: t.id === id })));
-    nav.classList.add('tools-subnav');
-    return nav;
-  };
+  // The two rows of tabs on each tool page, as in the Library: the shelves, then the tools of one shelf.
+  const toolsNav = id => GT.shelfNav('Tools', h('a', { href: '#/tools', class: 'lib-home-link', 'aria-label': 'All tools', title: 'All tools' }, GT.drills.icon('grid')),
+    SHELVES.concat({ name: SONGS.name, items: [SONGS] }).map(sh => ({ name: sh.name, items: sh.items.map(t => ({ id: t.id, name: t.name, href: hrefOf(t) })) })), id);
+  GT.toolsNav = toolsNav;
   // The Tuner and Slow down are drawn by the Library and the player.
   function libraryTool(main, view) {
     main.append(...view.render(view.parse([])));
@@ -188,15 +219,20 @@
   GT.route('tools', {
     render(main, parts) {
       if (cleanup) { cleanup(); cleanup = null; }
-      const id = parts[0];
+      const id = parts[0], tool = TOOLS.find(t => t.id === id);
+      // A page of the Library draws itself, with the rows of Tools above it.
+      if (tool && tool.lib) { GT.library.page.render(main, parts, true); cleanup = GT.library.page.leave; return; }
       // A tool page starts with the submenu row; the page of the tool goes under it.
-      if (TOOLS.some(t => t.id === id)) { const page = h('div', { class: 'lib-main' }); main.append(h('div', { class: 'lib' }, toolsNav(id), page)); main = page; }
+      if (tool) { const page = h('div', { class: 'lib-main' }); main.append(h('div', { class: 'lib' }, toolsNav(id), page)); main = page; }
       if (id === 'metronome') cleanup = metronome(main);
       else if (id === 'tune') { libraryTool(main, GT.tuner.view); cleanup = GT.tuner.stop; }
       else if (id === 'play') { libraryTool(main, GT.player.view); cleanup = GT.player.leave; }
       else if (id === 'minute') cleanup = minute(main);
       else toolsHome(main);
     },
-    leave() { if (cleanup) { cleanup(); cleanup = null; } }
+    leave() { if (cleanup) { cleanup(); cleanup = null; } },
+    // A Library page keeps its loop while you change its choices, and it draws its neck again when the window changes.
+    keepsLoop: parts => TOOLS.some(t => t.lib && t.id === parts[0]),
+    resize() { if (TOOLS.some(t => t.lib && location.hash.startsWith(`#/tools/${t.id}`))) GT.library.page.resize(); }
   });
 })(window);

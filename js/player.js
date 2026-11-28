@@ -759,7 +759,7 @@
     const main = songChords();
     const list = main.map(c => `${GT.rootSlug(names()[T.mod(c.root + P.semis)])}.${c.minor ? 'minor' : 'major'}`).join('_');
     u.fitLink.hidden = u.triadLink.hidden = main.length < 2;
-    if (main.length >= 2) { u.fitLink.href = `#/library/fit/${list}`; u.triadLink.href = `#/library/changes/${list}/123`; }
+    if (main.length >= 2) { u.fitLink.href = `#/tools/fit/${list}`; u.triadLink.href = `#/tools/changes/${list}/123`; }
     u.fineChip.setAttribute('aria-pressed', String(!!P.fine));
   }
   // The main chords of the song, in the order they first come: each one fills 5% or more of the chord time,

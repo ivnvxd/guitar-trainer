@@ -1294,6 +1294,9 @@ button.strum-cell:hover { background: var(--surface-2); }
 .thumb-strum .is-down { stroke: var(--accent); }
 .thumb-strum .is-up { stroke: var(--third); }
 .thumb-strum .is-ghost { stroke: var(--line-strong); }
+.thumb-strum .is-dot { stroke: none; }
+.thumb-strum .is-dot.is-down { fill: var(--accent); }
+.thumb-strum .is-dot.is-up { fill: var(--third); }
 /* Metronome: a silent beat shows as a hollow dot, so the beat stays visible through a gap. */
 .beats i.on.is-silent { background: transparent; box-shadow: inset 0 0 0 2px var(--muted); }
 .metro-modes { margin-top: 10px; }
@@ -1334,7 +1337,25 @@ button.strum-cell:hover { background: var(--surface-2); }
 .play-bar-name { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .play-bar-chord { color: var(--live); font-size: 16px; min-width: 2.5em; }
 .play-bar .btn { min-height: 36px; padding: 6px 14px; border-radius: var(--radius-sm); }
-body.has-play-bar main { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+body.has-play-bar main, body.has-click-bar main, body.has-routine main { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+/* The bar of a routine sits above the bar of a loop or of the metronome. */
+.routine-bar-name { min-width: 0; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); text-decoration: none; }
+.routine-bar .btn-icon { min-width: 36px; padding: 6px 0; }
+body.has-play-bar .routine-bar, body.has-click-bar .routine-bar { bottom: calc(72px + env(safe-area-inset-bottom)); }
+@media (max-width: 660px) { body.has-play-bar .routine-bar, body.has-click-bar .routine-bar { bottom: calc(138px + env(safe-area-inset-bottom)); } }
+/* The routine page: its steps in a list, each with its minutes and the buttons to move and remove it. */
+.routine-steps { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+.routine-step { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid transparent; }
+.routine-step[aria-current="true"] { border-color: var(--accent); }
+.routine-step-name { flex: 1 1 200px; min-width: 0; display: grid; color: inherit; text-decoration: none; }
+.routine-step-name small { font-size: 13px; }
+.routine-step-tools { display: flex; gap: 4px; }
+.routine-row { align-items: center; gap: 10px 14px; }
+.routine-row p { flex: 1 1 240px; margin: 0; }
+.routine-group { margin-top: 14px; }
+.routine-group h3 { margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.routine-empty { display: grid; gap: 12px; justify-items: start; }
+.click-bar .play-bar-name { text-decoration: none; }
 @media (max-width: 660px) { .play-bar { bottom: calc(82px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { .play-bar-dot { animation: none; } }
 /* A row that needs its name on a phone, such as the boxes of a scale. */
@@ -1344,6 +1365,7 @@ body.has-play-bar main { padding-bottom: calc(150px + env(safe-area-inset-bottom
 .fit-chords .chip { justify-content: space-between; min-width: 0; padding-right: 4px; }
 @media (max-width: 400px) { .fit-chords[style*="--cols:4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .seq-pick { margin: 4px 0 10px; }
+.seq-picks { gap: 0 10px; }
 .seq-row { gap: 8px 10px; margin-bottom: 6px; }
 .seq-actions { gap: 8px; flex-wrap: nowrap; }
 .fit-chord-name { display: grid; line-height: 1.15; min-width: 0; padding: 2px 0; }
@@ -1519,6 +1541,12 @@ body.has-play-bar main { padding-bottom: calc(150px + env(safe-area-inset-bottom
 /* The Tools tab: three cards in a row. */
 .tool-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 900px) { .tool-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Slow down on the Tools page: one wide card above the shelves, with a line in the accent color. */
+.tool-feature { height: auto; margin-bottom: 22px; border-color: var(--line-strong); }
+.tool-feature .topic-thumb { flex-basis: 200px; }
+.tool-feature h2 { font-size: 22px; }
+.tool-feature .topic-text p { max-width: 62ch; font-size: 15px; }
+@media (max-width: 660px) { .tool-feature { margin-bottom: 18px; } .tool-feature .topic-thumb { flex-basis: 96px; } .tool-feature h2 { font-size: 18px; } .tool-feature .topic-text p { font-size: 14px; } }
 /* One-minute changes: the two chord charts, the clock and the chips of the open chords. */
 .minute-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 190px)); gap: 12px; margin: 16px 0; }
 .minute-chart h3 { font-size: 18px; }
@@ -1546,7 +1574,7 @@ body.has-play-bar main { padding-bottom: calc(150px + env(safe-area-inset-bottom
 /* The Library start page on a computer: the five shelves stand side by side, each a column of cards with the
    picture on top. The shelves share their rows, so the cards of one row have one height. */
 @media (min-width: 1000px) {
-  .shelves { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .shelves { grid-template-columns: repeat(var(--shelves, 3), minmax(0, 1fr)); gap: 12px; }
   .shelf { display: grid; grid-template-rows: subgrid; grid-row: span calc(var(--n) + 1); }
   .shelf-name { margin: 0; padding-left: 4px; }
   .topics { grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span var(--n); }

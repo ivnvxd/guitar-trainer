@@ -170,10 +170,10 @@
     const name = views[parts[0]] ? parts[0] : 'library';
     const rest = views[parts[0]] ? parts.slice(1) : [];
     if (current && current.leave) current.leave();
-    GT.audio.stopMetronome();
+    // The metronome runs on from page to page. Its bar stops it.
     GT.audio.silence();
-    // A backing belongs to the Library page that started it.
-    if (name !== 'library') { GT.audio.stopLoop(); GT.audio.stopDrone(); }
+    // A backing belongs to the Library page that started it. Tools opens some Library pages too.
+    if (name !== 'library' && !(views[name].keepsLoop && views[name].keepsLoop(rest))) { GT.audio.stopLoop(); GT.audio.stopDrone(); }
     const main = document.getElementById('main');
     main.replaceChildren();
     // The top bar holds the tools of one page, such as Share. A page puts them back when it draws.
@@ -263,6 +263,20 @@
   // A submenu row as in the Library: a round button to the start page of the section (or none), then its pages.
   // items: [{ href, text, current, apart }]. An item with apart: true stands after a thin line.
   // The chosen page scrolls to the middle of the row when the row is wider than the screen.
+  // Two rows of tabs, for the Library and for Tools: the shelves, then the pages of the shelf you are on.
+  // shelves: [{ name, items: [{ id, name, href }] }]. A shelf opens its first page. home: the button before the rows.
+  function shelfNav(label, home, shelves, current) {
+    const shelf = shelves.find(sh => sh.items.some(it => it.id === current)) || shelves[0];
+    const top = h('div', { class: 'lib-tabs lib-shelves' }, shelves.map(sh => h('a', { href: sh.items[0].href, 'aria-current': String(sh === shelf) }, sh.name)));
+    const pages = h('div', { class: 'lib-tabs lib-pages' }, shelf.items.map(it => h('a', { href: it.href, 'aria-current': String(it.id === current) }, it.name)));
+    requestAnimationFrame(() => [top, pages].forEach(row => {
+      const chosen = row.querySelector('[aria-current="true"]');
+      if (chosen) row.scrollLeft += chosen.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - chosen.offsetWidth) / 2;
+      fadeEdges(row);
+    }));
+    // A shelf with one page needs no second row.
+    return h('nav', { class: 'lib-nav lib-nav-two', 'aria-label': label }, home, top, shelf.items.length > 1 ? pages : null);
+  }
   function subnav(label, home, items) {
     const tabs = h('div', { class: 'lib-tabs' }, items.map(it => h('a', { href: it.href, class: it.apart ? 'lib-tool-link' : null, 'aria-current': String(!!it.current) }, it.text)));
     const nav = h('nav', { class: 'lib-nav', 'aria-label': label },
@@ -285,5 +299,5 @@
     requestAnimationFrame(mark);
   }
 
-  Object.assign(GT, { h, store, settings, saveSettings, applyTheme, applySound, setMuted, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
+  Object.assign(GT, { h, store, settings, saveSettings, applyTheme, applySound, setMuted, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
 })(window);
