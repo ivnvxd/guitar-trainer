@@ -474,4 +474,54 @@ eq(T.pitchOf(new Float32Array(4096), 48000), null, 'silence has no pitch');
   eq(T.plainShare([]), 0, 'no chords, no share');
 }
 
+// Chords from a typed line
+{
+  const read = text => T.parseChords(text).chords.map(c => T.chordName(c.root, c.chord)).join(' ');
+  eq(read('Dm7 G7 Cmaj7'), 'Dm7 G7 Cmaj7');
+  eq(read('C | Am | F | G'), 'C Am F G', 'bar lines are no chords');
+  eq(read('C-G-Am-F'), 'C G Am F', 'dashes between chords');
+  eq(read('f#m7b5, b7, em'), 'F♯m7♭5 B7 Em', 'small letters, # and b');
+  eq(read('Bb Eb bb7 bbm'), 'B♭ E♭ B♭7 B♭m', 'a b after the root is a flat');
+  eq(read('CM7 Cmin7 C-7 CΔ Cø Co7 C+ Csus C5'), 'Cmaj7 Cm7 Cm7 Cmaj7 Cm7♭5 C°7 C+ Csus4 C5', 'other ways to write a chord');
+  eq(read('C/E Am7/G D6/9'), 'C Am7 D6/9', 'a slash bass is left out, 6/9 stays');
+  eq(read('Am(maj7) C7#9 C7b9 Cadd9 C13'), 'Am(maj7) C7♯9 C7♭9 Cadd9 C13');
+  eq(read('|: A7 x4 D7 x2 N.C. :|'), 'A7 D7', 'repeat signs need no remark');
+  eq(T.parseChords('C hello Gxyz Am').unread, ['hello', 'Gxyz'], 'words that are no chord come back');
+  eq(read('E# Cb'), 'F B', 'a rare root takes its plain name');
+  for (const r of T.ROOTS) for (const c of T.CHORDS) eq(read(T.chordName(r, c)), T.chordName(r, c), `${T.chordName(r, c)} reads as written`);
+}
+
+// A scale in thirds and sixths along two strings
+{
+  const major = T.scaleById('major');
+  const thirds = T.pairs('C', major, 'thirds', 3, T.STANDARD, 12);
+  // C major on the G string from the open G: G-B, A-C, B-D, C-E, D-F, E-G, F-A, G-B.
+  eq(thirds.map(p => `${p.low.fret}:${p.high.fret}`), ['0:0', '2:1', '4:3', '5:5', '7:6', '9:8', '10:10', '12:12'], 'thirds of C major on strings G and B');
+  eq(thirds.map(p => p.semis), [4, 3, 3, 4, 3, 3, 4, 4], 'major and minor thirds in the order of the key');
+  const sixths = T.pairs('C', major, 'sixths', 3, T.STANDARD, 12);
+  ok(sixths.every(p => p.high.string === 5 && [8, 9].includes(p.semis) && Math.abs(p.high.fret - p.low.fret) <= 1), 'sixths on strings G and e stay within one fret');
+  for (const r of T.ROOTS) for (const id of ['major', 'minor', 'dorian', 'harmonic-minor']) for (const kind of ['thirds', 'sixths']) for (let s = 0; s < (kind === 'thirds' ? 5 : 4); s++) {
+    const list = T.pairs(r, T.scaleById(id), kind, s, T.STANDARD, 15), pcs = new Set(T.scaleById(id).toneList.map(t => T.mod(T.pcOf(r) + t.semi)));
+    ok(list.length >= 7 && list.every(p => pcs.has(T.mod(p.low.midi)) && pcs.has(T.mod(p.high.midi)) && Math.abs(p.high.fret - p.low.fret) <= 3), `${r} ${id} in ${kind} from string ${s}`);
+  }
+  eq(T.pairs('C', T.scaleById('minor-pentatonic')), [], 'only for scales of seven notes');
+  eq(T.pairs('C', major, 'sixths', 4), [], 'no string two above the B string');
+}
+
+// From one triad to the nearest shape of the next
+{
+  const path = T.triadPath([{ root: 'C', quality: 'major' }, { root: 'F', quality: 'major' }, { root: 'G', quality: 'major' }], '123', 0);
+  // C as 0 1 0 (G C E), then F keeps the C: 2 1 1 (A C F), then G two frets up: 4 3 3 (B D G).
+  eq(path[0].frets, [0, 1, 0], 'the first shape of C on strings G B e');
+  eq(path[1].frets, [2, 1, 1], 'F keeps the C on the B string');
+  eq(path[1].moves, [2, 0, 1]);
+  ok(path.every((v, i) => !i || v.moves.reduce((a, m) => a + Math.abs(m), 0) <= 6), 'each step is short');
+  for (const set of T.TRIAD_SETS) for (const r of T.ROOTS) for (let start = 0; start < 3; start++) {
+    const key = T.diatonic(r, 'major'), list = [1, 5, 6, 4].map(d => ({ root: key[d - 1].root, quality: key[d - 1].chord.id }));
+    const p = T.triadPath(list, set.id, start), far = (a, b) => a.frets.reduce((sum, f, k) => sum + Math.abs(f - b.frets[k]), 0);
+    // No other shape of a chord is nearer to the shape before it.
+    ok(p.length === 4 && p.every((v, i) => !i || T.triadVoicings(v.root, v.quality, set.id).flat().every(o => far(o, p[i - 1]) >= far(v, p[i - 1]))), `I–V–vi–IV in ${r} on ${set.id} from shape ${start}`);
+  }
+}
+
 console.log(`theory: ${checks} checks passed`);

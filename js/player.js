@@ -755,7 +755,23 @@
     u.aboutText.textContent = k ? `Key: maybe ${names()[k.root]} ${k.minor ? 'minor' : 'major'}.` : P.chords ? 'Key: not clear.' : 'Reading the chords…';
     u.offText.textContent = off ? `Pitch: ${Math.abs(cents)} cents ${cents > 0 ? 'sharp' : 'flat'}.` : '';
     u.offText.hidden = u.fineChip.hidden = !off;
+    // The chords of the song open in the Library, which names the scale to play over them.
+    const main = songChords();
+    u.fitLink.hidden = main.length < 2;
+    if (main.length >= 2) u.fitLink.href = '#/library/fit/' + main.map(c => `${GT.rootSlug(names()[T.mod(c.root + P.semis)])}.${c.minor ? 'minor' : 'major'}`).join('_');
     u.fineChip.setAttribute('aria-pressed', String(!!P.fine));
+  }
+  // The main chords of the song, in the order they first come: each one fills 5% or more of the chord time,
+  // so a short wrong guess is left out. Eight at the most.
+  function songChords() {
+    const seen = new Map();
+    let total = 0;
+    for (const c of P.chords || []) {
+      const id = `${c.root}:${c.minor}`, had = seen.get(id) || { root: c.root, minor: c.minor, t: c.t, time: 0 };
+      had.time += c.end - c.t; total += c.end - c.t;
+      seen.set(id, had);
+    }
+    return [...seen.values()].filter(c => c.time >= total * 0.05).sort((a, b) => a.t - b.t).slice(0, 8);
   }
   function drawNeck(pcs, bass) {
     const u = P.ui;
@@ -1422,10 +1438,12 @@
       const chordChip = chip('Chords', saved.chords, () => { saved.chords = !saved.chords; save(); chordChip.setAttribute('aria-pressed', String(saved.chords)); u.liveKey = u.livePos = null; paint(); }, 'Show a chord guess along the waveform');
       // The chords of the loop: a line at the end of the Loop tab, so it moves no control when it comes.
       u.loopChords = h('p', { class: 'small muted player-loop-chords', hidden: true });
-      u.aboutText = h('span', { class: 'player-about-key' });
+      u.aboutText = h('span');
       u.offText = h('span');
       u.fineChip = chip('Tune to 440', P.fine, () => { set({ fine: !P.fine }); u.liveKey = u.livePos = null; liveNotes(); }, 'Move the pitch of the song to the usual pitch, where the note A is 440 Hz. A guitar in tune then fits the song.');
-      u.about = h('p', { class: 'small muted player-about' }, u.aboutText, u.offText, u.fineChip);
+      u.fitLink = h('a', { class: 'player-scales', hidden: true }, 'Scales for this song');
+      // The link stands on the line of the key, so it takes no row of its own on a phone.
+      u.about = h('p', { class: 'small muted player-about' }, h('span', { class: 'player-about-key' }, u.aboutText, ' ', u.fitLink), u.offText, u.fineChip);
       u.live = h('div', { class: 'player-live', role: 'group', 'aria-label': 'The notes at the playhead, as a guess' },
         h('div', { class: 'player-pcs' }, u.cells),
         h('div', { class: 'player-live-line' }, u.chord,

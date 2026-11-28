@@ -583,6 +583,62 @@
     return result;
   }
 
+  // A way through some triads on one string set: each chord takes the shape that is nearest to the one before it,
+  // counted by the frets that the three fingers move. chords: [{ root, quality }]. start picks the shape of the
+  // first chord, counted up the neck. moves: how many frets each string moves from the chord before, low string first.
+  function triadPath(chords, setId, start = 0, tuning = STANDARD, maxFret = 15) {
+    const out = [];
+    for (const c of chords) {
+      const list = triadVoicings(c.root, c.quality, setId, tuning, maxFret).flat().sort((a, b) => a.frets[0] - b.frets[0]);
+      const prev = out[out.length - 1];
+      if (!list.length) return [];
+      const far = v => v.frets.reduce((sum, f, k) => sum + Math.abs(f - prev.frets[k]), 0);
+      const pick = prev ? list.reduce((best, v) => far(v) < far(best) ? v : best) : list[Math.min(start, list.length - 1)];
+      out.push(Object.assign({}, pick, { root: c.root, quality: c.quality, moves: prev ? pick.frets.map((f, k) => f - prev.frets[k]) : null }));
+    }
+    return out;
+  }
+
+  // A scale in thirds or sixths along two strings: each note of the scale on the low string, with the note a third
+  // (two scale steps) above it on the next string, or a sixth (five steps) above it on the string after that.
+  // semis: 3 or 4 for a third, 8 or 9 for a sixth. Only for scales of seven notes.
+  function pairs(rootName, scale, kind = 'thirds', lowString = 3, tuning = STANDARD, maxFret = 15) {
+    const tones = scale.toneList, rootPc = pcOf(rootName);
+    const step = kind === 'sixths' ? 5 : 2, highString = lowString + (kind === 'sixths' ? 2 : 1);
+    if (tones.length !== 7 || highString >= tuning.length) return [];
+    const out = [];
+    for (let f = 0; f <= maxFret; f++) {
+      const midi = tuning[lowString] + f, i = tones.findIndex(t => mod(rootPc + t.semi) === mod(midi));
+      if (i < 0) continue;
+      const up = tones[(i + step) % 7], semis = up.semi + (i + step >= 7 ? 12 : 0) - tones[i].semi, fret = midi + semis - tuning[highString];
+      if (fret < 0 || fret > maxFret) continue;
+      out.push({ degree: i + 1, semis, low: { string: lowString, fret: f, midi, label: tones[i].label }, high: { string: highString, fret, midi: midi + semis, label: up.label } });
+    }
+    return out;
+  }
+
+  // The chords of a typed or pasted line: "Dm7 G7 Cmaj7", "C | Am | F | G", "F#m7b5, B7", "C-G-Am-F".
+  // The ways guitarists write a chord are read: Cmin7, C-7, CM7, CΔ, Cø, Co7, C+. The bass of a slash chord is left
+  // out: C/E counts as C. unread: the words that are no chord.
+  const CHORD_ALIAS = { maj: 'major', M: 'major', min: 'minor', mi: 'minor', '-': 'minor', dim: 'dim', o: 'dim', aug: 'aug', sus: 'sus4',
+    M7: 'maj7', ma7: 'maj7', 'Δ': 'maj7', 'Δ7': 'maj7', min7: 'm7', mi7: 'm7', '-7': 'm7', dom7: '7', 'ø': 'm7b5', 'ø7': 'm7b5', 'min7♭5': 'm7b5', '-7♭5': 'm7b5',
+    dim7: 'dim7', o7: 'dim7', mM7: 'mmaj7', 'minmaj7': 'mmaj7', mmaj7: 'mmaj7', '7sus': '7sus4', aug7: '7sharp5', '7+': '7sharp5', '+7': '7sharp5', M9: 'maj9', min9: 'm9', '-9': 'm9',
+    min6: 'm6', '-6': 'm6', 69: '69', min11: 'm11', '-11': 'm11', 2: 'sus2', 4: 'sus4', add2: 'add9', 'maj7♯5': 'augmaj7', 'M7♯5': 'augmaj7' };
+  function parseChords(text) {
+    const chords = [], unread = [];
+    const words = String(text).replace(/[,;|→>–—]/g, ' ').replace(/-(?=[A-G])/g, ' ').split(/\s+/).filter(Boolean);
+    for (const word of words) {
+      // Repeat signs, bar numbers and "N.C." are not chords and need no remark.
+      if (/^[\d.:%x×()[\]]+$/i.test(word) || /^n\.?c\.?$/i.test(word)) continue;
+      const m = /^([A-Ga-g])([#b♯♭]?)(.*)$/.exec(word.replace(/\/[A-Ga-g][#b♯♭]?$/, ''));
+      const name = m && m[1].toUpperCase() + (m[2] === '#' || m[2] === '♯' ? '♯' : m[2] ? '♭' : '');
+      const sym = m ? m[3].replace(/[()]/g, '').replace(/#/g, '♯').replace(/b(?=\d)/g, '♭') : '';
+      const chord = m && (sym === '' ? chordById('major') : chordById(CHORD_ALIAS[sym]) || CHORDS.find(c => c.symbol.replace(/[()]/g, '') === sym) || chordById(CHORD_ALIAS[sym.toLowerCase()]) || CHORDS.find(c => c.symbol.replace(/[()]/g, '').toLowerCase() === sym.toLowerCase()));
+      if (chord) chords.push({ root: ROOTS.includes(name) ? name : PC_PLAIN[pcOf(name)], chord }); else unread.push(word);
+    }
+    return { chords, unread };
+  }
+
   // Scale positions. Pentatonic: two notes per string. Seven-note scales: three notes per string.
   // Position k starts on the k-th scale tone found on the low string. Each position takes the lowest place where it
   // fits between the nut and maxFret. A position that fits nowhere is cut at the nut or the last fret (partial: true),
@@ -1078,7 +1134,7 @@
     LETTERS, ROOTS, PC_SHARP, PC_FLAT, PC_PLAIN, INTERVALS, SCALE_GROUPS, CHORD_GROUPS, SCALES, CHORDS,
     TUNINGS, STANDARD, STRING_NAMES, CIRCLE, OPEN_CHORDS, CAGED, MOVABLE, TRIAD_SETS, CHORD_SCALE, INVERSIONS, MODE_INDEX,
     mod, parseNote, pcOf, pcName, parseDegree, spell, intervalBySemi, INTERVAL_SONGS, scaleById, chordById,
-    tonesOn, chordName, signature, diatonic, outsideChords, keyOf, keyCells, cagedShapes, cagedMap, standardShift, sharedPlaces, triadVoicings, positions, boxes, SEQUENCES, sequence,
+    tonesOn, chordName, signature, diatonic, outsideChords, keyOf, keyCells, cagedShapes, cagedMap, standardShift, sharedPlaces, triadVoicings, triadPath, pairs, parseChords, positions, boxes, SEQUENCES, sequence,
     placeShape, chordShapes, slashShapes, DROP_SETS, dropVoicings, fingers, scaleFingers, arpeggioBoxes, romanOf, pitchOf, identifyChord, chordsFrom, scalesWith, notesAt, chroma, triadFrom, tuning, chordsAlong, plainShare, keyFromChroma, namesIn, scaleChords, parentMajor, modeInKey, voiceLead,
     midiName: (midi, flats = false) => pcName(midi, flats),
     freq: midi => 440 * Math.pow(2, (midi - 69) / 12)

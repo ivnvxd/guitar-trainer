@@ -241,10 +241,14 @@
       }
     }
     // Region letters, beside the neck at the middle of each outline.
+    // Two outlines in the same frets: the second label moves along the neck, so both can be read.
+    const taken = [];
     for (const r of regions) {
       if (!r.label || !r.points.length) continue;
       const ps = r.points.map(pos);
-      const mx = ps.reduce((a, p) => a + p.x, 0) / ps.length, my = ps.reduce((a, p) => a + p.y, 0) / ps.length;
+      let mx = ps.reduce((a, p) => a + p.x, 0) / ps.length, my = ps.reduce((a, p) => a + p.y, 0) / ps.length;
+      while (taken.some(t => Math.abs(t - (vertical ? my : mx)) < 23)) { if (vertical) my += 23; else mx += 23; }
+      taken.push(vertical ? my : mx);
       const p = vertical ? { x: o.leftHanded ? c1 - 11 : c2 + 11, y: my } : { x: mx, y: c2 + 40 };
       const g = el('g', { class: 'fb-region-label ' + (r.cls || ''), transform: `translate(${p.x} ${p.y})` }, svg);
       el('circle', { r: 10 }, g);
