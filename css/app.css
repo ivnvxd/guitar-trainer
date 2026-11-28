@@ -1477,10 +1477,11 @@ body.has-play-bar main { padding-bottom: calc(150px + env(safe-area-inset-bottom
 .today-goal p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin: 0; }
 .today-progress { margin-left: auto; font-size: 14px; }
 
-/* The Library start page on a computer: nine cards in three full rows, the picture above the text. */
-/* Three cards in a row with the picture on top: on a computer, a tablet, and a phone held sideways. */
+/* The Library start page on a computer, a tablet, and a phone held sideways: four cards in a row with the picture
+   on top. The eight topics fill two rows. The two tools share the last row, each as wide as two topics. */
 @media (min-width: 700px) {
-  .topics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .topics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .topics > li:nth-last-child(-n+2) { grid-column: span 2; }
   .topics .topic { flex-direction: column; align-items: stretch; gap: 14px; }
   .topics .topic-thumb { flex: none; height: 118px; display: flex; align-items: center; justify-content: center; }
   .topics .topic-thumb .neck-scroll { height: 100%; display: flex; justify-content: center; overflow: visible; }
