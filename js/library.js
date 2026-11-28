@@ -941,8 +941,37 @@
   // what to play over them: the pentatonic scale of the key first, in one position of the neck. The chords loop
   // under it, and the notes of the chord that sounds stay bright.
   const FIT_MAX = 12, FIT_TYPES = ['major', 'minor', '7', 'maj7', 'm7', 'sus4', 'dim', 'm7b5'];
-  // What the page says about the last line you typed. The page is drawn again after it, so the words wait here.
-  let fitSaid = '';
+  // The way to give chords, on Scales for chords and on Chord to chord: type or paste a line, or tap a root and a
+  // type. o.set(list) takes the new list of chords, and o.clear() an empty one. o.key is the likely key of the
+  // chords: its other chords are one tap away.
+  // chordSaid: what the page says about the last line you typed. The page is drawn again after it, so the words wait here.
+  let chordSaid = '';
+  function chordInput(chords, o) {
+    const full = chords.length >= o.max;
+    const addAll = list => { if (chords.length + list.length > o.max) chordSaid = `${chordSaid} The page keeps the first ${o.max} chords.`.trim(); o.set(chords.concat(list).slice(0, o.max)); };
+    // Type or paste a line of chords. The words that are no chord come back in a remark.
+    const typed = h('input', { type: 'text', class: 'fit-typed', placeholder: o.placeholder || 'Type chords: Dm7 G7 Cmaj7', 'aria-label': 'Type or paste chords', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', disabled: full });
+    const said = h('p', { class: 'small muted fit-said', 'aria-live': 'polite' }, full ? `${chordSaid} ${o.max} chords is the most. Remove one to add another.`.trim() : chordSaid);
+    chordSaid = '';
+    const form = h('form', { class: 'fit-form', onsubmit: e => {
+      e.preventDefault();
+      const text = typed.value.trim(), { chords: got, unread } = T.parseChords(text);
+      if (!text) return;
+      if (!got.length) { said.textContent = `No chord read in "${text}". Write for example Am, F#m7 or Bb7.`; return; }
+      chordSaid = unread.length ? `Not read: ${unread.join(', ')}.` : '';
+      addAll(got);
+    } }, typed, h('button', { type: 'submit', class: 'btn btn-primary', disabled: full }, 'Add'),
+      chords.length ? h('button', { type: 'button', class: 'btn btn-text', onclick: () => o.clear() }, 'Clear') : null);
+    // Or tap: a root, then a type. A tap on a type adds the chord at once.
+    const lastChord = chords[chords.length - 1];
+    const armed = T.ROOTS.includes(lib.fitRoot) ? lib.fitRoot : lastChord ? lastChord.root : 'C';
+    const typeChips = h('div', { class: 'types fit-types', role: 'group', 'aria-label': 'Add a chord on this root', style: `--n:${o.types.length}` }, o.types.map(id => h('button', { type: 'button', class: 'chip', disabled: full,
+      'aria-label': `Add ${T.chordName(armed, T.chordById(id))}`, onclick: () => addAll([{ root: armed, chord: T.chordById(id) }]) }, setName(T.chordName(armed, T.chordById(id))))));
+    const inKey = o.key && o.key.fits.length ? ctl(`In ${o.keyName(o.key)}`, h('div', { class: 'types fit-more', role: 'group', 'aria-label': `Add another chord of ${o.keyName(o.key)}` }, o.key.fits.map(f => h('button', { type: 'button', class: 'chip', disabled: full,
+      onclick: () => addAll([{ root: rootForLink(f.root), chord: f.chord }]) }, h('small', null, f.roman), setName(f.name)))), 'ctl-wide') : null;
+    return h('div', { class: 'fit-add' }, form, said,
+      controls(rootPick(armed, r => { saveLib({ fitRoot: r }); rerender(); }), ctl('Chord', typeChips, 'ctl-wide ctl-plain'), inKey));
+  }
   const fitView = {
     parse(p) {
       const chords = (p[0] || '').split('_').filter(Boolean).map(tok => {
@@ -960,33 +989,10 @@
       const go = (list, pos = state.pos) => GT.go(fitView.link({ chords: list, pos }), true);
       const name = c => T.chordName(c.root, c.chord);
       const pcsOfChord = c => c.chord.toneList.map(t => T.mod(T.pcOf(c.root) + t.semi));
-      const full = chords.length >= FIT_MAX;
-      const addAll = list => { if (chords.length + list.length > FIT_MAX) fitSaid = `${fitSaid} The page keeps the first ${FIT_MAX} chords.`.trim(); go(chords.concat(list).slice(0, FIT_MAX)); };
-      // Type or paste a line of chords. The words that are no chord come back in a remark.
-      const typed = h('input', { type: 'text', class: 'fit-typed', placeholder: 'Type chords: Dm7 G7 Cmaj7', 'aria-label': 'Type or paste chords', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', disabled: full });
-      const said = h('p', { class: 'small muted fit-said', 'aria-live': 'polite' }, full ? `${fitSaid} ${FIT_MAX} chords is the most. Remove one to add another.`.trim() : fitSaid);
-      fitSaid = '';
-      const form = h('form', { class: 'fit-form', onsubmit: e => {
-        e.preventDefault();
-        const text = typed.value.trim(), { chords: got, unread } = T.parseChords(text);
-        if (!text) return;
-        if (!got.length) { said.textContent = `No chord read in "${text}". Write for example Am, F#m7 or Bb7.`; return; }
-        fitSaid = unread.length ? `Not read: ${unread.join(', ')}.` : '';
-        addAll(got);
-      } }, typed, h('button', { type: 'submit', class: 'btn btn-primary', disabled: full }, 'Add'),
-        chords.length ? h('button', { type: 'button', class: 'btn btn-text', onclick: () => go([], null) }, 'Clear') : null);
-      // Or tap: a root, then a type. A tap on a type adds the chord at once.
-      const lastChord = chords[chords.length - 1];
-      const armed = T.ROOTS.includes(lib.fitRoot) ? lib.fitRoot : lastChord ? lastChord.root : 'C';
-      const typeChips = h('div', { class: 'types fit-types', role: 'group', 'aria-label': 'Add a chord on this root' }, FIT_TYPES.map(id => h('button', { type: 'button', class: 'chip', disabled: full,
-        'aria-label': `Add ${T.chordName(armed, T.chordById(id))}`, onclick: () => addAll([{ root: armed, chord: T.chordById(id) }]) }, setName(T.chordName(armed, T.chordById(id))))));
       // The likely key gives each chord its numeral, and its other chords are one tap away.
       const keys = T.keyOf(chords), key = keys[0];
       const keyName = k => k.mode === 'blues' ? `${k.key} blues` : `${k.key} ${k.mode}`;
-      const inKey = key && key.fits.length ? ctl(`In ${keyName(key)}`, h('div', { class: 'types fit-more', role: 'group', 'aria-label': `Add another chord of ${keyName(key)}` }, key.fits.map(f => h('button', { type: 'button', class: 'chip', disabled: full,
-        onclick: () => addAll([{ root: rootForLink(f.root), chord: f.chord }]) }, h('small', null, f.roman), setName(f.name)))), 'ctl-wide') : null;
-      const addBox = h('div', { class: 'fit-add' }, form, said,
-        controls(rootPick(armed, r => { saveLib({ fitRoot: r }); rerender(); }), ctl('Chord', typeChips, 'ctl-wide ctl-plain'), inKey));
+      const addBox = chordInput(chords, { max: FIT_MAX, types: FIT_TYPES, key, keyName, set: list => go(list), clear: () => go([], null) });
       // Even rows: up to four chords in a row.
       const list = h('div', { class: 'chips fit-chords', role: 'list', 'aria-label': 'Your chords', style: `--cols:${chords.length <= 4 ? chords.length : Math.ceil(chords.length / Math.ceil(chords.length / 4))}` }, chords.map((c, i) => h('span', { class: 'chip fit-chord', role: 'listitem' }, h('span', { class: 'fit-chord-name' }, key ? h('small', null, key.numerals[i]) : null, h('span', null, name(c))),
         h('button', { type: 'button', class: 'fit-remove', 'aria-label': `Remove ${name(c)}`, onclick: () => go(chords.filter((_, k) => k !== i)) }, '×'))));
@@ -1104,7 +1110,8 @@
             const id = T.CHORD_SCALE[c.chord.id], sc = own || (id && T.scaleById(id));
             return sc ? row(scalesView.link({ scale: sc, root: rootForLink(c.root) }), name(c), `${c.root} ${lowerName(sc.name)}`,
               blues || own ? null : 'Outside the key') : null;
-          }))) : null);
+          }))) : null,
+        section('Related', null, h('div', { class: 'chips' }, h('a', { class: 'chip', href: '#/' + changesView.link({ chords: chords.slice(0, CHANGE_MAX).map(c => ({ root: c.root, chord: triadOf(c.chord) })), set: '123' }) }, 'These chords as triads, chord to chord'))));
       return out;
     }
   };
@@ -1492,102 +1499,147 @@
   };
 
   // ---------- chord to chord ----------
-  // The chords of a progression as triads on one string set, each in the shape that is nearest to the one before:
-  // library/changes/<key>/<major or minor>/<degrees>/<strings>/<start>.
+  // Your chords as triads, each in the shape that is nearest to the one before:
+  // library/changes/<root>.<chord>_<root>.<chord>.../<string set or all>[/<start>]. The neck shows one step: the
+  // chord of this moment in full color, the next chord faint, and an arrow for each finger that moves.
   const CHANGES = {
     major: ['1-4-5-1', '1-5-6-4', '1-6-4-5', '2-5-1', '6-4-1-5', '1-4-6-5'],
     minor: ['1-4-5-1', '1-6-3-7', '1-7-6-7', '1-6-7-1', '1-4-7-3', '2-5-1']
   };
+  const CHANGE_MAX = 8, CHANGE_TYPES = ['major', 'minor', 'dim', 'aug', 'sus4', 'sus2'];
+  // The triad of a chord. A chord of three notes stays. A larger chord keeps its third and its fifth: G7 is G.
+  const triadOf = chord => {
+    if (chord.toneList.length === 3) return chord;
+    const has = l => chord.toneList.some(t => t.label === l);
+    return T.chordById(chord.id.includes('sus4') ? 'sus4' : has('♭3') ? (has('♭5') ? 'dim' : 'minor') : has('3') && has('♯5') ? 'aug' : 'major');
+  };
   const changesView = {
     parse(p) {
-      const mode = p[1] === 'minor' ? 'minor' : 'major';
-      return { root: rootFromSlug(p[0]) || (mode === 'minor' ? 'A' : 'C'), mode, prog: CHANGES[mode].includes(p[2]) ? p[2] : CHANGES[mode][1],
-        set: T.TRIAD_SETS.some(s => s.id === p[3]) ? p[3] : '123', start: /^[012]$/.test(p[4] || '') ? Number(p[4]) : null };
+      // "none" is the page with no chords, after Clear. A link without chords opens C G Am F.
+      const given = (p[0] || '').includes('.') || p[0] === 'none' ? p[0].split('_').map(tok => {
+        const [rs, id] = tok.split('.'), root = rootFromSlug(rs), chord = T.chordById(id);
+        return root && chord ? { root, chord: triadOf(chord) } : null;
+      }).filter(Boolean).slice(0, CHANGE_MAX) : [['C', 'major'], ['G', 'major'], ['A', 'minor'], ['F', 'major']].map(([root, id]) => ({ root, chord: T.chordById(id) }));
+      const key = T.keyOf(given)[0];
+      // root and mode: the key of the chords, so the other tabs open on it.
+      return { chords: given, set: p[1] === 'all' || T.TRIAD_SETS.some(s => s.id === p[1]) ? p[1] : '123', start: /^[012]$/.test(p[2] || '') ? Number(p[2]) : null,
+        root: key ? rootForLink(key.key) : null, mode: key && key.mode === 'minor' ? 'minor' : 'major' };
     },
-    link: s => `library/changes/${rootSlug(s.root)}/${s.mode}/${CHANGES[s.mode].includes(s.prog) ? s.prog : CHANGES[s.mode][1]}/${s.set}${s.start === null || s.start === undefined ? '' : '/' + s.start}`,
-    chords: s => { const key = T.diatonic(s.root, s.mode); return s.prog.split('-').map(d => key[Number(d) - 1]); },
-    title: s => `${changesView.chords(s).map(c => c.name).join(' ')}, chord to chord`,
+    link: s => `library/changes/${s.chords.length ? s.chords.map(c => `${rootSlug(c.root)}.${c.chord.id}`).join('_') : 'none'}/${s.set}${s.start === null || s.start === undefined ? '' : '/' + s.start}`,
+    title: s => s.chords.length ? `${s.chords.map(c => T.chordName(c.root, c.chord)).join(' ')}, chord to chord` : 'Chord to chord',
     render(state) {
-      const { root: r, mode, prog, set } = state;
-      const chords = changesView.chords(state), romans = list => list.map(c => c.roman).join('–');
+      const { chords, set } = state, name = c => T.chordName(c.root, c.chord);
+      // New chords or another string set look for their own best start again.
+      const go = patch => GT.go(changesView.link(Object.assign({}, state, { start: null }, patch)), true);
+      const keys = T.keyOf(chords), key = keys[0], keyName = k => k.mode === 'blues' ? `${k.key} blues` : `${k.key} ${k.mode}`;
+      const addBox = chordInput(chords, { max: CHANGE_MAX, types: CHANGE_TYPES, key, keyName, placeholder: 'Type chords: C G Am F', clear: () => go({ chords: [] }),
+        set: list => {
+          const large = [...new Set(list.filter(c => triadOf(c.chord) !== c.chord).map(name))];
+          if (large.length) chordSaid = `${chordSaid} ${large.join(', ')} ${large.length > 1 ? 'show as their triads' : 'shows as its triad'}: this page plays three notes.`.trim();
+          go({ chords: list.map(c => ({ root: c.root, chord: triadOf(c.chord) })) });
+        } });
+      // Ready progressions in the key of your chords and in its relative key. Before the first chord: in C and A minor.
+      const home = key && key.mode !== 'blues' ? { root: rootForLink(key.key), mode: key.mode } : { root: 'C', mode: 'major' };
+      const twin = home.mode === 'major' ? { root: rootForLink(T.spell(home.root, '6')), mode: 'minor' } : { root: rootForLink(T.spell(home.root, '♭3')), mode: 'major' };
+      const ready = h('details', { class: 'fit-ready', open: !chords.length }, h('summary', null, 'Ready progressions'), [home, twin].map(k => {
+        const all = T.diatonic(k.root, k.mode);
+        return h('div', { class: 'ctl' }, h('span', { class: 'ctl-label' }, `${k.root} ${k.mode}`), h('div', { class: 'types' }, CHANGES[k.mode].map(id => {
+          const cs = id.split('-').map(d => all[Number(d) - 1]);
+          return h('button', { type: 'button', class: 'chip', title: cs.map(c => c.name).join(' '), onclick: () => go({ chords: cs.map(c => ({ root: rootForLink(c.root), chord: c.chord })) }) }, cs.map(c => c.roman).join('–'));
+        })));
+      }));
+      const top = head('Chord to chord', chords.length ? `${chords.map(name).join(' – ')} as triads, each in the shape nearest to the one before it` : 'Give some chords. The page plays them as triads, each in the shape nearest to the one before it.', null);
+      if (!chords.length) return [top, addBox, ready];
       // Without a choice, the first chord starts where the whole progression moves the least.
-      const pathFrom = n => T.triadPath(chords.map(c => ({ root: rootForLink(c.root), quality: c.chord.id })), set, n, openStrings(), lastFret());
-      const far = p => p.length ? p.reduce((sum, v) => sum + (v.moves || []).reduce((a, m) => a + Math.abs(m), 0), 0) : Infinity;
+      const pathFrom = n => T.triadPath(chords.map(c => ({ root: c.root, quality: c.chord.id })), set, n, openStrings(), lastFret());
+      const far = p => p.length ? p.reduce((sum, v, i) => sum + (i ? v.frets.slice().sort((a, b) => a - b).reduce((x, f, k) => x + Math.abs(f - p[i - 1].frets.slice().sort((a, b) => a - b)[k]), 0) : 0), 0) : Infinity;
       const start = state.start ?? [0, 1, 2].reduce((best, n) => far(pathFrom(n)) < far(pathFrom(best)) ? n : best, 0);
       const path = pathFrom(start);
-      const setInfo = T.TRIAD_SETS.find(s => s.id === set);
       const cap = caption();
-      const neckSlot = h('div');
+      const neckSlot = h('div'), stepLine = h('p', { class: 'changes-step', 'aria-live': 'polite' });
       const placesOfStep = v => v.frets.map((f, k) => ({ string: v.strings[k], fret: f, midi: openStrings()[v.strings[k]] + f }));
-      // A place that two chords next to each other share: that finger stays down.
-      const stays = new Set(path.flatMap((v, i) => i ? placesOfStep(v).filter((n, k) => v.moves[k] === 0).map(n => `${n.string}:${n.fret}`) : []));
-      // at: the chord you picked, or the chord that sounds in the loop. Its shape stays bright.
-      let at = null;
-      const cards = [];
+      const stringName = s => { const n = T.PC_PLAIN[T.mod(openStrings()[s] - capo())]; return s === 5 && n === 'E' ? 'e' : n; };
+      const setLabel = id => id.split('').reverse().join('–');
+      // The way from shape a to shape b in words. On one string set: how far each string moves, in frets.
+      const moveText = (a, b) => a.set === b.set ? b.frets.map((f, k) => `${stringName(b.strings[k])} ${f === a.frets[k] ? 'stays' : `${f > a.frets[k] ? 'up' : 'down'} ${Math.abs(f - a.frets[k])}`}`).join(', ')
+        : `go to strings ${setLabel(b.set)}, frets ${b.frets.map(f => f + capo()).join(' ')}`;
+      const tone = (i, n) => T.tonesOn(chords[i].root, chords[i].chord).find(x => x.pc === T.mod(n.midi));
+      const text = t => lib.labels === 'none' ? '' : lib.labels === 'degrees' ? t.label : t.name;
+      // at: the chord of this moment. The next one comes after it, and after the last chord the first one again.
+      let at = 0;
+      const picks = [], cards = [];
       const drawNeck = () => {
-        const seen = new Map();
-        path.forEach((v, i) => {
-          const ts = T.tonesOn(chords[i].root, chords[i].chord);
-          placesOfStep(v).forEach(n => {
-            const id = `${n.string}:${n.fret}`, t = ts.find(x => x.pc === T.mod(n.midi)), on = at === null || at === i;
-            // A place of two chords shows the note of the bright one.
-            if (seen.has(id) && !(on && seen.get(id).dim)) return;
-            seen.set(id, { string: n.string, fret: n.fret, label: lib.labels === 'none' ? '' : lib.labels === 'degrees' ? t.label : t.name, kind: FB.degreeKind(t.label), ring: stays.has(id), dim: !on, title: `${t.name}, ${t.label} of ${chords[i].name}` });
-          });
-        });
-        neckSlot.replaceChildren(neck([...seen.values()], { onPress: pressPlayer(cap, describeNote(null)), label: `${changesView.title(state)} on ${setInfo.name}`,
-          links: path.map((v, i) => ({ points: placesOfStep(v).map(n => ({ string: n.string, fret: n.fret })), cls: 'is-shape' + (at === null || at === i ? '' : ' is-off') })),
-          regions: path.map((v, i) => ({ points: placesOfStep(v).map(n => ({ string: n.string, fret: n.fret })), label: String(i + 1), cls: at === i ? 'is-current' : 'is-near' })) }));
-        cards.forEach((c, i) => c.setAttribute('aria-pressed', String(at === i)));
+        if (!path.length) return;
+        const next = path.length > 1 ? (at + 1) % path.length : null;
+        const from = placesOfStep(path[at]), to = next === null ? [] : placesOfStep(path[next]), id = n => `${n.string}:${n.fret}`;
+        const here = new Set(from.map(id)), there = new Set(to.map(id));
+        const markers = from.map(n => { const t = tone(at, n); return { string: n.string, fret: n.fret, label: text(t), kind: FB.degreeKind(t.label), ring: there.has(id(n)), title: `${t.name}, ${t.label} of ${name(chords[at])}` }; })
+          .concat(to.filter(n => !here.has(id(n))).map(n => { const t = tone(next, n); return { string: n.string, fret: n.fret, label: text(t), kind: 'ghost', title: `${t.name}, ${t.label} of ${name(chords[next])}, the next chord` }; }));
+        // The lowest finger goes to the lowest note of the next shape, and so on. A finger that stays has no arrow.
+        const moves = to.map((n, k) => id(n) === id(from[k]) ? null : { points: [from[k], n].map(x => ({ string: x.string, fret: x.fret })), cls: 'is-move', arrow: true }).filter(Boolean);
+        neckSlot.replaceChildren(neck(markers, { onPress: pressPlayer(cap, describeNote(null)), label: `${name(chords[at])}${next === null ? '' : `, and ${name(chords[next])} after it`}`,
+          links: [{ points: from.map(n => ({ string: n.string, fret: n.fret })), cls: 'is-shape' }].concat(moves) }));
+        stepLine.replaceChildren(h('b', null, name(chords[at])), ...(next === null ? [' is the only chord.'] : [' now. To ', h('b', null, name(chords[next])), `: ${moveText(path[at], path[next])}.`]));
+        picks.forEach((b, i) => b.parentElement.setAttribute('aria-current', String(i === at)));
+        cards.forEach((c, i) => c.setAttribute('aria-pressed', String(i === at)));
       };
       const strum = (v, delay = 0) => placesOfStep(v).forEach((n, k) => A.note(n.midi, delay + k * 0.07, 0.9, 0.36));
+      const glow = v => FB.light(() => neckSlot, placesOfStep(v).map((n, k) => ({ string: n.string, fret: n.fret, at: k * 0.07 })), 0.3);
+      // Show a chord, and play it.
+      const show = i => { A.silence(); at = i; drawNeck(); strum(path[i]); glow(path[i]); };
       const playAll = () => {
-        A.silence(); stopBacking(); at = null; drawNeck();
-        path.forEach((v, i) => strum(v, i * 1.1));
-        FB.light(() => neckSlot, path.flatMap((v, i) => placesOfStep(v).map((n, k) => ({ string: n.string, fret: n.fret, at: i * 1.1 + k * 0.07 }))), 0.5);
+        A.silence(); stopBacking();
+        path.forEach((v, i) => { strum(v, i * 1.1); A.later(() => { at = i; drawNeck(); glow(v); }, i * 1100); });
       };
-      // A new key, mode, progression or string set looks for its own best start again.
-      const go = patch => GT.go(changesView.link(Object.assign({}, state, { start: null }, patch)), true);
-      const stringName = s => { const n = T.PC_PLAIN[T.mod(openStrings()[s] - capo())]; return s === 5 && n === 'E' ? 'e' : n; };
-      const moveText = v => v.moves.map((m, k) => `${stringName(v.strings[k])} ${m === 0 ? 'stays' : `${m > 0 ? 'up' : 'down'} ${Math.abs(m)}`}`).join(', ');
+      top.append(h('div', { class: 'row lib-play' }, playButton('Play', playAll)));
+      // The chords in a row. A tap shows a chord on the neck and plays it. The cross takes it out.
+      const strip = h('div', { class: 'chips fit-chords changes-strip', role: 'list', 'aria-label': 'Your chords', style: `--cols:${chords.length <= 4 ? chords.length : Math.ceil(chords.length / Math.ceil(chords.length / 4))}` }, chords.map((c, i) => {
+        const b = h('button', { type: 'button', class: 'fit-chord-name changes-pick', 'aria-label': `Show ${name(c)}, chord ${i + 1}`, onclick: () => show(i) }, key ? h('small', null, key.numerals[i]) : null, h('span', null, name(c)));
+        picks.push(b);
+        return h('span', { class: 'chip fit-chord', role: 'listitem' }, b, h('button', { type: 'button', class: 'fit-remove', 'aria-label': `Remove ${name(c)}`, onclick: () => go({ chords: chords.filter((_, k) => k !== i) }) }, '×'));
+      }));
+      const steps = path.length > 1 ? h('div', { class: 'row changes-steps' },
+        h('button', { type: 'button', class: 'btn', onclick: () => show((at + path.length - 1) % path.length) }, '◀ Back'),
+        h('button', { type: 'button', class: 'btn', onclick: () => show((at + 1) % path.length) }, 'Next ▶')) : null;
       path.forEach((v, i) => {
-        const ts = T.tonesOn(chords[i].root, chords[i].chord), low = Math.min(...v.frets), high = Math.max(...v.frets);
-        const m = placesOfStep(v).map(n => { const t = ts.find(x => x.pc === T.mod(n.midi)); return { string: n.string, fret: n.fret, label: lib.labels === 'degrees' ? t.label : t.name, kind: FB.degreeKind(t.label) }; });
-        // A card shows its chord on the neck and plays it. A second tap shows every chord again.
-        cards.push(h('button', { type: 'button', class: 'card', 'aria-pressed': 'false', onclick: () => {
-          A.silence(); at = at === i ? null : i; drawNeck(); strum(v);
-          FB.light(() => neckSlot, placesOfStep(v).map((n, k) => ({ string: n.string, fret: n.fret, at: k * 0.07 })), 0.3);
-          bringIntoView(neckSlot);
-        } },
-          h('h3', null, `${i + 1}. `, setName(chords[i].name), h('small', { class: 'muted' }, ` ${chords[i].roman}`)),
-          h('p', null, i ? `From ${chords[i - 1].name}: ${moveText(v)}` : `${T.INVERSIONS[v.inversion]}, frets ${low + capo()}–${high + capo()}`),
-          miniNeck(m, low, high, `${chords[i].name}, ${T.INVERSIONS[v.inversion].toLowerCase()}`, null, { links: [{ points: m.map(x => ({ string: x.string, fret: x.fret })), cls: 'is-shape' }] })));
+        const low = Math.min(...v.frets), high = Math.max(...v.frets);
+        const m = placesOfStep(v).map(n => { const t = tone(i, n); return { string: n.string, fret: n.fret, label: lib.labels === 'degrees' ? t.label : t.name, kind: FB.degreeKind(t.label) }; });
+        cards.push(h('button', { type: 'button', class: 'card', 'aria-pressed': 'false', onclick: () => { show(i); bringIntoView(neckSlot); } },
+          h('h3', null, `${i + 1}. `, setName(name(chords[i])), key ? h('small', { class: 'muted' }, ` ${key.numerals[i]}`) : null),
+          h('p', null, i ? `From ${name(chords[i - 1])}: ${moveText(path[i - 1], v)}` : `${T.INVERSIONS[v.inversion]}, strings ${setLabel(v.set)}, frets ${low + capo()}–${high + capo()}`),
+          miniNeck(m, low, high, `${name(chords[i])}, ${T.INVERSIONS[v.inversion].toLowerCase()}`, null, { links: [{ points: m.map(x => ({ string: x.string, fret: x.fret })), cls: 'is-shape' }] })));
       });
       drawNeck();
-      const loopId = `changes:${r}:${mode}:${prog}`;
-      const loop = backingList(loopId, [{ id: loopId, name: romans(chords), chords: chords.map(c => ({ name: c.name, pcs: c.chord.toneList.map(t => T.mod(c.pc + t.semi)) })) }],
-        (item, i) => { at = i; drawNeck(); }, 'prog-stack');
-      const key = T.diatonic(r, mode);
+      const loopId = `changes:${chords.map(name).join(' ')}`;
+      const loop = backingList(loopId, [{ id: loopId, name: 'Your chords', chords: chords.map(c => ({ name: name(c), pcs: pcsOf(c.root, c.chord) })) }], (item, i) => { if (i !== null && path.length) { at = i; drawNeck(); } }, 'prog-stack');
+      // One fret up or down for all chords. The new roots take the names of their key: D♭ and A♭, not C♯ and A♭.
+      const shift = by => {
+        const moved = chords.map(c => ({ root: T.PC_PLAIN[T.mod(T.pcOf(c.root) + by)], chord: c.chord })), k = T.keyOf(moved)[0];
+        const names = T.namesIn(k && k.mode !== 'blues' ? { root: T.pcOf(k.key), minor: k.mode === 'minor' } : null);
+        go({ chords: moved.map(c => ({ root: rootForLink(names[T.pcOf(c.root)]), chord: c.chord })) });
+      };
+      const frets = path.flatMap(v => v.frets);
       return [
-        head(`${r} ${mode}: ${romans(chords)}`, `${chords.map(c => c.name).join(' – ')}: each chord in the shape nearest to the one before it`, path.length ? playButton('Play', playAll) : null, 'name'),
+        top,
         controls(
-          rootCtl(state, changesView, 'Key'),
-          ctl('Mode', GT.segmented('Mode', [['major', 'Major'], ['minor', 'Minor']], mode, v => go({ mode: v, prog: null })), 'ctl-plain'),
-          labelsCtl(rerender),
-          ctl('Chords', typePick('Chords', CHANGES[mode].map(id => [id, romans(id.split('-').map(d => key[Number(d) - 1]))]), [], prog, v => go({ prog: v })), 'ctl-wide ctl-plain'),
-          ctl('Strings', GT.segmented('String set', T.TRIAD_SETS.map((s, i) => [s.id, [i ? null : h('span', { class: 'seg-word' }, 'Strings '), s.id.split('').reverse().join('–')]]), set, v => go({ set: v })), 'ctl-plain'),
+          ctl('Strings', GT.segmented('String set', T.TRIAD_SETS.map((s, i) => [s.id, [i ? null : h('span', { class: 'seg-word' }, 'Strings '), setLabel(s.id)]]).concat([['all', 'All']]), set, v => go({ set: v })), 'ctl-plain'),
           ctl('Start', GT.segmented('Where the first chord starts', [[0, 'Low'], [1, 'Middle'], [2, 'High']], start, v => go({ start: v })), 'ctl-plain ctl-named'),
+          labelsCtl(rerender),
+          ctl('Key', h('span', { class: 'stepper' }, h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret lower', onclick: () => shift(-1) }, '−'), h('output', null, key ? keyName(key) : ''),
+            h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret higher', onclick: () => shift(1) }, '+')), 'ctl-plain ctl-named'),
           fretsCtl(rerender)),
-        neckSlot, cap,
-        h('p', { class: 'small muted lib-note' }, path.length ? `The numbers beside the neck give the order of the chords. A ringed note is in two chords that follow each other: keep that finger down. The hand moves ${Math.max(...path.flatMap(v => v.frets)) - Math.min(...path.flatMap(v => v.frets))} frets at the most for the whole progression.`
-          : 'These chords do not fit the frets shown on this string set.'),
+        h('div', { class: 'changes-stage' }, strip, neckSlot, stepLine, steps),
+        cap,
+        h('p', { class: 'small muted lib-note' }, path.length ? `The bright notes are the chord of this moment. The faint notes are the next chord, and an arrow shows where each finger goes. A ringed note is in both chords: keep that finger down. ${set === 'all' ? 'With "All" a chord can go to another string set, so the hand stays in one place. ' : ''}The hand moves over ${Math.max(...frets) - Math.min(...frets) + 1} frets for the whole progression.`
+          : `These chords do not fit the frets shown${set === 'all' ? '' : ' on this string set'}.`),
+        section('Change the chords', 'Type or paste a line of chords, or tap a root and a type. A chord with four notes, such as G7, shows as its triad.', addBox, ready),
+        section('Play along', 'Loop the chords, one bar each. The neck steps to the chord that sounds, so you see the next one before it comes.', h('div', { class: 'row backing-row' }, tempoCtl()), loop),
+        path.length ? section('All the shapes', 'Each card says how far each string moves from the chord before it, in frets. "Stays" means the same fret. Tap a card to see its step on the neck and hear it.', h('div', { class: 'cards' }, cards)) : null,
         practice('changes'),
-        path.length ? section('From chord to chord', 'Each card says how far each string moves from the chord before it, in frets. "Stays" means the same fret. Tap a card to see its shape on the neck and hear it.', h('div', { class: 'cards' }, cards)) : null,
-        section('Play along', 'Loop the chords, one bar each. The shape of the chord that sounds stays bright on the neck. The backing goes on while you change the strings or the start.', h('div', { class: 'row backing-row' }, tempoCtl()), loop),
         section('Related', null, h('div', { class: 'chips' },
-          h('a', { class: 'chip', href: '#/' + triadsView.link({ quality: chords[0].chord.id, root: rootForLink(chords[0].root), set }) }, `All ${chords[0].name} triads on these strings`),
-          h('a', { class: 'chip', href: '#/' + keysView.link({ key: r, mode }) }, `The chords of ${r} ${mode}`),
-          h('a', { class: 'chip', href: '#/' + fitView.link({ chords: chords.map(c => ({ root: rootForLink(c.root), chord: c.chord })) }) }, 'Scales for these chords')))
+          h('a', { class: 'chip', href: '#/' + triadsView.link({ quality: TRIAD_QUALITIES.includes(chords[0].chord.id) ? chords[0].chord.id : 'major', root: chords[0].root, set: set === 'all' ? '123' : set }) }, `All ${name(chords[0])} triads`),
+          key && key.mode !== 'blues' ? h('a', { class: 'chip', href: '#/' + keysView.link({ key: key.key, mode: key.mode }) }, `The chords of ${keyName(key)}`) : null,
+          h('a', { class: 'chip', href: '#/' + fitView.link({ chords }) }, 'Scales for these chords')))
       ];
     }
   };
@@ -1786,7 +1838,9 @@
             h('div', { class: 'lib-section' }, h('div', { class: 'section-head' }, h('h2', null, 'Common progressions'), tempoCtl()),
               h('p', null, 'Tap one to loop it, one bar for each chord. Tap it again to stop.'), loops,
               h('p', { class: 'small muted', style: 'margin:12px 0 6px' }, 'Which scale fits? Open a progression in Scales for chords:'),
-              h('div', { class: 'chips' }, progressions.map(([text, steps]) => h('a', { class: 'chip', href: '#/' + fitView.link({ chords: steps.map(chordOf).map(c => ({ root: rootForLink(c.root), chord: c.chord })) }) }, text)))))),
+              h('div', { class: 'chips' }, progressions.map(([text, steps]) => h('a', { class: 'chip', href: '#/' + fitView.link({ chords: steps.map(chordOf).map(c => ({ root: rootForLink(c.root), chord: c.chord })) }) }, text))),
+              h('p', { class: 'small muted', style: 'margin:12px 0 6px' }, 'Or play one as triads, chord to chord:'),
+              h('div', { class: 'chips' }, progressions.map(([text, steps]) => h('a', { class: 'chip', href: '#/' + changesView.link({ chords: steps.map(chordOf).map(c => ({ root: rootForLink(c.root), chord: triadOf(c.chord) })), set: '123' }) }, text)))))),
         practice('keys'),
         h('div', { class: 'keys-more' },
           h('div', { class: 'lib-section' }, h('h2', null, 'Scale'),
@@ -2581,7 +2635,7 @@
     rerender = () => GT.keepPlace(() => render(main, tab === 'name' ? location.hash.replace(/^#\/?/, '').split('/').slice(1) : parts));
     const fitScope = tab === 'fit' ? `fit:${state.chords.map(c => T.chordName(c.root, c.chord)).join(' ')}` : null;
     // A loop belongs to one key or one scale on one root. The drone follows the root of the scale page.
-    const scope = tab === 'keys' ? `keys:${state.key}:${state.mode}` : tab === 'scales' || tab === 'thirds' ? `scales:${state.root}:${state.scale.id}` : tab === 'changes' ? `changes:${state.root}:${state.mode}:${state.prog}` : tab === 'arpeggios' ? `arpeggios:${state.root}:${state.chord.id}` : fitScope;
+    const scope = tab === 'keys' ? `keys:${state.key}:${state.mode}` : tab === 'scales' || tab === 'thirds' ? `scales:${state.root}:${state.scale.id}` : tab === 'changes' ? `changes:${state.chords.map(c => T.chordName(c.root, c.chord)).join(' ')}` : tab === 'arpeggios' ? `arpeggios:${state.root}:${state.chord.id}` : fitScope;
     // Another page stops the sound itself: then the row must not look as if it still plays.
     if (backing.scope && (backing.scope !== scope || !A.loopRunning)) stopBacking();
     if (A.droneRoot !== null && tab !== 'scales' && tab !== 'thirds') A.stopDrone();
@@ -2589,6 +2643,8 @@
     // Topic row. A topic with roots opens on the root you look at now.
     // A tab keeps the root, and a minor sound: from A dorian, Chords opens Am and Keys opens A minor.
     const tabLink = id => {
+      // Chord to chord keeps your chords, as Scales for chords does.
+      if (id === 'changes') return '#/' + (lib.last && lib.last.changes ? lib.last.changes.href : 'library/changes');
       const target = VIEWS[id], base = target.parse([]), r = state.root || state.key;
       if (!r || !(base.root || base.key)) return '#/library/' + id;
       const labels = state.scale ? state.scale.toneList.map(t => t.label) : state.chord ? state.chord.toneList.map(t => t.label) : [];
@@ -2599,7 +2655,7 @@
       if (minor && id === 'chords') next.chord = T.chordById('minor');
       if (minor && id === 'triads') next.quality = 'minor';
       if (minor && id === 'arpeggios') next.chord = T.chordById('minor');
-      if (minor && (id === 'thirds' || id === 'changes')) Object.assign(next, id === 'thirds' ? { scale: T.scaleById('minor') } : { mode: 'minor', prog: null });
+      if (minor && id === 'thirds') next.scale = T.scaleById('minor');
       // Scales and Thirds show the same scale, when it has seven notes.
       if (state.scale && state.scale.toneList.length === 7 && (id === 'thirds' || id === 'scales')) next.scale = state.scale;
       // Chords and Arpeggios show the same chord.

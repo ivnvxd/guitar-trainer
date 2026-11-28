@@ -179,9 +179,20 @@
       el('line', { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, class: 'fb-string', 'stroke-width': (3.3 - s * 0.44).toFixed(2) }, svg);
     }
     // Lines that join notes, for example the notes of one chord shape.
+    // A link with arrow: true is the way of a finger from one note to the next. It stops at the edge of the note
+    // that it goes to, so the head of the arrow shows.
     for (const l of o.links || []) {
       if (l.points.length < 2 || !l.points.every(inView)) continue;
-      el('polyline', { points: l.points.map(pos).map(p => `${p.x},${p.y}`).join(' '), class: 'fb-link ' + (l.cls || '') }, svg);
+      const ps = l.points.map(pos);
+      if (l.arrow) {
+        const a = ps[ps.length - 2], b = ps[ps.length - 1], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, cut = Math.min(len - 4, 19);
+        ps[ps.length - 1] = { x: b.x - (b.x - a.x) / len * cut, y: b.y - (b.y - a.y) / len * cut };
+        if (!svg.querySelector('#fb-arrow')) {
+          const m = el('marker', { id: 'fb-arrow', viewBox: '0 0 8 8', refX: '5', refY: '4', markerWidth: '5', markerHeight: '5', orient: 'auto' }, el('defs', {}, svg));
+          el('path', { d: 'M0 0 L8 4 L0 8 Z', class: 'fb-arrow' }, m);
+        }
+      }
+      el('polyline', Object.assign({ points: ps.map(p => `${p.x},${p.y}`).join(' '), class: 'fb-link ' + (l.cls || '') }, l.arrow ? { 'marker-end': 'url(#fb-arrow)' } : {}), svg);
     }
     // Fret numbers and string names.
     if (!o.bare) {

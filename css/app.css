@@ -1006,8 +1006,21 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
 .fit-said { margin: 6px 0 0; }
 .fit-said:empty { display: none; }
 .fit-add .controls { margin-top: 10px; }
-/* Eight types: one row on a wide screen, two rows of four on a phone. */
-@media (max-width: 660px) { .fit-types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } .fit-types .chip { justify-content: center; padding-inline: 4px; } }
+/* The chord types: one row on a wide screen. On a phone eight types make two rows of four, and six two rows of three. */
+@media (max-width: 660px) { .fit-types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } .fit-types[style*="--n:6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fit-types .chip { justify-content: center; padding-inline: 4px; } }
+/* Ready progressions: a fold with the chips of two keys. */
+.fit-ready { margin-top: 10px; }
+.fit-ready summary { width: fit-content; padding: 6px 0; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
+.fit-ready .ctl { align-items: flex-start; margin-top: 8px; }
+.fit-ready .ctl-label { min-width: 62px; padding-top: 10px; }
+/* Chord to chord: the row of your chords, the neck with one step, and the words for that step. */
+.changes-strip { margin: 0 0 4px; }
+.changes-pick { border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; flex: 1; }
+.fit-chord[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft-2); }
+.changes-step { margin: 6px 0 0; min-height: 1.5em; }
+.changes-steps { gap: 8px; margin-top: 8px; }
+.fb-link.is-move { stroke: var(--accent-line); stroke-width: 2.6; }
+.fb-arrow { fill: var(--accent-line); }
 /* The answer: the one scale to play, in large type, and the notes that change. */
 .fit-answer { margin: 14px 0 4px; padding: 16px 18px; border-radius: var(--radius); background: var(--surface); }
 .fit-answer p { margin: 0 0 8px; }

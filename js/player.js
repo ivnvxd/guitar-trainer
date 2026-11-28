@@ -757,8 +757,9 @@
     u.offText.hidden = u.fineChip.hidden = !off;
     // The chords of the song open in the Library, which names the scale to play over them.
     const main = songChords();
-    u.fitLink.hidden = main.length < 2;
-    if (main.length >= 2) u.fitLink.href = '#/library/fit/' + main.map(c => `${GT.rootSlug(names()[T.mod(c.root + P.semis)])}.${c.minor ? 'minor' : 'major'}`).join('_');
+    const list = main.map(c => `${GT.rootSlug(names()[T.mod(c.root + P.semis)])}.${c.minor ? 'minor' : 'major'}`).join('_');
+    u.fitLink.hidden = u.triadLink.hidden = main.length < 2;
+    if (main.length >= 2) { u.fitLink.href = `#/library/fit/${list}`; u.triadLink.href = `#/library/changes/${list}/123`; }
     u.fineChip.setAttribute('aria-pressed', String(!!P.fine));
   }
   // The main chords of the song, in the order they first come: each one fills 5% or more of the chord time,
@@ -1442,8 +1443,9 @@
       u.offText = h('span');
       u.fineChip = chip('Tune to 440', P.fine, () => { set({ fine: !P.fine }); u.liveKey = u.livePos = null; liveNotes(); }, 'Move the pitch of the song to the usual pitch, where the note A is 440 Hz. A guitar in tune then fits the song.');
       u.fitLink = h('a', { class: 'player-scales', hidden: true }, 'Scales for this song');
+      u.triadLink = h('a', { class: 'player-scales', hidden: true }, 'Its chords as triads');
       // The link stands on the line of the key, so it takes no row of its own on a phone.
-      u.about = h('p', { class: 'small muted player-about' }, h('span', { class: 'player-about-key' }, u.aboutText, ' ', u.fitLink), u.offText, u.fineChip);
+      u.about = h('p', { class: 'small muted player-about' }, h('span', { class: 'player-about-key' }, u.aboutText, ' ', u.fitLink, ' ', u.triadLink), u.offText, u.fineChip);
       u.live = h('div', { class: 'player-live', role: 'group', 'aria-label': 'The notes at the playhead, as a guess' },
         h('div', { class: 'player-pcs' }, u.cells),
         h('div', { class: 'player-live-line' }, u.chord,

@@ -583,18 +583,32 @@
     return result;
   }
 
-  // A way through some triads on one string set: each chord takes the shape that is nearest to the one before it,
-  // counted by the frets that the three fingers move. chords: [{ root, quality }]. start picks the shape of the
-  // first chord, counted up the neck. moves: how many frets each string moves from the chord before, low string first.
+  // A way through some triads: each chord takes the shape that is nearest to the one before it. chords:
+  // [{ root, quality }]. On one string set, "near" counts the frets that the three fingers move, and start picks the
+  // shape of the first chord, counted up the neck. With setId "all" a chord can take any string set: the hand stays
+  // in the frets of the first chord, and start picks that place: low, middle or high on the neck.
+  // set: the string set of a shape. moves: how many frets each string moves from the chord before, low string
+  // first, or null when the string set changes.
   function triadPath(chords, setId, start = 0, tuning = STANDARD, maxFret = 15) {
+    const any = setId === 'all', sets = TRIAD_SETS.filter(s => any || s.id === setId);
+    const at = v => TRIAD_SETS.findIndex(s => s.id === v.set), sorted = v => v.frets.slice().sort((x, y) => x - y);
+    const mean = v => v.frets.reduce((x, y) => x + y, 0) / 3;
     const out = [];
+    let zone = null;
     for (const c of chords) {
-      const list = triadVoicings(c.root, c.quality, setId, tuning, maxFret).flat().sort((a, b) => a.frets[0] - b.frets[0]);
-      const prev = out[out.length - 1];
+      const list = sets.flatMap(s => triadVoicings(c.root, c.quality, s.id, tuning, maxFret).flat().map(v => Object.assign(v, { set: s.id }))).sort((x, y) => x.frets[0] - y.frets[0] || at(x) - at(y));
       if (!list.length) return [];
-      const far = v => v.frets.reduce((sum, f, k) => sum + Math.abs(f - prev.frets[k]), 0);
-      const pick = prev ? list.reduce((best, v) => far(v) < far(best) ? v : best) : list[Math.min(start, list.length - 1)];
-      out.push(Object.assign({}, pick, { root: c.root, quality: c.quality, moves: prev ? pick.frets.map((f, k) => f - prev.frets[k]) : null }));
+      const prev = out[out.length - 1];
+      // The frets a shape leaves the place of the first chord by, one fret of room on each side.
+      const outside = v => v.frets.reduce((sum, f) => sum + Math.max(0, zone[0] - 1 - f, f - zone[1] - 1), 0);
+      const far = v => v.set === prev.set ? v.frets.reduce((sum, f, k) => sum + Math.abs(f - prev.frets[k]), 0)
+        : sorted(v).reduce((sum, f, k) => sum + Math.abs(f - sorted(prev)[k]), 0) + Math.abs(at(v) - at(prev));
+      const cost = v => far(v) + (any ? 3 * outside(v) : 0);
+      const pick = prev ? list.reduce((best, v) => cost(v) < cost(best) ? v : best)
+        : any ? list.reduce((best, v) => Math.abs(mean(v) - [2, 6, 10][start]) < Math.abs(mean(best) - [2, 6, 10][start]) ? v : best)
+        : list[Math.min(start, list.length - 1)];
+      if (!prev) zone = [Math.min(...pick.frets), Math.max(...pick.frets)];
+      out.push(Object.assign({}, pick, { root: c.root, quality: c.quality, moves: prev && prev.set === pick.set ? pick.frets.map((f, k) => f - prev.frets[k]) : null }));
     }
     return out;
   }

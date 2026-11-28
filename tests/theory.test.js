@@ -524,4 +524,18 @@ eq(T.pitchOf(new Float32Array(4096), 48000), null, 'silence has no pitch');
   }
 }
 
+// With every string set, the hand stays in the place of the first chord
+{
+  const key = T.diatonic('C', 'major'), list = [1, 5, 6, 4].map(d => ({ root: key[d - 1].root, quality: key[d - 1].chord.id }));
+  const p = T.triadPath(list, 'all', 1);
+  eq(p.map(v => `${v.set}:${v.frets.join(' ')}`), ['345:7 5 5', '456:7 5 5', '234:7 5 5', '234:7 5 6'], 'C G Am F in the middle of the neck, across three string sets');
+  eq(p[1].moves, null, 'a change of string set has no moves by string');
+  eq(p[3].moves, [0, 0, 1], 'Am to F on one string set: one finger moves');
+  for (const r of T.ROOTS) for (const mode of ['major', 'minor']) for (let start = 0; start < 3; start++) {
+    const k = T.diatonic(r, mode), chords = [1, 4, 5, 1].map(d => ({ root: k[d - 1].root, quality: k[d - 1].chord.id }));
+    const all = T.triadPath(chords, 'all', start), one = T.triadPath(chords, '234', start), span = path => { const f = path.flatMap(v => v.frets); return Math.max(...f) - Math.min(...f); };
+    ok(all.length === 4 && span(all) <= 5 && span(all) <= span(one) + 1, `i-iv-v-i in ${r} ${mode} from place ${start}: the hand stays within ${span(all)} frets`);
+  }
+}
+
 console.log(`theory: ${checks} checks passed`);
