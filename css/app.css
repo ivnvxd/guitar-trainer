@@ -205,9 +205,13 @@ p { margin: 0; }
 .topbar nav a[aria-current="true"] { color: var(--text); background: var(--surface-3); }
 /* The sound switch: a speaker with waves, or with a cross when the sound is off. */
 .topbar-side { display: flex; align-items: center; gap: 10px; }
-.sound-btn { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: var(--radius-sm); border: 1px solid transparent; background: var(--surface-2); color: var(--muted); transition: color .15s, border-color .15s, background-color .15s; }
-@media (hover: hover) { .sound-btn:hover { color: var(--text); border-color: var(--line-hover); } }
-.sound-btn .icon { width: 19px; height: 19px; stroke-width: 1.9; }
+.sound-btn, .metro-btn { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: var(--radius-sm); border: 1px solid transparent; background: var(--surface-2); color: var(--muted); transition: color .15s, border-color .15s, background-color .15s; }
+@media (hover: hover) { .sound-btn:hover, .metro-btn:hover { color: var(--text); border-color: var(--line-hover); } }
+.sound-btn .icon, .metro-btn .icon { width: 19px; height: 19px; stroke-width: 1.9; }
+/* The metronome button of the top bar is lit while the metronome bar is open. */
+.metro-btn .icon { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.metro-btn[aria-pressed="true"] { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft-2); }
+.metro-btn[hidden] { display: none; }
 .sound-btn .snd-off { display: none; }
 .sound-btn[aria-pressed="true"] { color: var(--bad); border-color: var(--bad-edge); background: var(--bad-soft); }
 .sound-btn.is-asked { animation: asked .55s ease-out; }
@@ -1355,11 +1359,18 @@ body.has-play-bar .routine-bar, body.has-click-bar .routine-bar { bottom: calc(7
 .routine-group { margin-top: 14px; }
 .routine-group h3 { margin-bottom: 8px; font-size: 14px; color: var(--muted); }
 .routine-empty { display: grid; gap: 12px; justify-items: start; }
-.click-bar .play-bar-name { text-decoration: none; }
-.click-bar { padding-left: 12px; gap: 8px; }
-.click-bar .stepper .btn { width: 36px; min-height: 36px; padding: 6px 0; }
-/* A small phone has no room for the word: the dot and the tempo say what the bar is. */
-@media (max-width: 380px) { .click-bar .play-bar-name { display: none; } }
+/* The metronome bar: a dot that flashes on the beat, start and pause, the tempo, the page with all settings, close. */
+.click-bar { padding: 6px 6px 6px 12px; gap: 6px; }
+.click-bar .btn-icon { width: 36px; min-height: 36px; padding: 6px 0; display: grid; place-items: center; }
+.click-bar .btn.click-toggle { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.click-bar.is-paused .btn.click-toggle { background: var(--surface-3); color: var(--text); }
+.click-toggle .icon { stroke-width: 3; }
+.click-toggle .is-filled { fill: currentColor; stroke-width: 1.5; }
+.click-bar .play-bar-dot { animation: none; opacity: .3; }
+.click-bar .play-bar-dot.is-beat { animation: click-beat .2s ease-out; }
+.click-bar .play-bar-dot.is-first { background: var(--accent); }
+.click-bar.is-paused .play-bar-dot { opacity: .18; }
+@keyframes click-beat { from { transform: scale(2); opacity: 1; } to { transform: scale(1); opacity: .3; } }
 @media (max-width: 660px) { .play-bar { bottom: calc(82px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { .play-bar-dot { animation: none; } }
 /* A row that needs its name on a phone, such as the boxes of a scale. */
@@ -1617,12 +1628,12 @@ body.has-play-bar .routine-bar, body.has-click-bar .routine-bar { bottom: calc(7
 
 /* A finger needs about 44 px. The small controls keep their look and get a larger area to tap. */
 @media (max-width: 660px), (pointer: coarse) {
-  .seg button, .chip, .neck-turn, .tempo .btn, .sound-btn, .lib-home-link, .lib-tabs a, .btn:not(.btn-big), .drill-help summary, .share > .btn { position: relative; }
-  .seg button::after, .chip::after, .neck-turn::after, .tempo .btn::after, .sound-btn::after, .lib-home-link::after, .lib-tabs a::after, .btn:not(.btn-big)::after, .drill-help summary::after, .share > .btn::after { content: ""; position: absolute; inset: var(--reach, -5px) 0; }
+  .seg button, .chip, .neck-turn, .tempo .btn, .sound-btn, .metro-btn, .lib-home-link, .lib-tabs a, .btn:not(.btn-big), .drill-help summary, .share > .btn { position: relative; }
+  .seg button::after, .chip::after, .neck-turn::after, .tempo .btn::after, .sound-btn::after, .metro-btn::after, .lib-home-link::after, .lib-tabs a::after, .btn:not(.btn-big)::after, .drill-help summary::after, .share > .btn::after { content: ""; position: absolute; inset: var(--reach, -5px) 0; }
   .neck-tools .chip, .neck-turn { --reach: -6px; }
   .tempo .btn { --reach: -4px; }
-  .sound-btn, .lib-home-link, .lib-tabs a, .btn:not(.btn-big) { --reach: -3px; }
-  .sound-btn::after, .lib-home-link::after, .tempo .btn::after { inset: var(--reach); }
+  .sound-btn, .metro-btn, .lib-home-link, .lib-tabs a, .btn:not(.btn-big) { --reach: -3px; }
+  .sound-btn::after, .metro-btn::after, .lib-home-link::after, .tempo .btn::after { inset: var(--reach); }
   .drill-help summary { --reach: -11px; }
   /* A slider keeps its place and gets the height of a finger. */
   .field > input[type="range"], .tempo-row input[type="range"] { height: 44px; margin: -14px 0; }

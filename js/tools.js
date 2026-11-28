@@ -7,16 +7,20 @@
 
   // The metronome. Besides the tempo and the beats it has practice modes for your time: clicks between the beats,
   // a click on 2 and 4 only, bars without a click, random silent beats and a tempo that rises by itself.
+  // The settings of the metronome, as it saves them, and the way they go to the sound. The metronome page and
+  // the bar on the other pages both start the click with them.
+  const metroSaved = () => Object.assign({ bpm: 80, beats: 4, sub: 1, backbeat: false, gap: 'off', mute: 0, ramp: 0, accent: true }, store.get('metronome', {}));
+  const GAPS = { off: null, '3-1': [3, 1], '2-2': [2, 2], '1-3': [1, 3] };
+  const metroOpts = (saved, onBar) => ({
+    sub: saved.sub,
+    plan: bar => GT.rhythm.clickPlan(bar, { beats: saved.beats, sub: saved.sub, accent: saved.accent, backbeat: saved.backbeat, gap: GAPS[saved.gap], mute: saved.mute }),
+    ramp: saved.ramp ? { step: saved.ramp, every: 4, max: 220 } : null,
+    onBar
+  });
   function metronome(main) {
-    const saved = Object.assign({ bpm: 80, beats: 4, sub: 1, backbeat: false, gap: 'off', mute: 0, ramp: 0, accent: true }, store.get('metronome', {}));
-    const R = GT.rhythm, D = GT.drills;
-    const GAPS = { off: null, '3-1': [3, 1], '2-2': [2, 2], '1-3': [1, 3] };
-    const opts = () => ({
-      sub: saved.sub,
-      plan: bar => R.clickPlan(bar, { beats: saved.beats, sub: saved.sub, accent: saved.accent, backbeat: saved.backbeat, gap: GAPS[saved.gap], mute: saved.mute }),
-      ramp: saved.ramp ? { step: saved.ramp, every: 4, max: 220 } : null,
-      onBar: (bar, bpm) => { bpmOut.value = bpm; }
-    });
+    const saved = metroSaved();
+    const D = GT.drills;
+    const opts = () => metroOpts(saved, (bar, bpm) => { bpmOut.value = bpm; });
     const dots = h('div', { class: 'beats', 'aria-hidden': 'true' });
     // The large number is a box: tap it and type a tempo.
     const bpmOut = h('input', { type: 'number', class: 'bpm', min: 40, max: 220, value: saved.bpm, inputmode: 'numeric', 'aria-label': 'Tempo in beats per minute. Type a number.' });
@@ -79,40 +83,80 @@
       h('p', { class: 'small muted drill-keys', style: 'margin-top:14px' }, 'Keys: ', h('span', { class: 'kbd' }, 'Space'), ' start or stop, ', h('span', { class: 'kbd' }, '↑'), h('span', { class: 'kbd' }, '↓'), ' tempo, ', h('span', { class: 'kbd' }, 'T'), ' tap the tempo.')));
     // A click that runs already goes on: the page shows it and takes over its dots.
     if (A.metronomeRunning) { toggle.firstChild.textContent = 'Stop'; bpmOut.value = A.metronomeBpm; A.metronomeView(drawDots, opts()); }
-    return () => { document.removeEventListener('keydown', onKey); A.metronomeView(null); };
+    // On the other pages the bar takes over: its dot shows the beat.
+    return () => { document.removeEventListener('keydown', onKey); A.metronomeView(barBeat, metroOpts(saved, null)); };
   }
-  // The metronome keeps its click when you open another page. A small bar then changes its tempo, opens the
-  // metronome and stops it. The tempo works as in the Library: a tap is one beat per minute, a held button runs,
-  // and the number can be typed.
-  const clickBar = { el: null };
+  // The metronome as a helper on every page: a small bar with start and pause, the tempo, and a cross that closes
+  // it. A button in the top bar opens it, and it also comes when you start the metronome on its page and leave.
+  // A pause keeps the bar. It folds away while a loop or the tempo trainer plays, because they have their own time.
+  // The bar lasts for the visit: a reload of the page takes it away.
+  const clickBar = { el: null, open: false };
+  // The dot flashes on each beat, stronger on the first one of a bar.
+  function barBeat(beat, silent) {
+    const d = clickBar.dot;
+    if (!d || silent) return;
+    d.classList.remove('is-beat', 'is-first');
+    void d.offsetWidth;
+    d.classList.add('is-beat');
+    if (beat === 0) d.classList.add('is-first');
+  }
+  function buildClickBar() {
+    const setBpm = v => {
+      const bpm = Math.max(40, Math.min(220, Math.round(v) || metroSaved().bpm));
+      A.setTempo(bpm);
+      store.set('metronome', Object.assign({}, store.get('metronome', {}), { bpm }));
+      clickBar.num.value = bpm;
+    };
+    clickBar.num = h('input', { type: 'number', class: 'tempo-num', min: 40, max: 220, inputmode: 'numeric', 'aria-label': 'Tempo in beats per minute' });
+    clickBar.num.addEventListener('change', () => setBpm(Number(clickBar.num.value)));
+    clickBar.num.addEventListener('focus', () => clickBar.num.select());
+    const step = (text, by, name) => GT.held(h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': name }, text), () => setBpm(Number(clickBar.num.value) + by));
+    clickBar.dot = h('span', { class: 'play-bar-dot', 'aria-hidden': 'true' });
+    clickBar.toggle = h('button', { type: 'button', class: 'btn btn-icon click-toggle', onclick: () => {
+      if (A.metronomeRunning) return A.stopMetronome();
+      const saved = metroSaved();
+      A.startMetronome(saved.bpm, saved.beats, barBeat, metroOpts(saved, null));
+    } });
+    clickBar.el = h('div', { class: 'play-bar click-bar', role: 'region', 'aria-label': 'Metronome' }, clickBar.dot, clickBar.toggle,
+      h('span', { class: 'stepper' }, step('−', -1, 'Slower'), h('label', { class: 'tempo-box' }, clickBar.num, h('span', null, 'bpm')), step('+', 1, 'Faster')),
+      h('a', { class: 'btn btn-icon', href: '#/tools/metronome', 'aria-label': 'Open the metronome page', title: 'All settings of the metronome' }, GT.drills.icon('sliders')),
+      h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Close the metronome bar', title: 'Close', onclick: () => { A.stopMetronome(); clickBar.open = false; showClickBar(); } }, '✕'));
+    document.body.append(clickBar.el);
+  }
   function showClickBar() {
-    const on = A.metronomeRunning && !location.hash.startsWith('#/tools/metronome');
-    if (on && !clickBar.el) {
-      const setBpm = v => {
-        const bpm = Math.max(40, Math.min(220, Math.round(v) || A.metronomeBpm));
-        A.setTempo(bpm);
-        store.set('metronome', Object.assign({}, store.get('metronome', {}), { bpm }));
-        clickBar.num.value = bpm;
-      };
-      clickBar.num = h('input', { type: 'number', class: 'tempo-num', min: 40, max: 220, inputmode: 'numeric', 'aria-label': 'Tempo in beats per minute' });
-      clickBar.num.addEventListener('change', () => setBpm(Number(clickBar.num.value)));
-      clickBar.num.addEventListener('focus', () => clickBar.num.select());
-      const step = (text, by, name) => GT.held(h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': name }, text), () => setBpm(A.metronomeBpm + by));
-      clickBar.el = h('div', { class: 'play-bar click-bar', role: 'region', 'aria-label': 'The metronome that runs' }, h('span', { class: 'play-bar-dot', 'aria-hidden': 'true' }),
-        h('a', { class: 'play-bar-name', href: '#/tools/metronome', title: 'Open the metronome' }, 'Metronome'),
-        h('span', { class: 'stepper' }, step('−', -1, 'Slower'), h('label', { class: 'tempo-box' }, clickBar.num, h('span', null, 'bpm')), step('+', 1, 'Faster')),
-        h('button', { type: 'button', class: 'btn', onclick: () => A.stopMetronome() }, '■ Stop'));
-      document.body.append(clickBar.el);
-      // A tempo that rises by itself shows in the bar too.
-      setInterval(() => { if (!clickBar.el.hidden && document.activeElement !== clickBar.num) clickBar.num.value = A.metronomeBpm; }, 1000);
-    }
+    // A click that you started on the metronome page opens the bar for the other pages.
+    if (A.metronomeRunning) clickBar.open = true;
+    const onPage = location.hash.startsWith('#/tools/metronome'), running = A.metronomeRunning;
+    const on = clickBar.open && !onPage && !A.loopRunning && !A.rhythmRunning;
+    topButton.hidden = onPage;
+    topButton.setAttribute('aria-pressed', String(clickBar.open));
+    if (on && !clickBar.el) buildClickBar();
     if (!clickBar.el) return;
     clickBar.el.hidden = !on;
-    if (on) clickBar.num.value = A.metronomeBpm;
     document.body.classList.toggle('has-click-bar', on);
+    if (!on) return;
+    clickBar.el.classList.toggle('is-paused', !running);
+    // Two bars for pause, a triangle for start: drawn, because a phone may show the signs of a font in another shape.
+    const sign = GT.fretboard.el('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' });
+    GT.fretboard.el('path', running ? { d: 'M8.5 6v12M15.5 6v12' } : { d: 'M8 5.5l11 6.5-11 6.5z', class: 'is-filled' }, sign);
+    clickBar.toggle.replaceChildren(sign);
+    clickBar.toggle.setAttribute('aria-label', running ? 'Pause the metronome' : 'Start the metronome');
+    // A tempo that rises by itself shows in the bar too.
+    if (document.activeElement !== clickBar.num) clickBar.num.value = running ? A.metronomeBpm : metroSaved().bpm;
   }
+  // The button in the top bar, before the sound button: it opens the bar, and a second tap closes it.
+  const topIcon = GT.fretboard.el('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' });
+  GT.fretboard.el('path', { d: 'M8.5 20h7l-2.4-15h-2.2zM12 15l5-8' }, topIcon);
+  const topButton = h('button', { type: 'button', class: 'metro-btn', 'aria-pressed': 'false', 'aria-label': 'Metronome', title: 'Metronome', onclick: () => {
+    if (clickBar.open) { A.stopMetronome(); clickBar.open = false; } else clickBar.open = true;
+    showClickBar();
+  } }, topIcon);
+  const soundButton = document.querySelector('.sound-btn');
+  if (soundButton) soundButton.before(topButton);
   A.onMetronome = showClickBar;
   root.addEventListener('hashchange', showClickBar);
+  // A loop or the trainer that starts or stops gives no sign: the bar looks a few times a second.
+  setInterval(() => { if (clickBar.open) showClickBar(); }, 400);
 
   // The Tools tab: the tools you use with the guitar in your hands.
   // One-minute changes: two chords take turns for one minute. You count the changes yourself, and the page keeps
