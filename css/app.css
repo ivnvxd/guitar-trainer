@@ -62,7 +62,6 @@
   --string: #4b4d62;
   --dot-ink: #11111b;
   --target: #cdd6f4;
-  --flash: #ffffff;
   --shade: #1e1e2e;
   --ghost-edge: #6c7086;
   --ghost-ink: #a6adc8;
@@ -140,7 +139,6 @@
   --string: #bcc0cc;
   --dot-ink: #eff1f5;
   --target: #4c4f69;
-  --flash: #4c4f69;
   --shade: #eff1f5;
   --ghost-edge: #9ca0b0;
   --ghost-ink: #5c5f77;
@@ -361,16 +359,16 @@ input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px;
 .fb-mini .fb-label-long { font-size: 12px; }
 .fb-mini .fb-num { font-size: 14px; }
 .fb-mini .fb-mute { font-size: 19px; }
-.fb-flash .fb-dot { animation: flash .5s ease-out; }
-/* A note that sounds now: a short, small swell. */
+/* A note that sounds now: a short, small swell, and a ring that spreads from it and fades. */
 .fb-dot { transition: transform .1s ease-out, stroke-width .1s ease-out; }
-.fb-pos.is-lit .fb-dot { transform: scale(1.14); stroke: var(--live); stroke-width: 3; }
+.fb-pos.is-lit .fb-dot, .fb-pos.is-playing .fb-dot { transform: scale(1.14); stroke: var(--live); stroke-width: 3; }
+.fb-pulse { fill: none; stroke: var(--live); stroke-width: 2.2; vector-effect: non-scaling-stroke; pointer-events: none; animation: pulse .5s ease-out forwards; }
 /* A change of a choice in the Library: the notes and shapes of the new neck fade in, fast. */
 .lib-stage .fb-pos, .lib-stage .fb-regions, .lib-stage .fb-link, .lib-stage .fb-region-label { animation: note-in .12s ease-out; }
 @keyframes note-in { from { opacity: 0; } }
 /* Name it draws the neck again on every tap, so it has no fade. */
 .lib-stage-taps .fb-pos, .lib-stage-taps .fb-regions, .lib-stage-taps .fb-link, .lib-stage-taps .fb-region-label { animation: none; }
-@keyframes flash { from { stroke: var(--flash); stroke-width: 8; } to { stroke-width: 1.6; } }
+@keyframes pulse { from { transform: scale(1); opacity: .95; } to { transform: scale(2.1); opacity: 0; } }
 /* Lines between notes and outlines of shapes. */
 .fb-link { fill: none; stroke: var(--link-shape); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .fb-link.is-answer { stroke: var(--accent-line); stroke-width: 3.5; stroke-dasharray: 7 6; }
@@ -412,7 +410,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px;
 .lib-nav .lib-tabs { flex: 1; min-width: 0; }
 .lib-home-link { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: var(--radius-sm); border: 1px solid transparent; color: var(--text); background: var(--surface-2); transition: background-color .15s, border-color .15s; }
 @media (hover: hover) { .lib-home-link:hover { background: var(--surface-2); border-color: var(--line-hover); } }
-/* A tool, not a topic: a thin line sets it apart. */
+/* The first tab of a group: a thin line sets the group apart. */
 .lib-tabs .lib-tool-link { margin-left: 8px; position: relative; }
 /* The tools follow the topics after one line, not a line between each tool. */
 .lib-tabs .lib-tool-link + .lib-tool-link { margin-left: 0; }
@@ -544,6 +542,9 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
 .found { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 12px; background: var(--surface); border: 1px solid transparent; text-decoration: none; }
 .found:hover, .found:focus-visible { border-color: var(--accent); }
 .found > span:last-child:not(.found-text) { color: var(--muted); font-size: 13px; text-align: right; }
+/* The Library start page: five shelves. A shelf is a name and its pages. */
+.shelves { display: grid; gap: 22px; }
+.shelf-name { margin: 0 0 10px; font-size: 15px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .topics { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .topic { display: flex; align-items: center; gap: 18px; height: 100%; padding: 16px; border-radius: 18px; background: var(--surface); border: 1px solid transparent; color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
 @media (hover: hover) { .topic:hover { border-color: var(--line-hover); transform: translateY(-1px); } }
@@ -554,15 +555,11 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
 .thumb-circle .in-key { fill: color-mix(in srgb, var(--q-major) var(--q-mix), var(--surface-3)); }
 .thumb-circle .is-tonic { fill: var(--q-major); }
 .topic-text { min-width: 0; }
-.topic-text h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; font-size: 18px; }
-/* A long name wraps beside its number, not under it. */
-.topic-name { flex: 1 1 5rem; min-width: 0; }
+.topic-text h3 { margin: 0; font-size: 18px; font-weight: 700; }
 .topic-no { flex: none; display: inline-grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; background: var(--surface-3); color: var(--muted); font-size: 13px; font-weight: 700; letter-spacing: 0; }
 .topic-start { display: inline-block; margin-top: 6px; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft-2); color: var(--accent-text); font-size: 12px; font-weight: 600; letter-spacing: 0; }
 .topic-text p { margin-top: 5px; color: var(--muted); font-size: 14px; }
 .topic-text .topic-last { color: var(--accent-text); font-size: 14px; }
-/* The lookup tool: one wide card under the six topics. */
-.topic-tool { border-style: dashed; border-color: var(--line-strong); }
 
 /* Circle of fifths. The wheel turns the chosen key to the top; the words turn back so they stay upright.
    The seven chords of the key are filled with the color of their kind. The other keys are dim. */
@@ -765,7 +762,6 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
   .circle-wrap { grid-template-columns: minmax(0, 1fr); }
   .circle-col { max-width: 440px; width: 100%; margin: 0 auto; }
   .keys-more { grid-template-columns: minmax(0, 1fr); }
-  .topics { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 660px) {
   /* The bar scrolls away with the page, so a neck that stays in view has the room. A filter on the bar would hold the
@@ -820,19 +816,21 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
   .chord-panel .neck { flex-basis: 150px; }
   .topic { padding: 12px; gap: 14px; }
   .topic-thumb { flex-basis: 108px; }
-  .topic-text h2 { font-size: 16px; }
+  .topic-text h3 { font-size: 16px; }
+  .shelves { gap: 18px; }
+  .shelf-name { margin-bottom: 8px; }
   /* The Library start page: tiles, two in a row, with the picture above the name and no line of text.
-     An odd last topic takes the whole row and keeps its text, so no tile stands alone. The two tools end the list. */
+     An odd last page of a shelf takes the whole row and keeps its text, so no tile stands alone. */
   .topics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   /* The tiles say what the page holds, so its opening line gives them its room. */
   .lib-home .page-head { margin-bottom: 16px; }
   .lib-home .page-head p { display: none; }
-  .topics > li:nth-last-child(3):nth-child(odd) { grid-column: 1 / -1; }
-  .topics > li:not(:nth-last-child(3):nth-child(odd)) .topic { flex-direction: column; align-items: stretch; gap: 10px; }
-  .topics > li:not(:nth-last-child(3):nth-child(odd)) .topic-thumb { flex: none; height: 66px; display: flex; align-items: center; justify-content: center; }
-  .topics > li:not(:nth-last-child(3):nth-child(odd)) .topic-thumb .neck-scroll { height: 100%; display: flex; justify-content: center; overflow: visible; }
-  .topics > li:not(:nth-last-child(3):nth-child(odd)) .topic-thumb svg { width: auto; height: 100%; max-width: 100%; }
-  .topics > li:not(:nth-last-child(3):nth-child(odd)) .topic-text p:not(.topic-last) { display: none; }
+  .topics > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .topics > li:not(:last-child:nth-child(odd)) .topic { flex-direction: column; align-items: stretch; gap: 10px; }
+  .topics > li:not(:last-child:nth-child(odd)) .topic-thumb { flex: none; height: 66px; display: flex; align-items: center; justify-content: center; }
+  .topics > li:not(:last-child:nth-child(odd)) .topic-thumb .neck-scroll { height: 100%; display: flex; justify-content: center; overflow: visible; }
+  .topics > li:not(:last-child:nth-child(odd)) .topic-thumb svg { width: auto; height: 100%; max-width: 100%; }
+  .topics > li:not(:last-child:nth-child(odd)) .topic-text p:not(.topic-last) { display: none; }
   .prompt { padding: 16px; border-radius: var(--radius); }
   .prompt h2 { font-size: 22px; }
   /* Three sound buttons fit one row: the key hints go, a phone has no keys. */
@@ -1032,7 +1030,7 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
 .fb-compare .fb-dot { fill: var(--board); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 3.5 2.5; }
 .fb-compare .fb-label { fill: var(--accent-text); font-weight: 700; }
 /* A scale position as tab. */
-.tab { margin: 0; padding: 12px 14px; overflow-x: auto; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid transparent; font: 600 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); }
+.tab { width: fit-content; max-width: 100%; margin: 0; padding: 12px 14px; overflow-x: auto; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid transparent; font: 600 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); }
 
 /* Read the staff: a treble staff above the neck. */
 .staff { display: block; width: 100%; max-width: 260px; height: auto; margin: 0 auto 6px; }
@@ -1294,7 +1292,6 @@ body.has-play-bar main { padding-bottom: calc(150px + env(safe-area-inset-bottom
 .seq-pick { margin: 4px 0 10px; }
 .seq-row { gap: 8px 10px; margin-bottom: 6px; }
 .seq-actions { gap: 8px; flex-wrap: nowrap; }
-.fb-pos.is-playing > :first-child { transform: scale(1.3); stroke: var(--live); stroke-width: 3; }
 .fit-chord-name { display: grid; line-height: 1.15; min-width: 0; padding: 2px 0; }
 .fit-chord-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fit-chord-name small { font-size: 12px; }
@@ -1477,11 +1474,13 @@ body.has-play-bar main { padding-bottom: calc(150px + env(safe-area-inset-bottom
 .today-goal p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin: 0; }
 .today-progress { margin-left: auto; font-size: 14px; }
 
-/* The Library start page on a computer, a tablet, and a phone held sideways: four cards in a row with the picture
-   on top. The eight topics fill two rows. The two tools share the last row, each as wide as two topics. */
-@media (min-width: 700px) {
-  .topics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .topics > li:nth-last-child(-n+2) { grid-column: span 2; }
+/* The Library start page on a computer: the five shelves stand side by side, each a column of cards with the
+   picture on top. The shelves share their rows, so the cards of one row have one height. */
+@media (min-width: 1000px) {
+  .shelves { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .shelf { display: grid; grid-template-rows: subgrid; grid-row: span calc(var(--n) + 1); }
+  .shelf-name { margin: 0; padding-left: 4px; }
+  .topics { grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span var(--n); }
   .topics .topic { flex-direction: column; align-items: stretch; gap: 14px; }
   .topics .topic-thumb { flex: none; height: 118px; display: flex; align-items: center; justify-content: center; }
   .topics .topic-thumb .neck-scroll { height: 100%; display: flex; justify-content: center; overflow: visible; }

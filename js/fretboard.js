@@ -353,6 +353,15 @@
     return 'other';
   }
 
+  // A note that sounds sends out a ring that spreads and fades: a copy of its dot, so the ring of a root is square.
+  function pulse(g) {
+    const dot = g && g.querySelector('.fb-dot');
+    if (!dot || (root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    const ring = dot.cloneNode(false);
+    ring.setAttribute('class', 'fb-pulse');
+    ring.addEventListener('animationend', () => ring.remove());
+    g.insertBefore(ring, dot);
+  }
   // Light marked notes of a neck in time with a sound. steps: [{ string, fret, at }], with at in seconds from now.
   // scope is the box of the neck, or a function that gives it: each note is looked up when its light starts,
   // because a page can draw the neck again before that. GT.audio.silence() takes the lights away with the sound.
@@ -365,6 +374,7 @@
       if (!g) return;
       const off = () => g.classList.remove('is-lit');
       g.classList.add('is-lit');
+      pulse(g);
       A.later(off, hold * 1000, off);
     }, st.at * 1000);
   }
@@ -376,5 +386,5 @@
     const each = A.spacing(mode, places.length, gap);
     light(scope, places.map((p, i) => ({ string: p.string, fret: p.fret, at: i * each })), mode === 'strum' ? 0.3 : Math.max(0.2, Math.min(0.4, each)));
   }
-  GT.fretboard = { render, degreeKind, ordinal, el, isUpright, sideways, light, sound };
+  GT.fretboard = { render, degreeKind, ordinal, el, isUpright, sideways, light, sound, pulse };
 })(window);

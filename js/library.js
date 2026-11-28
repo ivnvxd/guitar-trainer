@@ -1,5 +1,5 @@
-/* Library: the reference part of the site. A start page with search, then the topics in the order
-   you learn them: notes, intervals, scales, chords, triads, arpeggios, keys and rhythm. Every view has its own link,
+/* Library: the reference part of the site. A start page with search, then the pages on five shelves:
+   the neck, melody, chords, songs and look up. Every view has its own link,
    for example #/library/scales/blues/a or #/library/chords/maj7/c/caged-e. */
 (function (root) {
   'use strict';
@@ -20,9 +20,9 @@
     { id: 'notes', name: 'Notes', title: 'Notes on the neck', line: 'Where every note is. Start with the natural notes.', find: 'fretboard note names natural sharps flats' },
     { id: 'intervals', name: 'Intervals', title: 'Intervals', line: 'The distance between two notes, and its shape on the neck.', find: 'distance semitones' },
     { id: 'scales', name: 'Scales', title: 'Scales', line: 'Major, minor, pentatonic and modes, in positions over the whole neck.', find: 'modes positions boxes pentatonic play along backing drone' },
+    { id: 'arpeggios', name: 'Arpeggios', title: 'Arpeggios', line: 'The notes of a chord, one at a time, in five positions over the neck.', find: 'arpeggio arpeggios chord tones broken chord positions boxes play along backing' },
     { id: 'chords', name: 'Chords', title: 'Chords and CAGED', line: 'The notes of a chord, its shapes, and how the five CAGED shapes join.', find: 'shapes open barre' },
     { id: 'triads', name: 'Triads', title: 'Triads', line: 'Three-note chords on each set of strings, with their inversions.', find: 'inversions three strings' },
-    { id: 'arpeggios', name: 'Arpeggios', title: 'Arpeggios', line: 'The notes of a chord, one at a time, in five positions over the neck.', find: 'arpeggio arpeggios chord tones broken chord positions boxes play along backing' },
     { id: 'keys', name: 'Keys', title: 'Keys and the circle of fifths', line: 'The seven chords of a key, its signature and common progressions.', find: 'key signature progressions roman numerals play along backing loop' },
     { id: 'rhythm', name: 'Rhythm', title: 'Rhythm and strumming', line: 'Strumming patterns to play along with, and how to count notes, rests and time signatures.', find: 'rhythm strumming strum pattern counting note values rests time signature meter swing triplets sixteenths eighths' }
   ];
@@ -32,6 +32,12 @@
   // A second tool: the scales that fit the chords of a song.
   const FIT = { id: 'fit', name: 'Scales for chords', title: 'Scales for chords', line: 'Add the chords of a song and get the scales that hold every note of them. Loop the chords and play over them.', find: 'scale chord fit over solo improvise what scale progression song chords to scales' };
   const LOOKUP = { id: 'name', name: 'Name it', title: 'Name it', line: 'Tap notes on the neck and get the name of the chord and the scales that hold them.', find: 'identify chord finder namer reverse lookup what is this' };
+  // The start page and the tab row show the pages on five shelves. A new page goes on its shelf.
+  const SHELVES = [
+    { name: 'The neck', items: ['notes', 'intervals'] }, { name: 'Melody', items: ['scales', 'arpeggios'] }, { name: 'Chords', items: ['chords', 'triads'] },
+    { name: 'Songs', items: ['keys', 'rhythm'] }, { name: 'Look up', items: [LOOKUP.id, FIT.id] }
+  ];
+  const shelfItem = id => TOPICS.find(t => t.id === id) || (id === LOOKUP.id ? LOOKUP : FIT);
   // The drills that train what a topic shows: [drill id, text of the link].
   const PRACTICE = {
     notes: ['neck-notes', 'neck-find', 'neck-staff', 'neck-play'],
@@ -222,7 +228,7 @@
     return (s, f, midi, g) => {
       A.note(midi, 0, 0, 0.55);
       if (capEl) capEl.textContent = describe(s, f, midi);
-      g.classList.remove('fb-flash'); void g.getBBox(); g.classList.add('fb-flash');
+      FB.pulse(g);
     };
   }
   // Markers for every place of the given tones on the neck.
@@ -470,7 +476,7 @@
     const light = n => {
       document.querySelectorAll('#main .neck .is-playing').forEach(g => g.classList.remove('is-playing'));
       const g = n && document.querySelector(`#main .neck .fb-pos[data-string="${n.string}"][data-fret="${n.fret}"]`);
-      if (g) g.classList.add('is-playing');
+      if (g) { g.classList.add('is-playing'); FB.pulse(g); }
     };
     // Whole bars: the run starts again on beat 1 each time.
     const steps = Math.ceil(run.length / 8) * 8;
@@ -498,6 +504,18 @@
       rerender();
     } }, '✓ Clean');
     const name = kinds.find(x => x.id === kind).name;
+    // The tab takes as many notes on a line as the page has room for, and each line gets the same number:
+    // a wide screen shows one line, and a phone does not end with a line of two notes.
+    const tab = h('pre', { class: 'tab', 'aria-label': `Position ${pos.index}, ${name.toLowerCase()}, as tab` }, tabOf(pos.notes, run, 12));
+    requestAnimationFrame(() => {
+      if (!tab.parentElement) return;
+      const probe = h('span', { style: 'position:absolute;visibility:hidden' }, '0'.repeat(20));
+      tab.append(probe);
+      const cs = getComputedStyle(tab), chars = Math.floor((tab.parentElement.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2) / (probe.getBoundingClientRect().width / 20));
+      // A line is "e |-" and "|", and each note is its fret number and one dash.
+      const fit = Math.max(4, Math.floor((chars - 5) / (String(Math.max(...run.map(n => n.fret + capo()))).length + 1)));
+      tab.textContent = tabOf(pos.notes, run, Math.ceil(run.length / Math.ceil(run.length / fit)));
+    });
     return section('Practise the position', `${arp ? 'Up and down goes through the position and back. Threes' : 'Scale goes up and down. Thirds skip a note, and Threes'} and Fours go up in groups (1 2 3, 2 3 4). Play along with the sound, one note on each eighth, then on your own. Start slow. When you play it clean, tap Clean to save the tempo, then go 4 bpm faster.`,
       GT.segmented('Sequence', kinds.map(x => [x.id, x.short]), kind, v => { A.stopRhythm(); saveLib({ seqKind: v }); rerender(); }, 'seq-pick'),
       h('div', { class: 'row seq-row' },
@@ -506,7 +524,7 @@
           h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Faster', onclick: () => change(TEMPOS.step) }, '+'))),
         h('div', { class: 'row seq-actions' }, play, clean)),
       h('p', { class: 'small muted' }, best ? `Your best clean tempo for ${name.toLowerCase()} here: ${best} bpm.` : `No clean tempo saved yet for ${name.toLowerCase()} here.`),
-      h('pre', { class: 'tab', 'aria-label': `Position ${pos.index}, ${name.toLowerCase()}, as tab` }, tabOf(pos.notes, run, 12)));
+      tab);
   }
   // ---------- scales ----------
   const scalesView = {
@@ -2210,25 +2228,22 @@
     input.addEventListener('input', show);
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { const first = results.querySelector('a'); if (first) location.hash = first.getAttribute('href'); } });
     const last = lib.last || {};
-    const tool = last[LOOKUP.id];
     main.append(h('div', { class: 'lib-home' },
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Library'), h('p', null, 'Every note, scale, chord and key, shown on the neck. Choose a topic, then change the root and the type with one tap.'))),
       h('div', { class: 'search-box' }, input, h('p', { class: 'small muted search-hint' }, 'For example: Am7, D dorian, F# minor, E major triads.'), results),
-      h('ol', { class: 'topics' }, TOPICS.map((t, i) => h('li', null,
-        h('a', { class: 'topic', href: '#/' + (last[t.id] ? last[t.id].href : 'library/' + t.id) },
-          thumb(t.id),
-          h('div', { class: 'topic-text' },
-            h('h2', null, h('span', { class: 'topic-no' }, i + 1), h('span', { class: 'topic-name' }, t.title)),
-            i === 0 ? h('span', { class: 'topic-start' }, 'Start here') : null,
-            h('p', null, t.line),
-            last[t.id] ? h('p', { class: 'topic-last' }, `You looked at: ${last[t.id].title}`) : null)))),
-        // The two tools end the list, with a dashed border and no number. On a computer they share the last row.
-        h('li', null, h('a', { class: 'topic topic-tool', href: '#/' + (tool ? tool.href : 'library/name') },
-          thumb(LOOKUP.id),
-          h('div', { class: 'topic-text' }, h('h2', null, LOOKUP.title), h('p', null, LOOKUP.line)))),
-        h('li', null, h('a', { class: 'topic topic-tool', href: '#/' + (last.fit ? last.fit.href : 'library/fit') },
-          thumb(FIT.id),
-          h('div', { class: 'topic-text' }, h('h2', null, FIT.title), h('p', null, FIT.line)))))));
+      // A shelf is a name and its pages. A page opens where you left it. The two tools of the last shelf keep
+      // their own name, so they show no "You looked at".
+      h('div', { class: 'shelves' }, SHELVES.map(sh => h('section', { class: 'shelf', 'aria-label': sh.name, style: `--n:${sh.items.length}` }, h('h2', { class: 'shelf-name' }, sh.name),
+        h('ul', { class: 'topics' }, sh.items.map(id => {
+          const t = shelfItem(id);
+          return h('li', null, h('a', { class: 'topic', href: '#/' + (last[id] ? last[id].href : 'library/' + id) },
+            thumb(id),
+            h('div', { class: 'topic-text' },
+              h('h3', null, t.title),
+              id === 'notes' ? h('span', { class: 'topic-start' }, 'Start here') : null,
+              h('p', null, t.line),
+              last[id] && TOPICS.includes(t) ? h('p', { class: 'topic-last' }, `You looked at: ${last[id].title}`) : null)));
+        })))))));
     document.title = `Library · ${GT.siteName}`;
   }
 
@@ -2276,10 +2291,10 @@
       const box = document.querySelector('.search');
       if (box) box.focus();
     };
-    const tabs = h('div', { class: 'lib-tabs' },
-      TOPICS.map(t => h('a', { href: tabLink(t.id), 'aria-current': String(t.id === tab) }, t.name)),
-      h('a', { href: '#/library/name', class: 'lib-tool-link', 'aria-current': String(tab === LOOKUP.id) }, LOOKUP.name),
-      h('a', { href: '#/' + (lib.last && lib.last.fit ? lib.last.fit.href : 'library/fit'), class: 'lib-tool-link', 'aria-current': String(tab === FIT.id) }, FIT.name));
+    // The tabs stand in the order of the shelves, with a thin line before each shelf after the first.
+    const tabs = h('div', { class: 'lib-tabs' }, SHELVES.flatMap((sh, g) => sh.items.map((id, k) =>
+      h('a', { href: id === LOOKUP.id ? '#/library/name' : id === FIT.id ? '#/' + (lib.last && lib.last.fit ? lib.last.fit.href : 'library/fit') : tabLink(id),
+        class: g && !k ? 'lib-tool-link' : null, 'aria-current': String(id === tab) }, shelfItem(id).name))));
     const nav = h('nav', { class: 'lib-nav', 'aria-label': 'Library topics' },
       h('a', { href: '#/library', class: 'lib-home-link', 'aria-label': 'Search the Library', title: 'Search the Library', onclick: toSearch }, GT.drills.icon('search')), tabs);
     const body = h('div', { class: 'lib-main' }, view.render(state));
