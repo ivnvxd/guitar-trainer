@@ -371,7 +371,7 @@
 
   // Play-along: a loop of chords and a drone. They run until you stop them, so silence() leaves them
   // alone: a tap on the neck or a new position on the page does not cut the backing.
-  const backing = { nodes: new Set(), timer: null, chords: null, bpm: 84, beats: 4, at: 0, nextTime: 0, onChord: null, drone: null, drums: false, bass: true };
+  const backing = { nodes: new Set(), timer: null, chords: null, bpm: 84, beats: 4, at: 0, nextTime: 0, onChord: null, drone: null, drums: false, bass: true, chordsOn: true, keys: 'guitar', beat: 'rock' };
   // Drums under a loop, made from a sine sweep (kick) and filtered noise (snare, hi-hat).
   let noise = null;
   function noiseBuffer() {
@@ -382,7 +382,8 @@
     }
     return noise;
   }
-  function drum(kind, at, bag) {
+  // level: a quieter kick for a band with a bass line, where the two share the low sound.
+  function drum(kind, at, bag, level = 1) {
     const g = ctx.createGain();
     g.connect(master);
     g.gain.setValueAtTime(0.0001, at);
@@ -391,23 +392,56 @@
       o.type = 'sine';
       o.frequency.setValueAtTime(140, at);
       o.frequency.exponentialRampToValueAtTime(42, at + 0.12);
-      g.gain.exponentialRampToValueAtTime(0.8, at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.8 * level, at + 0.004);
       g.gain.exponentialRampToValueAtTime(0.0001, at + 0.32);
       o.connect(g); o.start(at); o.stop(at + 0.34); track(o, bag);
       return;
     }
-    const snare = kind === 'snare', len = snare ? 0.16 : 0.045;
+    // A rim click is a short, dry hit in the middle range, as a stick on the edge of a drum.
+    const snare = kind === 'snare', rim = kind === 'rim', len = snare ? 0.16 : rim ? 0.03 : 0.045;
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer();
     const f = ctx.createBiquadFilter();
-    f.type = snare ? 'bandpass' : 'highpass';
-    f.frequency.value = snare ? 1800 : 7000;
-    if (snare) f.Q.value = 0.7;
-    g.gain.exponentialRampToValueAtTime(snare ? 0.4 : 0.1, at + 0.002);
+    f.type = snare || rim ? 'bandpass' : 'highpass';
+    f.frequency.value = snare ? 1800 : rim ? 2600 : 7000;
+    if (snare || rim) f.Q.value = rim ? 3 : 0.7;
+    g.gain.exponentialRampToValueAtTime(snare ? 0.4 : rim ? 0.3 : 0.1, at + 0.002);
     g.gain.exponentialRampToValueAtTime(0.0001, at + len);
     src.connect(f); f.connect(g); src.start(at); src.stop(at + len + 0.02); track(src, bag);
   }
   const STRUM_GAIN = [0.3, 0.15, 0.2, 0.15, 0.2, 0.15];
+  // Two keyboards for the chords of a band, made with oscillators.
+  // The organ: the note, its octave and the fifth above that, held at one level, with a soft start and end.
+  function organNote(midi, at, duration, level, bag) {
+    const g = ctx.createGain(), f = freq(midi);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(level, at + 0.03);
+    g.gain.setValueAtTime(level, at + Math.max(0.04, duration - 0.06));
+    g.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    g.connect(master);
+    for (const [times, part] of [[1, 1], [2, 0.5], [3, 0.25]]) {
+      const o = ctx.createOscillator(), og = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f * times; og.gain.value = part;
+      o.connect(og); og.connect(g); o.start(at); o.stop(at + duration + 0.02); track(o, bag);
+    }
+  }
+  // The electric piano: a plain tone whose pitch a second tone shakes fast at the start, which gives the bell of
+  // the strike. The shake dies in a third of a second, and the note fades as a struck bar does.
+  function pianoNote(midi, at, duration, level, bag) {
+    const f = freq(midi), tone = ctx.createOscillator(), shake = ctx.createOscillator(), depth = ctx.createGain(), g = ctx.createGain();
+    tone.type = 'sine'; tone.frequency.value = f;
+    shake.type = 'sine'; shake.frequency.value = f;
+    depth.gain.setValueAtTime(f * 1.4, at);
+    depth.gain.exponentialRampToValueAtTime(f * 0.15, at + 0.35);
+    shake.connect(depth); depth.connect(tone.frequency);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(level, at + 0.006);
+    g.gain.exponentialRampToValueAtTime(level * 0.45, at + 0.5);
+    g.gain.setValueAtTime(level * 0.45, at + Math.max(0.52, duration - 0.08));
+    g.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(0.6, duration));
+    tone.connect(g); g.connect(master);
+    for (const o of [tone, shake]) { o.start(at); o.stop(at + Math.max(0.6, duration) + 0.02); track(o, bag); }
+  }
   function scheduleLoop() {
     // After a pause in the background the clock is behind: go on from now, not with every missed bar at once.
     if (backing.nextTime < ctx.currentTime - 0.05) backing.nextTime = ctx.currentTime + 0.05;
@@ -422,17 +456,31 @@
         // A bar of a band: { parts: [{ beat, midis }], line: [{ beat, len, midi }] }. Each part is a chord from its beat
         // on: a full strum there, lighter strums on the beats after it. The line is the bass of the band, one note
         // after the other. With the bass switched off the band plays no bass at all: that part is yours.
-        midis.parts.forEach((part, p) => {
-          const until = midis.parts[p + 1] ? midis.parts[p + 1].beat : backing.beats;
-          for (let k = part.beat; k < until; k++) part.midis.forEach((m, j) => play(m, when + k * beat + j * (k > part.beat ? 0.016 : 0.03), beat * 0.95, k === part.beat ? 0.26 : STRUM_GAIN[k] || 0.15, backing.nodes));
+        if (backing.chordsOn) midis.parts.forEach((part, p) => {
+          const until = midis.parts[p + 1] ? midis.parts[p + 1].beat : backing.beats, from = when + part.beat * beat, length = (until - part.beat) * beat;
+          // An organ holds the chord for as long as it lasts. An electric piano strikes it, and again after two beats.
+          if (backing.keys === 'organ') part.midis.forEach(m => organNote(m, from, length * 0.98, 0.05, backing.nodes));
+          else if (backing.keys === 'epiano') for (let k = 0; k < until - part.beat; k += 2) part.midis.forEach((m, j) => pianoNote(m, from + k * beat + j * 0.008, Math.min(2, until - part.beat - k) * beat * 0.96, k ? 0.1 : 0.13, backing.nodes));
+          // A guitar strums on each beat. The chords are quieter than in a loop without a bass line: the bass and the
+          // kick drum need the room, and a full mix would press the bass down at the start of each note.
+          else for (let k = part.beat; k < until; k++) part.midis.forEach((m, j) => play(m, when + k * beat + j * (k > part.beat ? 0.016 : 0.03), beat * 0.95, k === part.beat ? 0.18 : 0.1, backing.nodes));
         });
-        if (backing.bass) for (const n of midis.line) (BASS[voice] ? playBass : playPluck)(n.midi, when + n.beat * beat, n.len * beat * 0.94, 0.5, backing.nodes);
+        // The bass of the band is the voice of Settings, as a note that you tap is: fingers, pick or the soft tone.
+        if (backing.bass) for (const n of midis.line) player(false, true)(n.midi, when + n.beat * beat, n.len * beat * 0.94, 0.5, backing.nodes);
       }
-      // A rock beat: kick on 1 and 3, snare on 2 and 4, hi-hat on every eighth note.
-      if (backing.drums) for (let k = 0; k < backing.beats; k++) {
-        drum(k % 2 ? 'snare' : 'kick', when + k * beat, backing.nodes);
+      // The drums of a band have three beats. Shuffle: the rock beat with the second hi-hat of each beat late, at two
+      // thirds of the beat. Bossa: a soft kick on 1, the & of 2, 3 and the & of 4, a rim click on 1, the & of 2 and 4,
+      // and the hi-hat on every eighth note.
+      const feel = Array.isArray(midis) ? 'rock' : backing.beat;
+      if (backing.drums && feel === 'bossa') {
+        for (const k of [0, 1.5, 2, 3.5]) drum('kick', when + k * beat, backing.nodes, 0.45);
+        for (const k of [0, 1.5, 3]) drum('rim', when + k * beat, backing.nodes);
+        for (let k = 0; k < backing.beats * 2; k++) drum('hat', when + k * 0.5 * beat, backing.nodes);
+      } else if (backing.drums) for (let k = 0; k < backing.beats; k++) {
+        // A rock beat: kick on 1 and 3, snare on 2 and 4, hi-hat on every eighth note.
+        drum(k % 2 ? 'snare' : 'kick', when + k * beat, backing.nodes, Array.isArray(midis) ? 1 : 0.6);
         drum('hat', when + k * beat, backing.nodes);
-        drum('hat', when + (k + 0.5) * beat, backing.nodes);
+        drum('hat', when + (k + (feel === 'shuffle' ? 2 / 3 : 0.5)) * beat, backing.nodes);
       }
       if (backing.onChord) {
         const chords = backing.chords;
@@ -736,6 +784,9 @@
     setCalm(v) { calm = !!v; },
     // The bass of a band loop, on or off. A change is heard from the next bar on.
     setLoopBass(v) { backing.bass = !!v; },
+    // The band: its chords on or off, the instrument that plays them (guitar, epiano, organ) and the beat of its
+    // drums (rock, shuffle, bossa). A change is heard from the next bar on.
+    setBand(o) { if ('chords' in o) backing.chordsOn = !!o.chords; if (o.keys) backing.keys = o.keys; if (o.beat) backing.beat = o.beat; },
     // Other bars for the loop that runs, for example another bass line through the same chords.
     setLoopBars(bars) { if (backing.chords && bars.length) { backing.chords = bars; backing.at %= bars.length; } },
     setVolume(v) { volume = v; if (master) master.gain.value = muted ? 0 : v; if (GT.audio.onVolume) GT.audio.onVolume(); },

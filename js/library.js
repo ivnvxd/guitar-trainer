@@ -1881,6 +1881,9 @@
       let voiced = null;
       const band = line.map(bar => ({ parts: bar.parts.map(p => ({ beat: p.beat, midis: voiced = T.voiceLead(pcsOf(p.root, p.chord), voiced) })), line: bar.notes.map(n => ({ beat: n.beat, len: n.len, midi: n.midi })) }));
       A.setLoopBass(lib.lineBass !== false);
+      // The band: which of its three parts play, the instrument of its chords and the beat of its drums.
+      const bandKeys = ['guitar', 'epiano', 'organ'].includes(lib.bandKeys) ? lib.bandKeys : 'guitar', bandBeat = ['rock', 'shuffle', 'bossa'].includes(lib.bandBeat) ? lib.bandBeat : 'rock';
+      A.setBand({ chords: lib.lineChords !== false, keys: bandKeys, beat: bandBeat });
       const loop = backingList(loopId, [{ id: loopId, name: 'The band', bars: band, countIn: settings.countIn === false ? 0 : 4, chords: line.map(bar => ({ name: bar.parts.map(name).join(' '), pcs: pcsOf(bar.parts[0].root, bar.parts[0].chord) })) }],
         (item, i) => { if (i !== null && line[i]) { at = i; drawNeck(); } }, 'prog-stack');
       // The page was drawn again under the band, with another kind of line or other bars: the band takes the new ones.
@@ -1888,6 +1891,12 @@
       const bassChip = h('button', { type: 'button', class: 'chip chip-toggle', 'aria-pressed': String(lib.lineBass !== false), title: 'The band plays the bass line. Switch it off to play the line yourself.', onclick: () => {
         saveLib({ lineBass: lib.lineBass === false }); A.setLoopBass(lib.lineBass !== false); bassChip.setAttribute('aria-pressed', String(lib.lineBass !== false));
       } }, 'Bass');
+      const chordsChip = h('button', { type: 'button', class: 'chip chip-toggle', 'aria-pressed': String(lib.lineChords !== false), title: 'The band plays the chords. Switch them off to play with the drums only.', onclick: () => {
+        saveLib({ lineChords: lib.lineChords === false }); A.setBand({ chords: lib.lineChords !== false }); chordsChip.setAttribute('aria-pressed', String(lib.lineChords !== false));
+      } }, 'Chords');
+      const drumsChip = h('button', { type: 'button', class: 'chip chip-toggle', 'aria-pressed': String(!!lib.drums), title: 'The drums of the band', onclick: () => {
+        saveLib({ drums: !lib.drums }); A.setDrums(lib.drums); drumsChip.setAttribute('aria-pressed', String(!!lib.drums));
+      } }, 'Drums');
       const shift = by => {
         const moved = chords.map(c => Object.assign({}, c, { root: T.PC_PLAIN[T.mod(T.pcOf(c.root) + by)] })), k = T.keyOf(moved)[0];
         const names = T.namesIn(k && k.mode !== 'blues' ? { root: T.pcOf(k.key), minor: k.mode === 'minor' } : null);
@@ -1916,7 +1925,13 @@
         cap,
         h('p', { class: 'small muted lib-note' }, `${KIND_TEXT[kind]} A line joins the notes of the bar in the order of the beats. The faint note is the root of the next chord, and the arrow shows the way to it. The hand stays in one place of the neck for the whole line. Tap a chord, then "Half a bar": two chords of half a bar side by side share one bar.`),
         section('The whole line', 'One column for each beat. The chords are over the tab, and the degree of each note is under it: 1 is the root, → leads into the next root.', h('pre', { class: 'tab', 'aria-label': 'The bass line as tab' }, lineTab(line, name))),
-        section('Play with the band', `The band loops your chords with the bass line${settings.countIn === false ? '' : ', after four clicks'}. Switch Bass off and play the line yourself. The neck steps to the bar that sounds.`, h('div', { class: 'row backing-row' }, tempoCtl(), bassChip), loop),
+        section('Play with the band', `The band loops your chords with the bass line${settings.countIn === false ? '' : ', after four clicks'}. Bass, Chords and Drums switch its three parts on and off: switch Bass off and play the line yourself. The neck steps to the bar that sounds.`,
+          controls(
+            ctl('Tempo', h('div', { class: 'tempo', role: 'group', 'aria-label': 'Tempo of the band' }, tempoStepper()), 'ctl-plain ctl-named'),
+            ctl('Parts', h('div', { class: 'row band-parts', role: 'group', 'aria-label': 'The parts of the band' }, bassChip, chordsChip, drumsChip), 'ctl-plain ctl-named'),
+            ctl('Chords', GT.segmented('The instrument of the chords', [['guitar', 'Guitar'], ['epiano', 'Electric piano'], ['organ', 'Organ']], bandKeys, v => { saveLib({ bandKeys: v }); A.setBand({ keys: v }); }), 'ctl-plain ctl-named'),
+            ctl('Drums', GT.segmented('The beat of the drums', [['rock', 'Rock'], ['shuffle', 'Shuffle'], ['bossa', 'Bossa']], bandBeat, v => { saveLib({ bandBeat: v }); A.setBand({ beat: v }); }), 'ctl-plain ctl-named')),
+          loop),
         section('Change the chords', 'Type or paste a line of chords, or tap a root and a type. The 12-bar blues is under "Ready progressions".', addBox, ready),
         practice('changes'),
         section('Related', null, h('div', { class: 'chips' },
@@ -3055,7 +3070,9 @@
               id === 'notes' ? h('span', { class: 'topic-start' }, 'Start here') : null,
               h('p', { class: 'topic-line' }, t.line), h('p', { class: 'topic-short' }, t.short),
               last[id] && TOPICS.includes(t) ? h('p', { class: 'topic-last' }, `You looked at: ${last[id].title}`) : null)));
-        })))))));
+        }))))),
+      // The site for the other instrument, at the foot of the page.
+      h('p', { class: 'small muted lib-other' }, onBass ? 'Play guitar too? ' : 'Play bass too? ', h('a', { href: GT.otherSite.href }, GT.otherSite.name), onBass ? ' has these pages for 6 and 7 strings, with chords and CAGED.' : ' has these pages for a bass with 4 or 5 strings.')));
     document.title = `Library · ${GT.siteName}`;
   }
 

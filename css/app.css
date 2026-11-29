@@ -1060,6 +1060,10 @@ input.bpm:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px;
 .fit-chord { padding-right: 4px; }
 .fit-remove { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; min-width: 28px; min-height: 28px; border-radius: 999px; }
 .fit-remove:focus-visible { outline: 2px solid var(--accent); }
+/* The line on the Library start page that names the site for the other instrument. */
+.lib-other { margin-top: 26px; }
+/* Bass line: the three switches of the band stay on one row. */
+.band-parts { gap: 6px; flex-wrap: nowrap; }
 /* Bass line: the two buttons for the chord you tapped. The switch for half a bar is orange when it is on. */
 .line-chord { align-items: center; gap: 6px; margin-top: 4px; }
 .line-half[aria-pressed="true"] { color: var(--accent); }

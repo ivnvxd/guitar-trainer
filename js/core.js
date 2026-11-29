@@ -97,6 +97,9 @@
   // One set of files is two sites, for the guitar and for the bass. The start file of the bass site says
   // data-instrument="bass" on its html tag: tools/bass-site.js writes that when the bass site is built.
   const instrument = document.documentElement.dataset.instrument === 'bass' ? 'bass' : 'guitar';
+  // The two sites name each other: on the start page of the Library, under the string count in Settings, and in About.
+  const SITES = { guitar: { name: 'Guitar Trainer', href: 'https://guitar.ivnv.io/' }, bass: { name: 'Bass Trainer', href: 'https://bass.ivnv.io/' } };
+  const otherSite = SITES[instrument === 'bass' ? 'guitar' : 'bass'];
   // The string count is a setting: 6 or 7 on a guitar, 4 or 5 on a bass. Each count has its own list of tunings and
   // remembers its own tuning. A tuning is MIDI numbers, low string first. The capo is not part of it.
   const strings = () => T.stringCount(instrument, settings);
@@ -340,5 +343,5 @@
     requestAnimationFrame(mark);
   }
 
-  Object.assign(GT, { h, store, settings, saveSettings, applyTheme, applySound, setMuted, instrument, voice, strings, tunings, standard, extraStrings, sixFrets, stringsWord, stringNames, stringNumber, progressId, hearing, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, held, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
+  Object.assign(GT, { h, store, settings, saveSettings, applyTheme, applySound, setMuted, instrument, otherSite, voice, strings, tunings, standard, extraStrings, sixFrets, stringsWord, stringNames, stringNumber, progressId, hearing, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, held, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
 })(window);

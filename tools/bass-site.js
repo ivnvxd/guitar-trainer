@@ -16,7 +16,7 @@ if (!dir) { console.error('Give the folder to change: node tools/bass-site.js <f
 
 const NAME = 'Bass Trainer';
 const TEXT = 'Bass theory on the neck: notes, intervals, scales, chord tones, bass lines and keys, with ear training and fretboard drills.';
-const ADDRESS = 'https://bass.ivnv.dev/';
+const ADDRESS = 'https://bass.ivnv.io/';
 
 // Each change names how often its text is in the file. Another number is an error.
 function change(file, steps) {
@@ -39,7 +39,7 @@ change('index.html', [
   // The description, and the description of the link preview.
   [guitarText[1], TEXT, 2],
   // The address and the picture of the link preview.
-  ['https://guitar.ivnv.dev/', ADDRESS, 2]
+  ['https://guitar.ivnv.io/', ADDRESS, 2]
 ]);
 
 const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.webmanifest'), 'utf8'));

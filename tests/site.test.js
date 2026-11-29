@@ -36,7 +36,8 @@ assert.ok(!/--cookies(-from-browser)?[ '=]/.test(player.replace(/--no-cookies(-f
     assert.match(page, /<html lang="en" data-instrument="bass">/, 'the bass start file has the mark that the scripts read'); checks++;
     assert.match(page, /<title>Bass Trainer<\/title>/, 'the bass start file has the bass title'); checks++;
     assert.ok(!/guitar/i.test(page.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<!--[\s\S]*?-->/g, '')), 'the bass start file does not say guitar'); checks++;
-    assert.match(page, /property="og:url" content="https:\/\/bass\.ivnv\.dev\/"/, 'the link preview has the bass address'); checks++;
+    assert.match(page, /property="og:url" content="https:\/\/bass\.ivnv\.io\/"/, 'the link preview has the bass address'); checks++;
+    assert.ok(!page.includes('guitar.ivnv.io'), 'the bass start file does not name the guitar address'); checks++;
     assert.strictEqual(manifest.name, 'Bass Trainer'); checks++;
     assert.ok(!/guitar/i.test(JSON.stringify(manifest)), 'the bass manifest does not say guitar'); checks++;
     assert.strictEqual(manifest.icons.length, JSON.parse(read('manifest.webmanifest')).icons.length, 'the bass manifest keeps the icon list'); checks++;
@@ -57,6 +58,10 @@ assert.ok(!/--cookies(-from-browser)?[ '=]/.test(player.replace(/--no-cookies(-f
     assert.strictEqual(read('index.html') + read('manifest.webmanifest'), before, 'a run without a folder changes nothing'); checks++;
   } finally { fs.rmSync(copy, { recursive: true, force: true }); }
 }
+// The two sites live at guitar.ivnv.io and bass.ivnv.io, and each one names the other. No file names the old address.
+assert.match(read('index.html'), /property="og:url" content="https:\/\/guitar\.ivnv\.io\/"/, 'the link preview of the guitar site has its address'); checks++;
+for (const f of ['index.html', 'manifest.webmanifest', 'sw.js', 'README.md', 'tools/bass-site.js'].concat(fs.readdirSync(path.join(__dirname, '..', 'js')).filter(x => x.endsWith('.js')).map(x => 'js/' + x))) { assert.ok(!read(f).includes('ivnv.dev'), `${f} does not name the old address`); checks++; }
+assert.ok(read('js/core.js').includes("href: 'https://guitar.ivnv.io/'") && read('js/core.js').includes("href: 'https://bass.ivnv.io/'"), 'core.js has the addresses of both sites'); checks++;
 // The scripts read the instrument from the mark, and the repo files carry no mark: they are the guitar site.
 assert.ok(!read('index.html').includes('data-instrument'), 'index.html of the repo has no instrument mark'); checks++;
 assert.ok(read('js/core.js').includes("document.documentElement.dataset.instrument === 'bass'"), 'core.js reads the mark'); checks++;

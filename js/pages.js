@@ -169,6 +169,7 @@
         h('p', { class: 'small muted' }, `Horizontal: the nut on the left and the high ${names[names.length - 1]} on top, like tab. On a phone a long neck scrolls sideways. Vertical: the nut on top and the low ${names[0]} on the left, like a chord chart. On a phone, a switch beside each neck changes this too.`),
         D.field('Frets in the library', GT.segmented('Frets', [[12, '12'], [15, '15'], [24, '24']], settings.frets, v => set({ frets: v }))),
         D.field('Strings', GT.segmented('Strings', counts.map(n => [n, String(n)]), count, v => set({ strings: v }))),
+        h('p', { class: 'small muted' }, OTHER.strings, h('a', { href: OTHER.href }, OTHER.name), '.'),
         D.field('Tuning', tuning),
         custom,
         bass ? null : D.field('Capo', capo),
@@ -193,7 +194,7 @@
         h('p', { class: 'small muted' }, 'One bar of clicks before a strumming pattern or a rhythm starts. Read mode of Tap in time always counts in: you need the tempo before the first note.')),
       block('About',
         h('p', { class: 'muted' }, 'Everything runs in your browser. Nothing is sent anywhere, except that YouTube sees which video you open in Slow down. The sound is made by the browser, so the site works offline after the first visit.'),
-        OTHER ? h('p', { class: 'muted' }, OTHER.text, h('a', { href: OTHER.href }, OTHER.name), '.') : null,
+        h('p', { class: 'muted' }, OTHER.text, h('a', { href: OTHER.href }, OTHER.name), '.'),
         h('p', { class: 'muted' }, 'Found a wrong note or a bug, or have an idea? Report it on GitHub. The code of the site is there too.'),
         h('div', { class: 'row about-links' },
           h('a', { class: 'btn', href: `${REPO}/issues/new`, target: '_blank', rel: 'noopener' }, 'Report a problem'),
@@ -201,11 +202,9 @@
         h('p', { class: 'small faint site-version' }, h('a', { href: `${REPO}/releases/tag/v${GT.version}`, target: '_blank', rel: 'noopener', title: 'What changed in this version' }, `Version ${GT.version}`)))));
   }
   const REPO = 'https://github.com/ivnvxd/guitar-trainer';
-  // The two sites name each other on this page. The bass site is not public yet: the guitar site shows its link
-  // from the release that sets BASS_LIVE.
-  const BASS_LIVE = false;
-  const OTHER = GT.instrument === 'bass' ? { name: 'Guitar Trainer', href: 'https://guitar.ivnv.dev/', text: 'This is the bass site. The same pages for the guitar, with chords and CAGED: ' }
-    : BASS_LIVE ? { name: 'Bass Trainer', href: 'https://bass.ivnv.dev/', text: 'There is a site like this one for the bass, with 4 or 5 strings: ' } : null;
+  // The two sites name each other on this page: in About, and under the string count.
+  const OTHER = Object.assign({}, GT.otherSite, GT.instrument === 'bass' ? { text: 'This is the bass site. The same pages for the guitar, with chords and CAGED: ', strings: 'For a guitar with 6 or 7 strings, open ' }
+    : { text: 'There is a site like this one for the bass, with 4 or 5 strings: ', strings: 'For a bass with 4 or 5 strings, open ' });
 
   GT.route('progress', { render: progressPage });
   GT.route('settings', { render: settingsPage });

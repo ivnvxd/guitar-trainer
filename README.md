@@ -2,7 +2,7 @@
 
 Guitar Trainer is a guitar study site for the phone and the computer. It shows music theory on the neck, and it trains the ear and the hands with short daily drills. It also has the tools that you use with the guitar in your hands.
 
-The site is live at <https://guitar.ivnv.dev/>.
+The site is live at <https://guitar.ivnv.io/>. The bass site is at <https://bass.ivnv.io/>.
 
 Everything runs in the browser. The site has no server code, no build step and no account. It works offline after the first visit, and you can add it to the home screen. Progress and settings stay in the browser of one device.
 
