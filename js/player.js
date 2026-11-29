@@ -29,7 +29,7 @@
   // The state of the player. It lives as long as the page is open, so you can look at another page and come back.
   const P = {
     kind: null, key: null, name: '', duration: 0, pos: 0, playing: false,
-    rate: 1, semis: 0, cut: { bass: false, drums: false, voice: false }, boost: false, a: null, b: null, loop: false, gap: 0, climb: 0, markers: [],
+    rate: 1, semis: 0, cut: { bass: false, drums: false, voice: false }, boost: false, hear: false, a: null, b: null, loop: false, gap: 0, climb: 0, markers: [],
     // view: the part of the song that the waveform shows. free: you moved the view, so it does not follow the song.
     view: { start: 0, span: 0 }, free: false, stereo: true, posAt: 0,
     node: null, out: null, drum: null, mono: null, video: null, videoUrl: null,
@@ -48,7 +48,7 @@
   // ---------- saved songs ----------
   function remember() {
     if (!P.key) return;
-    saved.songs[P.key] = { name: P.name, markers: P.markers, a: P.a, b: P.b, loop: P.loop, rate: P.rate, semis: P.semis, cut: Object.keys(P.cut).filter(k => P.cut[k]), boost: P.boost, gap: P.gap, climb: P.climb, beat: P.beat || null, fine: P.fine || undefined, tune: P.tune || undefined, at: Date.now() };
+    saved.songs[P.key] = { name: P.name, markers: P.markers, a: P.a, b: P.b, loop: P.loop, rate: P.rate, semis: P.semis, cut: Object.keys(P.cut).filter(k => P.cut[k]), boost: P.boost, hear: P.hear, gap: P.gap, climb: P.climb, beat: P.beat || null, fine: P.fine || undefined, tune: P.tune || undefined, at: Date.now() };
     save();
   }
   function restore(key) {
@@ -56,7 +56,7 @@
     // A song saved by an earlier version has one filter and no list of cuts.
     const cut = Array.isArray(s.cut) ? s.cut : s.filter === 'bass-cut' ? ['bass'] : s.filter === 'voice-cut' ? ['voice'] : [];
     Object.assign(P, { rate: s.rate || 1, semis: s.semis || 0, cut: { bass: cut.includes('bass'), drums: cut.includes('drums'), voice: cut.includes('voice') },
-      boost: 'boost' in s ? !!s.boost : s.filter === 'bass-up', a: s.a ?? null, b: s.b ?? null,
+      boost: 'boost' in s ? !!s.boost : s.filter === 'bass-up', hear: !!s.hear, a: s.a ?? null, b: s.b ?? null,
       loop: !!s.loop, gap: s.gap || 0, climb: s.climb || 0, markers: Array.isArray(s.markers) ? s.markers : [], pos: 0,
       beat: s.beat && s.beat.period > 0 ? s.beat : null, fine: !!s.fine, tune: s.tune || 0, taps: null, undo: null });
   }
@@ -179,6 +179,9 @@
       last = mix;
     }
     if (P.cut.bass) { add(filter('highpass', 200)); add(filter('highpass', 200)); }
+    // Bass line: the song plays one octave higher (see pitch), where a bass is easy to hear on any speaker, and the
+    // sound above the bass goes down. The bass is then between 80 and 500 Hz.
+    else if (P.hear) { add(filter('lowpass', 520)); add(filter('lowpass', 520)); add(gain(1.8)); }
     else if (P.boost) { add(filter('lowshelf', 220, 10)); add(gain(0.6)); }
     last.connect(P.out);
   }
@@ -312,7 +315,8 @@
   // The pitch of the sound: the key you chose, in semitones. With "Tune to 440" on, the recording also moves by the
   // part of a semitone that it is off (P.tune, see findChords). Note names move with the key only. The page saves
   // P.tune with the song, so the next time the sound is right from the first second.
-  const pitch = () => P.semis + (P.fine ? -(P.tune || 0) : 0);
+  // "Bass line" adds one octave: the names of the notes and the chords stay as they are.
+  const pitch = () => P.semis + (P.fine ? -(P.tune || 0) : 0) + (P.hear ? 12 : 0);
   // The engine loops by itself when there is no pause between the passes; with a pause the page stops and starts it.
   const ownLoop = () => P.loop && hasLoop() && !P.gap;
   // Where the song is now. The engine reports its place 20 times a second: between two reports the place moves on
@@ -497,7 +501,7 @@
     P.mono = null; P.blocks = null; P.video = null;
     Object.assign(P, { kind: 'youtube', ytId: id, ytError: null, source: null, key: `yt:${id}`, name: (saved.songs[`yt:${id}`] || {}).name || 'YouTube video', duration: 0 });
     restore(P.key);
-    P.semis = 0; P.cut = noCut(); P.boost = false;
+    P.semis = 0; P.cut = noCut(); P.boost = false; P.hear = false;
     drawAll();
     P.yt = new root.YT.Player(P.ui.ytBox, {
       videoId: id, playerVars: Object.assign({ playsinline: 1, rel: 0, modestbranding: 1 }, at >= 1 ? { start: Math.floor(at) } : {}),
@@ -1262,7 +1266,7 @@
     Object.assign(P, patch);
     remember();
     if (isFile()) {
-      if ('cut' in patch || 'boost' in patch) { if (drums) clearDrum(); route(); P.ui.livePos = P.ui.liveKey = null; }
+      if ('cut' in patch || 'boost' in patch || 'hear' in patch) { if (drums) clearDrum(); route(); P.ui.livePos = P.ui.liveKey = null; }
       // In another key each note and chord has another name, and with Repeat the next chord is another one, also
       // while the song stands still.
       if ('semis' in patch || 'loop' in patch) { P.ui.livePos = P.ui.liveKey = null; paint(); }
@@ -1285,11 +1289,11 @@
     if (rates.length) setRate(rates[0]);
   }
   // One of the three cuts on or off. Bass cut and Bass up do not go together.
-  const toggleCut = k => set({ cut: Object.assign({}, P.cut, { [k]: !P.cut[k] }), boost: k === 'bass' ? false : P.boost });
+  const toggleCut = k => set({ cut: Object.assign({}, P.cut, { [k]: !P.cut[k] }), boost: k === 'bass' ? false : P.boost, hear: k === 'bass' ? false : P.hear });
   // Speed, key, sound and the settings of each pass, back to how a new song starts. The loop and the parts stay.
-  const changed = () => P.rate !== 1 || P.semis !== 0 || P.cut.bass || P.cut.drums || P.cut.voice || P.boost || P.gap !== 0 || P.climb !== 0;
+  const changed = () => P.rate !== 1 || P.semis !== 0 || P.cut.bass || P.cut.drums || P.cut.voice || P.boost || P.hear || P.gap !== 0 || P.climb !== 0;
   function reset() {
-    Object.assign(P, { semis: 0, cut: noCut(), boost: false, gap: 0, climb: 0 });
+    Object.assign(P, { semis: 0, cut: noCut(), boost: false, hear: false, gap: 0, climb: 0 });
     if (isFile()) route();
     setRate(1);
     GT.keepPlace(draw);
@@ -1553,8 +1557,9 @@
             chip('Drums', P.cut.drums, () => toggleCut('drums'), 'Take out short hits and keep notes that ring'),
             chip('Voice', P.cut.voice && P.stereo, () => toggleCut('voice'), P.stereo ? 'Take out what is in the middle of the mix' : 'This file has the same sound left and right, so there is no middle to take out', { disabled: !P.stereo })),
           named('Louder',
-            chip('Bass up', P.boost, () => set({ boost: !P.boost, cut: Object.assign({}, P.cut, { bass: false }) }), 'Make the bass louder, to hear its line')),
-          h('p', { class: 'small muted player-hint' }, 'Choose one or more. A cut makes a part quieter, it cannot take it out completely. Voice also takes out a guitar in the middle of the mix. The note row reads the sound after the Bass and Voice cuts.')));
+            chip('Bass up', P.boost, () => set({ boost: !P.boost, hear: false, cut: Object.assign({}, P.cut, { bass: false }) }), 'Make the bass louder, to hear its line'),
+            chip('Bass line', P.hear, () => set({ hear: !P.hear, boost: false, cut: Object.assign({}, P.cut, { bass: false }) }), 'Play the song one octave higher and make the sound above the bass quiet, to learn the bass line')),
+          h('p', { class: 'small muted player-hint' }, 'Choose one or more. A cut makes a part quieter, it cannot take it out completely. Voice also takes out a guitar in the middle of the mix. The note row reads the sound after the Bass and Voice cuts. Bass line plays the song one octave higher, where every speaker plays the bass, and makes the rest quiet: play what you hear one octave lower.')));
         rows.push(resetRow());
       }
       if (tab === 'parts') {

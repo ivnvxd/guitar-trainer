@@ -167,6 +167,7 @@
 
   // ---------- runner ----------
   function run(main, d) {
+    A.setCalm(d.track === 'ear');
     const config = loadConfig(d);
     // only: the items of a review round, after "Practice the missed ones". length: its number of questions.
     const session = { count: 0, correct: 0, streak: 0, times: [], missed: {}, requeue: [], last: null, q: null, answered: false, started: 0, done: false, only: null, length: 0, backTo: null };

@@ -127,7 +127,9 @@
     const count = GT.strings(), counts = T.INSTRUMENTS[GT.instrument].counts, [tuningKey, customKey] = T.tuningKeys(GT.instrument, count);
     const isCustom = settings[tuningKey] === 'custom' && Array.isArray(settings[customKey]) && settings[customKey].length === count;
     const chosen = isCustom ? 'custom' : (GT.tunings().find(t => t.id === settings[tuningKey]) || GT.tunings()[0]).id;
-    const tuning = h('select', { 'aria-label': 'Tuning' }, GT.tunings().map(t => h('option', { value: t.id, selected: t.id === chosen }, t.name)),
+    // A long list shows in groups: the standard tuning, the lower ones, the open ones.
+    const option = t => h('option', { value: t.id, selected: t.id === chosen }, t.name), groups = [...new Set(GT.tunings().map(t => t.group).filter(Boolean))];
+    const tuning = h('select', { 'aria-label': 'Tuning' }, groups.length > 1 ? groups.map(g => g === 'Standard' ? GT.tunings().filter(t => t.group === g).map(option) : h('optgroup', { label: g }, GT.tunings().filter(t => t.group === g).map(option))) : GT.tunings().map(option),
       h('option', { value: 'custom', selected: isCustom }, 'Custom'));
     // A custom tuning starts from the tuning you had. Each string goes up to five semitones down or four up.
     tuning.addEventListener('change', () => set(tuning.value === 'custom'
@@ -174,7 +176,10 @@
         bass ? null : h('p', { class: 'small muted' }, 'With a capo, the open strings sound at the capo, in the Library and in the drills. The colored bar on a neck is the capo, and the fret numbers still count from the nut. Chords keep the names of their sound. The tuner and the CAGED drill ignore the capo.')),
       block('Sound',
         D.field('Sound', GT.segmented('Sound', [[false, 'On'], [true, 'Off']], !!settings.muted, v => set({ muted: v }))),
-        D.field('Voice', GT.segmented('Voice', [['pluck', 'Plucked string'], ['soft', 'Soft tone']], settings.voice, v => { set({ voice: v }); A.notes([48, 52, 55, 60], 'strum'); })),
+        bass ? D.field('Voice', GT.segmented('Voice', [['fingers', 'Fingers'], ['pick', 'Pick'], ['soft', 'Soft tone']], GT.voice(), v => { set({ voice: v }); A.notes([28, 35, 40, 43], 'up', 0.35, 0.9); }))
+          : D.field('Voice', GT.segmented('Voice', [['pluck', 'Steel string'], ['nylon', 'Nylon string'], ['clean', 'Electric'], ['drive', 'Overdrive'], ['soft', 'Soft tone']], GT.voice(), v => { set({ voice: v }); v === 'drive' ? A.notes([40, 47, 52], 'strum') : A.notes([48, 52, 55, 60], 'strum'); })),
+        bass ? null : h('p', { class: 'small muted' }, 'Overdrive is an electric guitar with distortion. The ear drills and the play-along loops stay clean with it, so you can tell the notes apart.'),
+        bass ? h('p', { class: 'small muted' }, 'Fingers: a round, dark note, as a finger plucks it. Pick: a clear start and more overtones, so a phone speaker plays it better. A chord that you hear as an example keeps the sound of a guitar.') : null,
         D.field('Volume', volume),
         D.field('Pitch of A', pitch),
         h('p', { class: 'small muted' }, 'The pitch that the tuner, the listening drill and the sounds of the site take for the note A. Most music uses 440 Hz. Slow down does not change the pitch of a song.'),

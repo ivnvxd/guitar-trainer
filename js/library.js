@@ -440,7 +440,8 @@
       stopBacking();
       A.silence();
       A.setDrums(!!lib.drums);
-      if (!A.startLoop(loopMidis(item.chords), tempo(), 4, i => backing.onStep && backing.onStep(i))) return;
+      // A band brings its own bars, with a bass line and a count-in.
+      if (!A.startLoop(item.bars || loopMidis(item.chords), tempo(), 4, i => backing.onStep && backing.onStep(i), item.countIn || 0)) return;
       Object.assign(backing, { id: item.id, scope, onStep: step(item) });
       showPlayBar(item.name, item.chords[0] && item.chords[0].name, nextName(item, 0));
       const row = document.querySelector(`.prog[data-id="${item.id}"]`);
@@ -1201,7 +1202,7 @@
             return sc ? row(scalesView.link({ scale: sc, root: rootForLink(c.root) }), name(c), `${c.root} ${lowerName(sc.name)}`,
               blues || own ? null : 'Outside the key') : null;
           }))) : null,
-        !VIEWS.changes ? null : section('Related', null, h('div', { class: 'chips' }, onBass ? h('a', { class: 'chip', href: '#/' + lineView.link({ chords: chords.slice(0, CHANGE_MAX) }) }, 'A bass line through these chords')
+        !VIEWS.changes ? null : section('Related', null, h('div', { class: 'chips' }, onBass ? h('a', { class: 'chip', href: '#/' + lineView.link({ chords: chords.slice(0, LINE_MAX) }) }, 'A bass line through these chords')
           : h('a', { class: 'chip', href: '#/' + changesView.link({ chords: chords.slice(0, CHANGE_MAX).map(c => ({ root: c.root, chord: triadOf(c.chord) })), set: '123' }) }, 'These chords as triads, chord to chord'))));
       return out;
     }
@@ -1468,6 +1469,9 @@
       const inPos = new Set(pos ? pos.notes.map(n => `${n.string}:${n.fret}`) : []);
       let markers = toneMarkers(tones).map(m => !pos ? m : !inPos.has(`${m.string}:${m.fret}`) ? Object.assign(m, { kind: 'ghost' })
         : fingers ? Object.assign(m, { label: String(fingers.get(`${m.string}:${m.fret}`) || '') }) : m);
+      // The bass site rings the guide tones: the third and the seventh, the two notes that tell one chord from the next.
+      const guides = onBass ? new Set(tones.filter(t => /[37]$/.test(t.label)).map(t => t.pc)) : new Set();
+      if (guides.size) markers = markers.map(m => guides.has(T.mod(openStrings()[m.string] + m.fret)) ? Object.assign(m, { ring: true }) : m);
       // The other notes of the usual scale over the chord, as small faint dots: the notes between the notes of the arpeggio.
       const scale = T.CHORD_SCALE[chord.id] ? T.scaleById(T.CHORD_SCALE[chord.id]) : null;
       const others = scale ? T.tonesOn(r, scale).filter(t => !tones.some(x => x.pc === t.pc)) : [];
@@ -1517,7 +1521,8 @@
             : pos.partial ? `Position ${pos.index} does not fit the frets shown, so it stops at the ${pos.low === 0 ? (capo() ? 'capo' : 'nut') : 'last fret'}.`
             : `Position ${pos.index}, frets ${pos.low + capo()}–${pos.high + capo()}${arpShape(pos) ? `, around the ${arpShape(pos)} shape of ${arpChord}` : ''}: each note of ${name} once, from the lowest string to the highest. The faint notes are the same chord in other places.`,
           pos && lib.arpFingers ? (fingers ? ' The numbers are fingers: 1 is the index finger and 4 the little finger. One finger on two strings at the same fret rolls from one string to the next.' : ' This position has no sure fingering, so it shows no finger numbers.') : null,
-          withScale ? ` The small faint notes are the other notes of ${r} ${lowerName(scale.name)}, the usual scale over ${name}.` : null),
+          withScale ? ` The small faint notes are the other notes of ${r} ${lowerName(scale.name)}, the usual scale over ${name}.` : null,
+          guides.size ? ` A note with a ring is a guide tone: the ${tones.filter(t => guides.has(t.pc)).map(t => `${t.label} (${t.name})`).join(' or the ')}. The guide tones tell this chord from the next one, so a line that lands on them follows the chords.` : null),
         pos ? sequenceSection(`arp:${chord.id}:${r}`, pos, true) : null,
         practice('arpeggios'),
         boxes.length ? section(toneKind !== 'boxes' ? 'The shape along the neck' : boxes.length === 5 ? 'The five positions' : 'Positions', `${toneKind === 'boxes' && boxes.length === 5 ? 'Five positions cover the neck, and after the last one the first comes again, 12 frets higher. ' : ''}Tap a card to see the position on the neck and hear it.`,
@@ -1764,102 +1769,155 @@
   // The page of the bass site for chords in a row: library/changes/<root>.<chord>_.../<kind of line>/<start>.
   // Four beats for each chord. The neck shows one bar: its notes with a line through them, and an arrow into the
   // root of the next bar.
-  const LINE_NAMES = { roots: 'Roots', fifth: 'Root and fifth', chord: 'Chord notes', walking: 'Walking' };
+  const LINE_NAMES = { roots: 'Roots', fifth: 'Root and fifth', two: 'Two-beat', chord: 'Chord notes', boogie: 'Boogie', box: 'Box', walking: 'Walking' };
+  const LINE_MAX = 16;
+  // The line as tab, with the chords over it and the degree of each note under it. One column for each beat, a bar
+  // line after four of them, and a new block after two bars on a phone and four on a wide screen.
+  function lineTab(bars, nameOf) {
+    const names = T.stringNames(openStrings().map(m => m - capo())), perBlock = root.innerWidth < 600 ? 2 : 4, blocks = [];
+    for (let from = 0; from < bars.length; from += perBlock) {
+      const part = bars.slice(from, from + perBlock);
+      const cells = fn => part.map(bar => [0, 1, 2, 3].map(beat => fn(bar, beat)).join('')).join('|');
+      const chords = '   ' + cells((bar, beat) => { const p = bar.parts.find(x => x.beat === beat); return (p ? nameOf(p) : '').padEnd(3).slice(0, 3); }).replace(/\|/g, ' ');
+      const rows = names.map((n, s) => `${n.padEnd(2)}|` + cells((bar, beat) => { const note = bar.notes.find(x => x.beat === beat && x.string === s); return note ? String(note.fret + capo()).padEnd(3, '-') : '---'; }) + '|').reverse();
+      const degrees = '   ' + cells((bar, beat) => { const note = bar.notes.find(x => x.beat === beat); return (note ? note.label : '').padEnd(3); }).replace(/\|/g, ' ');
+      blocks.push([chords.trimEnd()].concat(rows, degrees.trimEnd()).join('\n'));
+    }
+    return blocks.join('\n\n');
+  }
   const lineView = {
     parse(p) {
       const given = (p[0] || '').includes('.') || p[0] === 'none' ? p[0].split('_').map(tok => {
-        const [rs, id] = tok.split('.'), root = rootFromSlug(rs), chord = T.chordById(id);
-        return root && chord ? { root, chord } : null;
-      }).filter(Boolean).slice(0, CHANGE_MAX) : [['C', 'major'], ['G', 'major'], ['A', 'minor'], ['F', 'major']].map(([root, id]) => ({ root, chord: T.chordById(id) }));
+        const [rs, rest = ''] = tok.split('.'), [id, len] = rest.split('~'), root = rootFromSlug(rs), chord = T.chordById(id);
+        return root && chord ? { root, chord, beats: len === '2' ? 2 : 4 } : null;
+      }).filter(Boolean).slice(0, LINE_MAX) : [['C', 'major'], ['G', 'major'], ['A', 'minor'], ['F', 'major']].map(([root, id]) => ({ root, chord: T.chordById(id), beats: 4 }));
       const key = T.keyOf(given)[0];
       return { chords: given, kind: T.LINE_KINDS.includes(p[1]) ? p[1] : 'fifth', start: /^[012]$/.test(p[2] || '') ? Number(p[2]) : 0,
+        approach: T.LINE_APPROACHES.includes(p[3]) ? p[3] : 'fret', variant: /^\d{1,2}$/.test(p[4] || '') ? Number(p[4]) : 0,
         root: key ? rootForLink(key.key) : null, mode: key && key.mode === 'minor' ? 'minor' : 'major' };
     },
-    link: s => `library/changes/${s.chords.length ? s.chords.map(c => `${rootSlug(c.root)}.${c.chord.id}`).join('_') : 'none'}/${T.LINE_KINDS.includes(s.kind) ? s.kind : 'fifth'}/${s.start || 0}`,
+    link: s => `library/changes/${s.chords.length ? s.chords.map(c => `${rootSlug(c.root)}.${c.chord.id}${c.beats === 2 ? '~2' : ''}`).join('_') : 'none'}/${T.LINE_KINDS.includes(s.kind) ? s.kind : 'fifth'}/${s.start || 0}`
+      + (s.variant || (s.approach && s.approach !== 'fret') ? `/${s.approach || 'fret'}${s.variant ? '/' + s.variant : ''}` : ''),
     title: s => s.chords.length ? `${s.chords.map(c => T.chordName(c.root, c.chord)).join(' ')}, bass line` : 'Bass line through chords',
     render(state) {
-      const { chords, kind, start } = state, name = c => T.chordName(c.root, c.chord);
+      const { chords, kind, start, approach, variant } = state, name = c => T.chordName(c.root, c.chord);
       const go = patch => GT.go(lineView.link(Object.assign({}, state, patch)), true);
       const keys = T.keyOf(chords), key = keys[0], keyName = k => k.mode === 'blues' ? `${k.key} blues` : `${k.key} ${k.mode}`;
-      const addBox = chordInput(chords, { max: CHANGE_MAX, types: FIT_TYPES, key, keyName, placeholder: 'Type chords: C G Am F', clear: () => go({ chords: [] }), set: list => go({ chords: list }) });
-      const home = key && key.mode !== 'blues' ? { root: rootForLink(key.key), mode: key.mode } : { root: 'C', mode: 'major' };
+      const addBox = chordInput(chords, { max: LINE_MAX, types: FIT_TYPES, key, keyName, placeholder: 'Type chords: C G Am F', clear: () => go({ chords: [], variant: 0 }), set: list => go({ chords: list, variant: 0 }) });
+      const home = key && key.mode !== 'blues' ? { root: rootForLink(key.key), mode: key.mode } : key ? { root: rootForLink(key.key), mode: 'major' } : { root: 'C', mode: 'major' };
       const twin = home.mode === 'major' ? { root: rootForLink(T.spell(home.root, '6')), mode: 'minor' } : { root: rootForLink(T.spell(home.root, '♭3')), mode: 'major' };
+      // The 12-bar blues on the root of the key: one bar for each chord. Quick change: the IV comes in bar 2 already.
+      // Turnaround: the V in the last bar leads back to the start.
+      const BLUES = [['12-bar blues', 'I I I I IV IV I I V IV I I'], ['Quick change', 'I IV I I IV IV I I V IV I I'], ['With a turnaround', 'I I I I IV IV I I V IV I V']];
+      const bluesChord = (step, minor) => ({ root: rootForLink(T.spell(home.root, { I: '1', IV: '4', V: '5' }[step])), chord: T.chordById(step === 'V' || !minor ? '7' : 'm7'), beats: 4 });
       const ready = h('details', { class: 'fit-ready', open: !chords.length }, h('summary', null, 'Ready progressions'), [home, twin].map(k => {
         const all = T.diatonic(k.root, k.mode);
         return h('div', { class: 'ctl' }, h('span', { class: 'ctl-label' }, `${k.root} ${k.mode}`), h('div', { class: 'types' }, CHANGES[k.mode].map(id => {
           const cs = id.split('-').map(d => all[Number(d) - 1]);
-          return h('button', { type: 'button', class: 'chip', title: cs.map(c => c.name).join(' '), onclick: () => go({ chords: cs.map(c => ({ root: rootForLink(c.root), chord: c.chord })) }) }, cs.map(c => c.roman).join('–'));
+          return h('button', { type: 'button', class: 'chip', title: cs.map(c => c.name).join(' '), onclick: () => go({ chords: cs.map(c => ({ root: rootForLink(c.root), chord: c.chord, beats: 4 })), variant: 0 }) }, cs.map(c => c.roman).join('–'));
         })));
-      }));
-      const top = head('Bass line through chords', chords.length ? `${chords.map(name).join(' – ')}: four beats for each chord, with the hand in one place` : 'Give some chords. The page makes a bass line through them, four beats for each chord.', null);
+      }), h('div', { class: 'ctl' }, h('span', { class: 'ctl-label' }, `Blues in ${home.root}${home.mode === 'minor' ? ' minor' : ''}`), h('div', { class: 'types' }, BLUES.map(([text, steps]) =>
+        h('button', { type: 'button', class: 'chip', title: steps, onclick: () => go({ chords: steps.split(' ').map(st => bluesChord(st, home.mode === 'minor')), variant: 0 }) }, text)))));
+      const top = head('Bass line through chords', chords.length ? `${chords.map(name).join(' – ')}: four beats in a bar, with the hand in one place` : 'Give some chords. The page makes a bass line through them, four beats in each bar.', null);
       if (!chords.length) return [top, addBox, ready];
-      const line = T.bassLine(chords, kind, openStrings(), lastFret(), start);
+      // The notes of the key, for a line that walks into the next root on a note of the key.
+      const scale = key ? T.scaleById(key.mode === 'minor' ? 'minor' : key.mode === 'blues' ? 'mixolydian' : 'major').toneList.map(t => T.mod(T.pcOf(key.key) + t.semi)) : null;
+      const line = T.bassLine(chords, kind, openStrings(), lastFret(), start, { approach, variant, scale });
+      // The bar of each chord: two half-bar chords share one.
+      const barOf = [];
+      line.forEach((bar, b) => bar.parts.forEach(() => barOf.push(b)));
       const cap = caption();
       const neckSlot = h('div'), stepLine = h('p', { class: 'changes-step', 'aria-live': 'polite' });
-      const id = n => `${n.string}:${n.fret}`, noteName = n => T.PC_PLAIN[T.mod(n.midi)];
+      const id = n => `${n.string}:${n.fret}`, noteName = n => T.PC_PLAIN[T.mod(n.midi)], barName = bar => bar.parts.map(name).join(' and ');
       const text = n => lib.labels === 'none' ? '' : lib.labels === 'degrees' ? n.label : noteName(n);
-      let at = 0;
+      // at: the bar on the neck. chosen: the chord that the two buttons under the neck change.
+      let at = 0, chosen = 0;
       const picks = [];
       const drawNeck = () => {
         const bar = line[at], next = line.length > 1 ? line[(at + 1) % line.length] : null, seen = new Set();
         // Each place once, with the beats that play it in its title.
-        const markers = bar.notes.filter(n => !seen.has(id(n)) && seen.add(id(n))).map(n => ({ string: n.string, fret: n.fret, label: text(n), kind: n.label === '→' ? 'other' : FB.degreeKind(n.label),
-          title: `${noteName(n)}, ${n.label === '→' ? `leads into ${next ? name(next) : name(bar)}` : `${n.label} of ${name(bar)}`}, beat ${bar.notes.map((x, k) => id(x) === id(n) ? k + 1 : 0).filter(Boolean).join(' and ')}` }));
+        const markers = bar.notes.filter(n => !seen.has(id(n)) && seen.add(id(n))).map(n => ({ string: n.string, fret: n.fret, label: text(n), kind: n.label === '→' ? 'other' : FB.degreeKind(n.label === '8' ? '1' : n.label),
+          title: `${noteName(n)}, ${n.label === '→' ? 'leads into the next root' : `${n.label} of its chord`}, beat ${bar.notes.filter(x => id(x) === id(n)).map(x => x.beat + 1).join(' and ')}` }));
         const target = next && !seen.has(id(next.notes[0])) ? next.notes[0] : null;
-        if (target) markers.push({ string: target.string, fret: target.fret, label: text(target), kind: 'ghost', title: `${noteName(target)}, the root of ${name(next)}, the next chord` });
-        // A line through the notes in the order of the beats, and an arrow from beat 4 to the next root.
-        const way = bar.notes.filter((n, k) => !k || id(n) !== id(bar.notes[k - 1])).map(n => ({ string: n.string, fret: n.fret }));
-        const links = (way.length > 1 ? [{ points: way, cls: 'is-shape' }] : []).concat(target && id(target) !== id(bar.notes[3]) ? [{ points: [bar.notes[3], target].map(n => ({ string: n.string, fret: n.fret })), cls: 'is-move', arrow: true }] : []);
-        neckSlot.replaceChildren(neck(markers, { onPress: pressPlayer(cap, describeNote(null)), label: `The bar of ${name(bar)}${next ? `, and the root of ${name(next)} after it` : ''}`, links }));
-        stepLine.replaceChildren(h('b', null, name(bar)), `: ${bar.notes.map(noteName).join('  ')}.`, ...(next ? [' Then ', h('b', null, name(next)), '.'] : []));
-        picks.forEach((b, i) => b.parentElement.setAttribute('aria-current', String(i === at)));
+        if (target) markers.push({ string: target.string, fret: target.fret, label: text(target), kind: 'ghost', title: `${noteName(target)}, the root of ${name(next.parts[0])}, the next chord` });
+        // A line through the notes in the order of the beats, and an arrow from the last note to the next root.
+        const way = bar.notes.filter((n, k) => !k || id(n) !== id(bar.notes[k - 1])).map(n => ({ string: n.string, fret: n.fret })), last = bar.notes[bar.notes.length - 1];
+        const links = (way.length > 1 ? [{ points: way, cls: 'is-shape' }] : []).concat(target && id(target) !== id(last) ? [{ points: [last, target].map(n => ({ string: n.string, fret: n.fret })), cls: 'is-move', arrow: true }] : []);
+        neckSlot.replaceChildren(neck(markers, { onPress: pressPlayer(cap, describeNote(null)), label: `The bar of ${barName(bar)}${next ? `, and the root of ${name(next.parts[0])} after it` : ''}`, links }));
+        stepLine.replaceChildren(h('b', null, barName(bar)), `: ${bar.notes.map(noteName).join('  ')}.`, ...(next ? [' Then ', h('b', null, name(next.parts[0])), '.'] : []));
+        picks.forEach((b, i) => b.parentElement.setAttribute('aria-current', String(barOf[i] === at)));
+        if (barOf[chosen] !== at) chosen = barOf.indexOf(at);
+        forChord.replaceChildren(h('span', { class: 'muted' }, `${name(chords[chosen])}:`),
+          h('button', { type: 'button', class: 'btn btn-text line-half', 'aria-pressed': String(chords[chosen].beats === 2), title: 'Two chords of half a bar side by side share one bar', onclick: () => go({ chords: chords.map((x, k) => k === chosen ? Object.assign({}, x, { beats: x.beats === 2 ? 4 : 2 }) : x) }) }, '½ Half a bar'),
+          h('button', { type: 'button', class: 'btn btn-text', onclick: () => go({ chords: chords.filter((_, k) => k !== chosen) }) }, '× Remove'));
       };
+      const forChord = h('div', { class: 'row line-chord', role: 'group', 'aria-label': 'Change the chord you tapped' });
       const beat = () => 60 / tempo();
-      // One bar: its four notes at the tempo of the page, each with a light on the neck.
+      // One bar: its notes at the tempo of the page, each with a light on the neck.
       const playBar = (i, delay = 0) => {
-        line[i].notes.forEach((n, k) => A.note(n.midi, delay + k * beat(), beat() * 0.92, 0.5));
-        A.later(() => { at = i; drawNeck(); FB.light(() => neckSlot, line[i].notes.map((n, k) => ({ string: n.string, fret: n.fret, at: k * beat() })), Math.min(0.4, beat())); }, delay * 1000);
+        line[i].notes.forEach(n => A.note(n.midi, delay + n.beat * beat(), n.len * beat() * 0.92, 0.5));
+        A.later(() => { at = i; drawNeck(); FB.light(() => neckSlot, line[i].notes.map(n => ({ string: n.string, fret: n.fret, at: n.beat * beat() })), Math.min(0.4, beat())); }, delay * 1000);
       };
       const show = i => { A.silence(); playBar(i); };
       const playAll = () => { A.silence(); stopBacking(); line.forEach((bar, i) => playBar(i, i * 4 * beat())); };
-      top.append(h('div', { class: 'row lib-play' }, playButton('Play', playAll)));
+      const many = T.bassLine(chords, kind, openStrings(), lastFret(), start, { approach, variant: variant + 1, scale }).some((bar, b) => bar.notes.some((n, k) => !line[b].notes[k] || line[b].notes[k].midi !== n.midi));
+      top.append(h('div', { class: 'row lib-play' }, playButton('Play', playAll),
+        many || variant ? h('button', { type: 'button', class: 'btn', title: 'Another line through the same chords', onclick: () => go({ variant: (variant + 1) % 12 }) }, 'New line') : null,
+        variant ? h('button', { type: 'button', class: 'btn btn-text', onclick: () => go({ variant: 0 }) }, 'Plain line') : null));
+      // The chords in a row. A tap shows the bar of a chord and plays it. The two buttons under the neck change that chord.
       const strip = h('div', { class: 'chips fit-chords changes-strip', role: 'list', 'aria-label': 'Your chords', style: `--cols:${chords.length <= 4 ? chords.length : Math.ceil(chords.length / Math.ceil(chords.length / 4))}` }, chords.map((c, i) => {
-        const b = h('button', { type: 'button', class: 'fit-chord-name changes-pick', 'aria-label': `Show the bar of ${name(c)}, chord ${i + 1}`, onclick: () => show(i) }, key ? h('small', null, key.numerals[i]) : null, h('span', null, name(c)));
+        const b = h('button', { type: 'button', class: 'fit-chord-name changes-pick', 'aria-label': `Show the bar of ${name(c)}, chord ${i + 1}${c.beats === 2 ? ', half a bar' : ''}`, onclick: () => { chosen = i; show(barOf[i]); } },
+          key ? h('small', null, key.numerals[i], c.beats === 2 ? ' ½' : null) : c.beats === 2 ? h('small', null, '½') : null, h('span', null, name(c)));
         picks.push(b);
-        return h('span', { class: 'chip fit-chord', role: 'listitem' }, b, h('button', { type: 'button', class: 'fit-remove', 'aria-label': `Remove ${name(c)}`, onclick: () => go({ chords: chords.filter((_, k) => k !== i) }) }, '×'));
+        return h('span', { class: 'chip fit-chord', role: 'listitem' }, b);
       }));
       const steps = line.length > 1 ? h('div', { class: 'row changes-steps' },
         h('button', { type: 'button', class: 'btn', onclick: () => show((at + line.length - 1) % line.length) }, '◀ Back'),
         h('button', { type: 'button', class: 'btn', onclick: () => show((at + 1) % line.length) }, 'Next ▶')) : null;
       drawNeck();
+      // The band: a loop of the bars with the chords, the drums and the bass line. The Bass switch takes the line out,
+      // so you play it. The chords of the band keep near each other from bar to bar.
       const loopId = `changes:${chords.map(name).join(' ')}`;
-      const loop = backingList(loopId, [{ id: loopId, name: 'Your chords', chords: chords.map(c => ({ name: name(c), pcs: pcsOf(c.root, c.chord) })) }], (item, i) => { if (i !== null) { at = i; drawNeck(); } }, 'prog-stack');
+      let voiced = null;
+      const band = line.map(bar => ({ parts: bar.parts.map(p => ({ beat: p.beat, midis: voiced = T.voiceLead(pcsOf(p.root, p.chord), voiced) })), line: bar.notes.map(n => ({ beat: n.beat, len: n.len, midi: n.midi })) }));
+      A.setLoopBass(lib.lineBass !== false);
+      const loop = backingList(loopId, [{ id: loopId, name: 'The band', bars: band, countIn: settings.countIn === false ? 0 : 4, chords: line.map(bar => ({ name: bar.parts.map(name).join(' '), pcs: pcsOf(bar.parts[0].root, bar.parts[0].chord) })) }],
+        (item, i) => { if (i !== null && line[i]) { at = i; drawNeck(); } }, 'prog-stack');
+      // The page was drawn again under the band, with another kind of line or other bars: the band takes the new ones.
+      if (backing.id === loopId && A.loopRunning) A.setLoopBars(band);
+      const bassChip = h('button', { type: 'button', class: 'chip chip-toggle', 'aria-pressed': String(lib.lineBass !== false), title: 'The band plays the bass line. Switch it off to play the line yourself.', onclick: () => {
+        saveLib({ lineBass: lib.lineBass === false }); A.setLoopBass(lib.lineBass !== false); bassChip.setAttribute('aria-pressed', String(lib.lineBass !== false));
+      } }, 'Bass');
       const shift = by => {
-        const moved = chords.map(c => ({ root: T.PC_PLAIN[T.mod(T.pcOf(c.root) + by)], chord: c.chord })), k = T.keyOf(moved)[0];
+        const moved = chords.map(c => Object.assign({}, c, { root: T.PC_PLAIN[T.mod(T.pcOf(c.root) + by)] })), k = T.keyOf(moved)[0];
         const names = T.namesIn(k && k.mode !== 'blues' ? { root: T.pcOf(k.key), minor: k.mode === 'minor' } : null);
-        go({ chords: moved.map(c => ({ root: rootForLink(names[T.pcOf(c.root)]), chord: c.chord })) });
+        go({ chords: moved.map(c => Object.assign({}, c, { root: rootForLink(names[T.pcOf(c.root)]) })) });
       };
       const KIND_TEXT = {
         roots: 'The root of each chord on every beat: the simplest line, and the base of all the others.',
-        fifth: 'The root on beats 1 and 3, and the fifth on beats 2 and 4. Most country, folk and rock lines are this.',
+        fifth: 'The root and the fifth in turn. Most country, folk and rock lines are this.',
+        two: 'The two-beat: the root for two beats, then the fifth under it for two beats. Country, old blues and slow songs use it.',
         chord: 'The notes of each chord, from the root up: root, third, fifth, then the seventh, or the third again.',
-        walking: 'A walking line: root, third and fifth, and on beat 4 a note one fret from the next root, which leads into it.'
+        boogie: 'The boogie line: root, 3, 5 and 6. A second bar of the same chord goes on with the flat 7 and comes back down. It is the line of blues and early rock and roll.',
+        box: 'The box: root, fifth, flat 7 and octave, four notes under one hand. A major chord with no seventh takes the 6 in place of the flat 7.',
+        walking: `A walking line: the root, two notes of the chord, and on the last beat a note that leads into the next root: ${approach === 'fifth' ? 'the fifth of that root' : approach === 'key' ? 'the note of the key under it' : 'the note one fret from it'}.`
       };
       return [
         top,
         controls(
-          ctl('Line', GT.segmented('Kind of line', T.LINE_KINDS.map(k => [k, LINE_NAMES[k]]), kind, v => go({ kind: v })), 'ctl-plain'),
+          ctl('Line', GT.segmented('Kind of line', T.LINE_KINDS.map(k => [k, LINE_NAMES[k]]), kind, v => go({ kind: v, variant: 0 })), 'ctl-plain'),
+          kind === 'walking' ? ctl('Into the next root', GT.segmented('The note that leads into the next root', [['fret', 'One fret'], ['fifth', 'Its fifth'], ['key', 'Key note']], approach, v => go({ approach: v })), 'ctl-plain') : null,
           ctl('Place', GT.segmented('Where the first root is', [[0, 'Low'], [1, 'Middle'], [2, 'High']], start, v => go({ start: v })), 'ctl-plain ctl-named'),
           labelsCtl(rerender),
           ctl('Key', h('span', { class: 'stepper' }, h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret lower', onclick: () => shift(-1) }, '−'), h('output', null, key ? keyName(key) : ''),
             h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret higher', onclick: () => shift(1) }, '+')), 'ctl-plain ctl-named'),
           fretsCtl(rerender)),
-        h('div', { class: 'changes-stage' }, strip, neckSlot, stepLine, steps),
+        h('div', { class: 'changes-stage' }, strip, neckSlot, stepLine, steps, forChord),
         cap,
-        h('p', { class: 'small muted lib-note' }, `${KIND_TEXT[kind]} A line joins the notes of the bar in the order of the beats. The faint note is the root of the next chord, and the arrow shows the way to it. The hand stays in one place of the neck for the whole line.`),
-        section('The whole line', 'Four beats in each bar, one note on each beat. Read it from left to right.', h('pre', { class: 'tab', 'aria-label': 'The bass line as tab' }, tabOf(null, line.flatMap(bar => bar.notes), 16))),
-        section('Change the chords', 'Type or paste a line of chords, or tap a root and a type.', addBox, ready),
-        section('Play along', 'Loop the chords, one bar each, and play the line under them. The neck steps to the bar that sounds.', h('div', { class: 'row backing-row' }, tempoCtl()), loop),
+        h('p', { class: 'small muted lib-note' }, `${KIND_TEXT[kind]} A line joins the notes of the bar in the order of the beats. The faint note is the root of the next chord, and the arrow shows the way to it. The hand stays in one place of the neck for the whole line. Tap a chord, then "Half a bar": two chords of half a bar side by side share one bar.`),
+        section('The whole line', 'One column for each beat. The chords are over the tab, and the degree of each note is under it: 1 is the root, → leads into the next root.', h('pre', { class: 'tab', 'aria-label': 'The bass line as tab' }, lineTab(line, name))),
+        section('Play with the band', `The band loops your chords with the bass line${settings.countIn === false ? '' : ', after four clicks'}. Switch Bass off and play the line yourself. The neck steps to the bar that sounds.`, h('div', { class: 'row backing-row' }, tempoCtl(), bassChip), loop),
+        section('Change the chords', 'Type or paste a line of chords, or tap a root and a type. The 12-bar blues is under "Ready progressions".', addBox, ready),
         practice('changes'),
         section('Related', null, h('div', { class: 'chips' },
           h('a', { class: 'chip', href: '#/' + arpeggiosView.link({ chord: chords[0].chord, root: chords[0].root }) }, `${name(chords[0])} chord tones`),
@@ -2462,7 +2520,11 @@
   const STRUM_CHORDS = T.OPEN_CHORDS.map(o => ({ name: T.chordName(o.root, T.chordById(o.chord)), o }));
   const strumChord = name => STRUM_CHORDS.find(c => c.name === name) || STRUM_CHORDS[0];
   // The chords of the loop: two to four open chords, one or two bars each.
-  const strumList = () => (lib.strumChords || ['G', 'C']).slice(0, 4).map(n => strumChord(n).name);
+  // The bass site reads the chords of the loop from a line that you type, so a groove plays over any chords.
+  const GROOVE_MAX = 8;
+  let grooveNote = '';
+  const grooveChords = () => { const got = T.parseChords(lib.grooveChords || 'C G Am F').chords.slice(0, GROOVE_MAX); return got.length ? got : T.parseChords('C G Am F').chords; };
+  const strumList = () => onBass ? grooveChords().map(c => T.chordName(c.root, c.chord)) : (lib.strumChords || ['G', 'C']).slice(0, 4).map(n => strumChord(n).name);
   const strumBars = () => lib.strumBars === 2 ? 2 : 1;
   const chordAt = bar => Math.floor(bar / strumBars()) % strumList().length;
   // The bass site starts with the drums on: a bass line is played with a drummer.
@@ -2514,10 +2576,14 @@
       get barSeconds() { return R.barSeconds(tempo(), first.sig); },
       events: n => {
         const p = now(), st = R.strokes(p);
-        const chord = strumChord(strumList()[chordAt(n)]).o;
-        const bpm = tempo(), midis = openMidis(chord), slot = R.barSeconds(bpm, p.sig) / st.length;
-        // On the bass site a stroke is one note: the root in the low octave of the bass, its fifth or its octave.
-        const low = 28 + T.mod(T.pcOf(chord.root) - 28), bassNote = s => [low + (s.kind === 'fifth' ? 7 : s.kind === 'octave' ? 12 : 0)];
+        const chord = onBass ? grooveChords()[chordAt(n)] : strumChord(strumList()[chordAt(n)]).o;
+        const bpm = tempo(), midis = onBass ? [] : openMidis(chord), slot = R.barSeconds(bpm, p.sig) / st.length;
+        // On the bass site a stroke is one note: the root in the low octave of the bass, or a degree of the chord
+        // above it. The third and the seventh are those of the chord. A pattern can ask for the fifth under the root.
+        const low = onBass ? Math.max(GT.tuning()[0], 28) + T.mod(T.pcOf(chord.root) - Math.max(GT.tuning()[0], 28)) : 0;
+        const semiOf = test => { const t = onBass && chord.chord.toneList.find(x => x.semi > 0 && x.semi < 12 && test(x.label)); return t ? t.semi : null; };
+        const up = { fifth: semiOf(l => /5$/.test(l)) ?? 7, octave: 12, third: semiOf(l => /3$/.test(l)) ?? semiOf(l => l === '4' || l === '2') ?? 4, sixth: 9, seventh: semiOf(l => /7$/.test(l)) ?? 10 };
+        const bassNote = s => [s.kind === 'fifth' && p.below && low + up.fifth - 12 >= GT.tuning()[0] ? low + up.fifth - 12 : low + (up[s.kind] || 0)];
         const sound = strumSound();
         // With Drums only the strokes stay silent: they only light the grid, and you play them.
         const strokes = st.map((s, i) => {
@@ -2639,9 +2705,9 @@
           saveLib({ strumMine: mineList().filter(m => m.id !== p.mine), strumMineAt: null });
           open(mineList().length ? customOf() : FIRST_PATTERN);
         } }, 'Delete')), 'ctl-plain') : null;
-      const STROKE_TOOLS = onBass ? [['strum', 'R', 'Root'], ['accent', '>', 'Accent'], ['fifth', '5', 'Fifth'], ['octave', '8', 'Octave'], ['chuck', '×', 'Dead'], ['miss', '–', 'Rest']]
+      const STROKE_TOOLS = onBass ? [['strum', 'R', 'Root'], ['third', '3', 'Third'], ['fifth', '5', 'Fifth'], ['sixth', '6', 'Sixth'], ['seventh', '7', 'Seventh'], ['octave', '8', 'Octave'], ['accent', '>', 'Accent'], ['chuck', '×', 'Dead'], ['miss', '–', 'Rest']]
         : [['strum', '↓↑', 'Strum'], ['accent', '>', 'Accent'], ['chuck', '×', 'Chuck'], ['bass', 'B', 'Bass'], ['miss', '–', 'Miss']];
-      const toolRow = h('div', { class: 'stroke-tools' + (STROKE_TOOLS.length > 5 ? ' is-many' : ''), role: 'group', 'aria-label': onBass ? 'Note for a tap on the grid' : 'Stroke for a tap on the grid', style: `--tools:${STROKE_TOOLS.length}` }, STROKE_TOOLS.map(([id, sym, name]) =>
+      const toolRow = h('div', { class: 'stroke-tools' + (STROKE_TOOLS.length > 5 ? ' is-many' : ''), role: 'group', 'aria-label': onBass ? 'Note for a tap on the grid' : 'Stroke for a tap on the grid', style: `--tools:${STROKE_TOOLS.length > 6 ? Math.ceil(STROKE_TOOLS.length / 2) : STROKE_TOOLS.length}` }, STROKE_TOOLS.map(([id, sym, name]) =>
         h('button', { type: 'button', class: `stroke-tool is-${id}`, 'aria-pressed': String(strum.tool === id), onclick: e => {
           strum.tool = id;
           toolRow.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
@@ -2657,6 +2723,22 @@
       const progSelect = h('select', { class: 'more', 'aria-label': 'Common progressions', onchange: e => e.target.value && setChords(e.target.value.split(' ')) },
         h('option', { value: '', selected: true }, 'Progressions'),
         STRUM_PROGRESSIONS.map(x => h('option', { value: x.join(' ') }, x.join(' – '))));
+      // The bass site: type the chords of the loop, as on the page of the bass line. Up to eight chords.
+      const grooveTyped = h('input', { type: 'text', class: 'fit-typed', value: list.join(' '), placeholder: 'C G Am F', 'aria-label': 'The chords of the loop', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+      const grooveSaid = h('p', { class: 'small muted fit-said', 'aria-live': 'polite' }, grooveNote);
+      grooveNote = '';
+      const grooveForm = h('form', { class: 'fit-form', onsubmit: e => {
+        e.preventDefault();
+        const { chords: got, unread } = T.parseChords(grooveTyped.value);
+        if (!got.length) { grooveSaid.textContent = `No chord read in "${grooveTyped.value.trim()}". Write for example Am, F#m7 or Bb7.`; return; }
+        saveLib({ grooveChords: got.slice(0, GROOVE_MAX).map(c => T.chordName(c.root, c.chord)).join(' ') });
+        // The remark shows on the page that is drawn next.
+        grooveNote = `${unread.length ? `Not read: ${unread.join(', ')}. ` : ''}${got.length > GROOVE_MAX ? `${GROOVE_MAX} chords is the most.` : ''}`;
+        rerender();
+      } }, grooveTyped, h('button', { type: 'submit', class: 'btn btn-primary' }, 'Set'));
+      const GROOVE_PROGRESSIONS = ['C G Am F', 'Am F C G', 'G Em C D', 'A7 D7 E7 D7', 'Dm7 G7 Cmaj7 Cmaj7', 'Em C G D', 'C Am Dm G7', 'E A B A'];
+      const grooveProg = h('select', { class: 'more', 'aria-label': 'Common progressions', onchange: e => { if (e.target.value) { saveLib({ grooveChords: e.target.value }); rerender(); } } },
+        h('option', { value: '', selected: true }, 'Progressions'), GROOVE_PROGRESSIONS.map(x => h('option', { value: x }, x.split(' ').join(' – '))));
       const canSwing = p.sub === 2 && !R.compound(p.sig) && (p.mine || !p.swing);
       const swingOn = p.mine ? p.swing : !!lib.strumSwing;
       const grid = R.grid(p, h, edit, onBass);
@@ -2681,16 +2763,19 @@
         // The loop: chords, tempo and sound, under the grid.
         section('Play along', null, h('div', { class: 'row' }, toggle2), controls(
           ctl('Chords', h('div', { class: 'strum-chords-edit' },
-            h('div', { class: 'strum-chord-grid' }, [0, 1, 2, 3].map(chordSelect)),
-            h('div', { class: 'strum-prog' }, progSelect, GT.segmented('Bars for each chord', [[1, '1 bar'], [2, '2 bars']], strumBars(), v => { saveLib({ strumBars: v }); rerender(); }))), 'ctl-wide ctl-plain'),
+            onBass ? grooveForm : h('div', { class: 'strum-chord-grid' }, [0, 1, 2, 3].map(chordSelect)),
+            onBass ? grooveSaid : null,
+            h('div', { class: 'strum-prog' }, onBass ? grooveProg : progSelect, GT.segmented('Bars for each chord', [[1, '1 bar'], [2, '2 bars']], strumBars(), v => { saveLib({ strumBars: v }); rerender(); }))), 'ctl-wide ctl-plain'),
           ctl('Tempo', tempoRow([
             canSwing ? h('button', { type: 'button', class: 'chip chip-toggle', 'aria-pressed': String(swingOn), title: 'Play the eighths long-short', onclick: () => { if (p.mine) saveMine(p.mine, { swing: !swingOn }); else saveLib({ strumSwing: !swingOn }); rerender(); } }, 'Swing') : null,
             h('button', { type: 'button', class: 'chip chip-toggle', 'aria-pressed': String(lib.strumClick !== false), title: 'A click on each beat', onclick: () => { saveLib({ strumClick: lib.strumClick === false }); rerender(); } }, 'Click')]), 'ctl-plain'),
           ctl('Sound', GT.segmented('Sound of the loop', onBass ? [['guitar', 'Bass'], ['both', 'Bass + drums'], ['drums', 'Drums only']] : [['guitar', 'Guitar'], ['both', 'Guitar + drums'], ['drums', 'Drums only']], strumSound(), v => { saveLib({ strumSound: v }); rerender(); }), 'ctl-plain'))),
         h('p', { class: 'lib-note' }, p.line),
-        onBass ? h('p', { class: 'small muted lib-note' }, `R is the root of the chord, 5 its fifth and 8 its octave. × is a dead note: the left hand stops the string. A dot is a rest, or the note before rings on. Pluck with the index and the middle finger in turn. > is an accent.${settings.countIn === false ? '' : ' One bar of clicks counts you in.'}`)
+        onBass ? h('p', { class: 'small muted lib-note' }, `Each cell is a degree of the chord that sounds: R is its root, 3 its third, 5 its fifth, 6 its sixth, 7 its seventh and 8 its octave. So one pattern fits every chord that you type. × is a dead note: the left hand stops the string. A dot is a rest, or the note before rings on. Pluck with the index and the middle finger in turn. > is an accent.${settings.countIn === false ? '' : ' One bar of clicks counts you in.'}`)
         : h('p', { class: 'small muted lib-note' }, `Keep the hand moving down and up in ${p.sub === 4 ? 'sixteenths' : p.sub === 3 && !R.compound(p.sig) ? 'triplets' : 'eighths'} the whole time. A faint arrow is a ghost stroke: the hand moves but misses the strings. × is a muted strum, B the bass note, > an accent.${settings.countIn === false ? '' : ' One bar of clicks counts you in.'}`),
-        onBass ? null : section('The chords', `${strumBars() === 2 ? 'Two bars' : 'One bar'} each, then again from the first.`, h('div', { class: 'strum-shapes', style: `--n:${list.length}` }, list.map(name => {
+        onBass ? section('A line through these chords', null, h('div', { class: 'chips' }, h('a', { class: 'chip', href: '#/' + lineView.link({ chords: grooveChords().map(c => Object.assign({ beats: 4 }, c)), kind: 'walking' }) }, `A walking line through ${list.join(' ')}`),
+          h('a', { class: 'chip', href: '#/' + lineView.link({ chords: grooveChords().map(c => Object.assign({ beats: 4 }, c)), kind: 'boogie' }) }, 'The boogie line through them')))
+          : section('The chords', `${strumBars() === 2 ? 'Two bars' : 'One bar'} each, then again from the first.`, h('div', { class: 'strum-shapes', style: `--n:${list.length}` }, list.map(name => {
           const frets = GT.sixFrets(strumChord(name).o.frets), dots = frets.map((f, s) => f === null ? null : { string: s, fret: f, kind: 'other' }).filter(Boolean);
           return h('div', { class: 'card' }, h('b', null, name), miniNeck(dots, 1, 4, name, frets.map((f, s) => f === null ? s : null).filter(s => s !== null), { tuning: GT.standard(), capo: 0 }));
         }))),
@@ -2792,7 +2877,7 @@
     if (line.chords.length >= 2 && !line.unread.length) {
       const names = line.chords.map(c => T.chordName(c.root, c.chord)).join(' ');
       return [{ title: `Scales for ${names}`, kind: 'Scales for chords', href: fitView.link({ chords: line.chords.slice(0, FIT_MAX) }), type: 'line:fit', rank: 0 }].concat(!VIEWS.changes ? [] :
-        onBass ? { title: `A bass line through ${names}`, kind: 'Bass line', href: lineView.link({ chords: line.chords.slice(0, CHANGE_MAX) }), type: 'line:changes', rank: 0 }
+        onBass ? { title: `A bass line through ${names}`, kind: 'Bass line', href: lineView.link({ chords: line.chords.slice(0, LINE_MAX) }), type: 'line:changes', rank: 0 }
           : { title: `${names} as triads`, kind: 'Chord to chord', href: changesView.link({ chords: line.chords.slice(0, CHANGE_MAX).map(c => ({ root: c.root, chord: triadOf(c.chord) })), set: '123' }), type: 'line:changes', rank: 0 });
     }
     const tokens = plain(query.replace(/\s*sharp\b/gi, '#').replace(/\s*flat\b/gi, 'b')).split(' ').filter(Boolean);

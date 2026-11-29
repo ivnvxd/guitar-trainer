@@ -637,42 +637,70 @@ eq(T.pitchOf(new Float32Array(4096), 48000), null, 'silence has no pitch');
   eq(T.progressId('neck-notes', 'bass', 4), 'neck-notes'); eq(T.progressId('neck-find', 'bass', 5), 'neck-find@5');
   for (const id of ['neck-notes', 'neck-notes@7', 'neck-play@7:any', 'neck-play:any', 'ear-intervals:identify']) eq(T.drillOf(id), id.replace(/[@:].*/, ''), `the drill of ${id}`);
 }
-// A bass line through chords: four beats for each chord, in one place of the hand.
+// A bass line through chords: four beats in a bar, in one place of the hand.
 {
   const bass4 = T.INSTRUMENTS.bass.tunings[4][0].midi, bass5 = T.INSTRUMENTS.bass.tunings[5][0].midi;
   const ch = names => T.parseChords(names).chords;
   const show = line => line.map(b => b.notes.map(n => `${n.string}:${n.fret}`).join(' ')).join(' | ');
+  const labels = line => line.map(b => b.notes.map(n => n.label).join(' '));
   // C, F and G from the low place: the C is on the A string at fret 3, and the hand stays at frets 2 to 6.
   eq(show(T.bassLine(ch('C F G'), 'roots', bass4, 15, 0)), '1:3 1:3 1:3 1:3 | 2:3 2:3 2:3 2:3 | 0:3 0:3 0:3 0:3', 'roots');
   eq(show(T.bassLine(ch('C F G'), 'fifth', bass4, 15, 0)), '1:3 0:3 1:3 0:3 | 2:3 1:3 2:3 1:3 | 0:3 1:5 0:3 1:5', 'root and fifth');
   eq(show(T.bassLine(ch('C F G'), 'walking', bass4, 15, 0)), '1:3 2:2 2:5 2:2 | 2:3 3:2 3:5 0:2 | 0:3 1:2 1:5 1:2', 'a walking line: E leads into F, F♯ into G, B into C');
-  eq(T.bassLine(ch('C F G'), 'walking', bass4, 15, 0).map(b => b.notes.map(n => n.label).join(' ')), ['1 3 5 →', '1 3 5 →', '1 3 5 →'], 'the labels of a walking line');
-  eq(T.bassLine(ch('Am7 D7 Gmaj7'), 'chord', bass4, 15, 1).map(b => b.notes.map(n => n.label).join(' ')), ['1 ♭3 5 ♭7', '1 3 5 ♭7', '1 3 5 7'], 'chord notes with the seventh');
+  eq(labels(T.bassLine(ch('C F G'), 'walking', bass4, 15, 0)), ['1 3 5 →', '1 3 5 →', '1 3 5 →'], 'the labels of a walking line');
+  eq(labels(T.bassLine(ch('Am7 D7 Gmaj7'), 'chord', bass4, 15, 1)), ['1 ♭3 5 ♭7', '1 3 5 ♭7', '1 3 5 7'], 'chord notes with the seventh');
+  // The two-beat: the root for two beats, then the fifth under it.
+  const two = T.bassLine(ch('C F'), 'two', bass4, 15, 0);
+  eq(two.map(b => b.notes.map(n => `${n.label}x${n.len}@${n.beat}`).join(' ')), ['1x2@0 5x2@2', '1x2@0 5x2@2'], 'two long notes in a bar');
+  ok(two.every(b => b.notes[1].midi === b.notes[0].midi - 5), 'the fifth is the one under the root');
+  // The boogie: 1 3 5 6, and flat 7 6 5 3 in a second bar of the same chord. The box: 1 5 flat 7 8.
+  eq(labels(T.bassLine(ch('A7 A7 D7 A7'), 'boogie', bass4, 15, 1)), ['1 3 5 6', '♭7 6 5 3', '1 3 5 6', '1 3 5 6'], 'the boogie over two bars of A7');
+  eq(labels(T.bassLine(ch('Am'), 'boogie', bass4, 15, 1)), ['1 ♭3 5 6'], 'a minor chord takes its own third');
+  eq(labels(T.bassLine(ch('A7 Am C Cmaj7'), 'box', bass4, 15, 1)), ['1 5 ♭7 8', '1 5 ♭7 8', '1 5 6 8', '1 5 7 8'], 'the box: the 6 over a plain major chord');
+  // Two chords in one bar.
+  const half = ch('C Am F G').map((c, i) => Object.assign(c, { beats: i < 2 ? 2 : 4 })), halfLine = T.bassLine(half, 'walking', bass4, 15, 0);
+  eq(halfLine.length, 3, 'two half-bar chords share one bar');
+  eq(halfLine[0].parts.map(p => `${p.root}@${p.beat}`), ['C@0', 'A@2']); eq(labels(halfLine)[0], '1 → 1 →', 'each half: its root, and a note into the next root');
+  eq(T.bassLine([Object.assign(ch('C')[0], { beats: 2 })], 'roots', bass4).map(b => b.notes.length), [4], 'a half-bar chord alone has the whole bar');
+  // Three ways into the next root.
+  const cMajor = [0, 2, 4, 5, 7, 9, 11], into = a => T.bassLine(ch('C F G'), 'walking', bass4, 15, 0, { approach: a, scale: cMajor }).map(b => T.PC_PLAIN[T.mod(b.notes[3].midi)]).join(' ');
+  eq(into('fret'), 'E F♯ B', 'one fret under F, G and C'); eq(into('fifth'), 'C D G', 'the fifth of F, G and C'); eq(into('key'), 'E F B', 'the note of C major under F, G and C');
+  // Another variant is another line through the same chords, with the same roots.
+  const plain = T.bassLine(ch('C F G Am'), 'walking', bass4, 15, 0), other = T.bassLine(ch('C F G Am'), 'walking', bass4, 15, 0, { variant: 1 });
+  ok(show(plain) !== show(other), 'a new line differs'); eq(other.map(b => b.notes[0].midi), plain.map(b => b.notes[0].midi), 'and keeps the roots');
   eq(T.bassLine([], 'roots', bass4), [], 'no chords, no line');
-  const lines = ['C G Am F', 'Dm7 G7 Cmaj7', 'A7 D7 E7', 'Em C G D', 'F♯m7♭5 B7 Em', 'B♭ E♭ F', 'Csus4 C', 'Cdim7 D♭maj7', 'E5 A5 B5', 'C'];
-  for (const tuning of [bass4, bass5]) for (const text of lines) for (const kind of T.LINE_KINDS) for (const start of [0, 1, 2]) {
-    const chords = ch(text), line = T.bassLine(chords, kind, tuning, 15, start), what = `${text}, ${kind}, start ${start}, ${tuning.length} strings`;
-    eq(line.length, chords.length, `${what}: one bar for each chord`);
-    const all = line.flatMap(b => b.notes), frets = all.map(n => n.fret), lowest = Math.min(...line.map(b => b.notes[0].fret));
+  eq(show(T.bassLine(ch('C F'), 'no such kind', bass4)), show(T.bassLine(ch('C F'), 'roots', bass4)), 'an unknown kind is the roots');
+  const lines = ['C G Am F', 'Dm7 G7 Cmaj7', 'A7 D7 E7', 'Em C G D', 'F♯m7♭5 B7 Em', 'B♭ E♭ F', 'Csus4 C', 'Cdim7 D♭maj7', 'E5 A5 B5', 'C', 'A7 A7 A7 A7 D7 D7 A7 A7 E7 D7 A7 E7'];
+  for (const tuning of [bass4, bass5]) for (const text of lines) for (const kind of T.LINE_KINDS) for (const start of [0, 1, 2]) for (const variant of [0, 1, 2, 5]) for (const approach of kind === 'walking' ? T.LINE_APPROACHES : ['fret']) for (const halves of [false, true]) {
+    const chords = ch(text).map(c => halves ? Object.assign(c, { beats: 2 }) : c), keyOf = T.keyOf(chords)[0];
+    const scale = keyOf ? T.scaleById(keyOf.mode === 'minor' ? 'minor' : 'major').toneList.map(t => T.mod(T.pcOf(keyOf.key) + t.semi)) : null;
+    const line = T.bassLine(chords, kind, tuning, 15, start, { variant, approach, scale }), what = `${text}, ${kind}, start ${start}, variant ${variant}, ${approach}, ${halves ? 'half bars' : 'bars'}, ${tuning.length} strings`;
+    eq(line.length, halves ? Math.ceil(chords.length / 2) : chords.length, `${what}: the number of bars`);
+    const all = line.flatMap(b => b.notes), frets = all.map(n => n.fret);
     ok(all.every(n => n.string >= 0 && n.string < tuning.length && n.fret >= 0 && n.fret <= 15 && n.midi === tuning[n.string] + n.fret), `${what}: every note is on the neck`);
-    // The hand: five frets for the notes of the chords. A note that leads into a root can be one fret under them.
+    // The hand: five frets for the notes of the chords. A note that leads into a root can be one or two frets under them.
     const hand = all.filter(n => n.label !== '→').map(n => n.fret);
     ok(Math.max(...hand) - Math.min(...hand) <= 4, `${what}: the chord notes stay in five frets`);
-    ok(Math.max(...frets) - Math.min(...frets) <= 5, `${what}: no jump`);
-    line.forEach((b, i) => {
-      eq(b.notes.length, 4, `${what}: four beats`);
-      const rootPc = T.pcOf(chords[i].root), pcs = new Set(chords[i].chord.toneList.map(t => T.mod(rootPc + t.semi)));
-      eq(T.mod(b.notes[0].midi), rootPc, `${what}: beat 1 is the root`);
-      eq(b.notes[0].label, '1', `${what}: the label of beat 1`);
-      for (const n of b.notes) ok(n.label === '→' || pcs.has(T.mod(n.midi)), `${what}: ${n.label} belongs to the chord`);
-      if (kind === 'roots') ok(b.notes.every(n => n.midi === b.notes[0].midi), `${what}: the root on each beat`);
-      if (kind === 'fifth') { eq(b.notes[2].midi, b.notes[0].midi, `${what}: the root on beat 3`); eq(b.notes[1].midi, b.notes[3].midi, `${what}: the same note on beats 2 and 4`); }
-      if (kind === 'walking') {
-        const next = line[(i + 1) % line.length].notes[0], lead = b.notes[3];
-        eq(lead.label, '→', `${what}: the label of the last beat`); eq(lead.string, next.string, `${what}: the last beat is on the string of the next root`);
-        eq(Math.abs(lead.fret - next.fret), 1, `${what}: and one fret from it`);
-        ok(lead.midi !== b.notes[2].midi || next.fret === 15, `${what}: the last beat is not beat 3 again`);
-      }
+    ok(Math.max(...frets) - Math.min(...frets) <= 6, `${what}: no jump`);
+    const parts = line.flatMap(b => b.parts.map(p => Object.assign({ bar: b }, p)));
+    line.forEach(b => {
+      eq(b.notes.reduce((sum, n) => sum + n.len, 0), 4, `${what}: four beats in a bar`);
+      ok(b.notes.every((n, k) => n.beat === b.notes.slice(0, k).reduce((sum, x) => sum + x.len, 0)), `${what}: the notes follow each other`);
+      b.parts.forEach((p, k) => {
+        const end = b.parts[k + 1] ? b.parts[k + 1].beat : 4, mine = b.notes.filter(n => n.beat >= p.beat && n.beat < end);
+        const rootPc = T.pcOf(p.root), pcs = new Set(p.chord.toneList.map(t => T.mod(rootPc + t.semi)).concat(kind === 'boogie' || kind === 'box' ? [T.mod(rootPc + 9), T.mod(rootPc + 10)] : []));
+        const first = k === 0 && kind === 'boogie' && mine[0].label !== '1' ? null : mine[0];
+        if (first) { eq(T.mod(first.midi), rootPc, `${what}: the first note of a chord is its root`); eq(first.label, '1', `${what}: its label`); }
+        for (const n of mine) ok(n.label === '→' || pcs.has(T.mod(n.midi)), `${what}: ${n.label} belongs to the chord`);
+        if (kind === 'roots' && !variant) ok(mine.every(n => n.midi === mine[0].midi), `${what}: the root on each beat`);
+        if (kind === 'walking') {
+          const lead = mine[mine.length - 1], next = parts[(parts.findIndex(x => x.bar === b && x.beat === p.beat) + 1) % parts.length], target = next.bar.notes.find(n => n.beat === next.beat);
+          eq(lead.label, '→', `${what}: the last beat leads on`);
+          if (approach === 'fret') { eq(lead.string, target.string, `${what}: the last beat is on the string of the next root`); eq(Math.abs(lead.fret - target.fret), 1, `${what}: and one fret from it`); }
+          if (approach === 'fifth') eq(T.mod(lead.midi), T.mod(T.pcOf(next.root) + 7), `${what}: the fifth of the next root`);
+          if (approach === 'key') ok(lead.string === target.string && Math.abs(lead.fret - target.fret) <= 2 && lead.fret !== target.fret, `${what}: a note beside the next root`);
+        }
+      });
     });
   }
 }
@@ -736,7 +764,16 @@ eq(T.pitchOf(new Float32Array(4096), 48000), null, 'silence has no pitch');
   }
   eq(T.pitchOf(tone(41.2, 48000, [0.5, 0.3]), 48000), null, 'without the low limit a bass E is no note');
   // Only a tuning with a string under 70 Hz listens in the long way: the six-string tunings stay as they were.
-  for (const t of T.TUNINGS) eq(T.hearing(t.midi), { lowest: 60, samples: 4096 }, `${t.id} listens as before`);
+  for (const t of T.TUNINGS) eq(T.hearing(t.midi), Math.min(...t.midi) < 38 ? { lowest: 25, samples: 16384 } : { lowest: 60, samples: 4096 }, `${t.id}: only a string under the D of drop D listens in the long way`);
+  eq(T.TUNINGS.slice(0, 6).map(t => T.hearing(t.midi).samples), [4096, 4096, 4096, 4096, 4096, 4096], 'the six tunings of before listen as before');
+  // More tunings. The lower guitar tunings keep the chord shapes, the open ones have none.
+  const byId = id => T.TUNINGS.find(t => t.id === id).midi;
+  eq(T.standardShift(byId('d-standard')), -2); eq(T.standardShift(byId('drop-c')), -2); eq(T.standardShift(byId('double-drop-d')), null); eq(T.standardShift(byId('open-e')), null);
+  eq(T.chordShapes('C', 'major', byId('d-standard')).length, T.chordShapes('D', 'major').length, 'C in D standard has the shapes of D');
+  eq(T.stringNames(byId('open-a')), ['E', 'A', 'E', 'A', 'C♯', 'e']); eq(T.stringNames(byId('open-c')), ['C', 'G', 'C', 'G', 'C', 'e']);
+  eq(T.standardShift(T.INSTRUMENTS.guitar.tunings[7].find(t => t.id === 'a-standard-7').midi), -2, 'A standard on seven strings: the six high strings are D standard');
+  ok(T.TUNINGS.every(t => t.group), 'every six-string tuning has its group in the list');
+  eq(T.INSTRUMENTS.bass.tunings[5].find(t => t.id === 'bass-5-high-c').midi.slice(0, 4), T.INSTRUMENTS.bass.tunings[4][0].midi, 'a high C on five strings: the four low strings are the bass of four');
   for (const t of [...T.INSTRUMENTS.guitar.tunings[7], ...T.INSTRUMENTS.bass.tunings[4], ...T.INSTRUMENTS.bass.tunings[5]]) eq(T.hearing(t.midi), { lowest: 25, samples: 16384 }, `${t.id} listens for low strings`);
   let seed = 9;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, noise = new Float32Array(16384).map(() => 0.05 * Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd()));

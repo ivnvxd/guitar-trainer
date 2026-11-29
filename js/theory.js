@@ -176,8 +176,17 @@
     { id: 'half-down', name: 'Half step down', midi: [39, 44, 49, 54, 58, 63] },
     { id: 'dadgad', name: 'DADGAD', midi: [38, 45, 50, 55, 57, 62] },
     { id: 'open-g', name: 'Open G', midi: [38, 43, 50, 55, 59, 62] },
-    { id: 'open-d', name: 'Open D', midi: [38, 45, 50, 54, 57, 62] }
+    { id: 'open-d', name: 'Open D', midi: [38, 45, 50, 54, 57, 62] },
+    // More tunings that players use often. group: the part of the list in Settings.
+    { id: 'd-standard', name: 'D standard (whole step down)', midi: [38, 43, 48, 53, 57, 62], group: 'Lower' },
+    { id: 'drop-c', name: 'Drop C', midi: [36, 43, 48, 53, 57, 62], group: 'Lower' },
+    { id: 'double-drop-d', name: 'Double drop D', midi: [38, 45, 50, 55, 59, 62], group: 'Open' },
+    { id: 'open-e', name: 'Open E', midi: [40, 47, 52, 56, 59, 64], group: 'Open' },
+    { id: 'open-a', name: 'Open A', midi: [40, 45, 52, 57, 61, 64], group: 'Open' },
+    { id: 'open-c', name: 'Open C', midi: [36, 43, 48, 55, 60, 64], group: 'Open' }
   ];
+  // The groups of the six tunings from before.
+  for (const [id, group] of [['standard', 'Standard'], ['drop-d', 'Lower'], ['half-down', 'Lower'], ['dadgad', 'Open'], ['open-g', 'Open'], ['open-d', 'Open']]) TUNINGS.find(t => t.id === id).group = group;
   const STANDARD = TUNINGS[0].midi;
   const STRING_NAMES = ['E', 'A', 'D', 'G', 'B', 'e'];
   // The site is for two instruments, each with two string counts. An extra string is a low one: the 7th string of
@@ -187,15 +196,22 @@
     guitar: { id: 'guitar', name: 'Guitar', counts: [6, 7], tunings: { 6: TUNINGS, 7: [
       { id: 'standard-7', name: 'Standard B E A D G B E', midi: [35, 40, 45, 50, 55, 59, 64] },
       { id: 'drop-a-7', name: 'Drop A', midi: [33, 40, 45, 50, 55, 59, 64] },
-      { id: 'half-down-7', name: 'Half step down', midi: [34, 39, 44, 49, 54, 58, 63] }
+      { id: 'half-down-7', name: 'Half step down', midi: [34, 39, 44, 49, 54, 58, 63] },
+      { id: 'a-standard-7', name: 'A standard (whole step down)', midi: [33, 38, 43, 48, 53, 57, 62] },
+      { id: 'drop-g-7', name: 'Drop G', midi: [31, 38, 43, 48, 53, 57, 62] }
     ] } },
     bass: { id: 'bass', name: 'Bass', counts: [4, 5], tunings: { 4: [
       { id: 'bass-4', name: 'Standard E A D G', midi: [28, 33, 38, 43] },
       { id: 'bass-drop-d', name: 'Drop D', midi: [26, 33, 38, 43] },
-      { id: 'bass-half-down', name: 'Half step down', midi: [27, 32, 37, 42] }
+      { id: 'bass-half-down', name: 'Half step down', midi: [27, 32, 37, 42] },
+      { id: 'bass-d-standard', name: 'D standard (whole step down)', midi: [26, 31, 36, 41] },
+      { id: 'bass-drop-c', name: 'Drop C', midi: [24, 31, 36, 41] },
+      { id: 'bass-bead', name: 'B E A D (low B on four strings)', midi: [23, 28, 33, 38] }
     ], 5: [
       { id: 'bass-5', name: 'Standard B E A D G', midi: [23, 28, 33, 38, 43] },
-      { id: 'bass-5-half-down', name: 'Half step down', midi: [22, 27, 32, 37, 42] }
+      { id: 'bass-5-half-down', name: 'Half step down', midi: [22, 27, 32, 37, 42] },
+      { id: 'bass-5-drop-a', name: 'Drop A', midi: [21, 28, 33, 38, 43] },
+      { id: 'bass-5-high-c', name: 'E A D G C (high C)', midi: [28, 33, 38, 43, 48] }
     ] } }
   };
   // The names of the open strings of a tuning, low string first, as the neck prints them. A high E is small, as on a tab.
@@ -673,53 +689,99 @@
     return out;
   }
 
-  // A bass line through some chords, four beats for each chord. chords: [{ root, chord }], chord with its tone list.
-  // kind: "roots": the root on each beat. "fifth": the root on beats 1 and 3, the fifth on 2 and 4. "chord": root,
-  // third, fifth, then the seventh, or the third again when the chord has none. "walking": root, third, fifth, and on
-  // beat 4 a note one fret under the next root. It is one fret above it when there is no fret under it, or when
-  // that note is the note of beat 3.
+  // A bass line through some chords. chords: [{ root, chord, beats }], chord with its tone list. A chord takes one bar
+  // of four beats, or half a bar with beats: 2. Two half-bar chords side by side share a bar.
+  // kind, the way the notes of a bar are chosen:
+  //   roots    the root on each beat
+  //   fifth    root and fifth in turn
+  //   two      the two-beat: the root for two beats, then the fifth under it for two beats
+  //   chord    root, third, fifth, then the seventh, or the third again when the chord has none
+  //   boogie   root, 3, 5, 6, and in a second bar of the same chord flat 7, 6, 5, 3
+  //   box      root, 5, flat 7 and octave: the box of blues and rock. A major chord with no seventh takes the 6
+  //   walking  root, two chord notes, and on the last beat a note that leads into the next root
+  // more.approach, for a walking line: "fret": the note one fret under the next root, or above it when there is no
+  // fret under it or that note is the note before. "fifth": the fifth of the next root. "key": the note of the key
+  // (more.scale, pitch classes) just under the next root.
+  // more.variant: 0 is the plain line. Another number takes other orders of the same notes, bar by bar, so one
+  // set of chords gives several lines.
   // The hand stays in one place: five frets, from one fret under the first root. Every note is on a string there, so
   // a line never jumps. start picks the place of the first root: low, middle or high on the neck (0, 1, 2).
   // The line is a loop: the last bar leads back into the first root.
-  // Each bar: { root, chord, notes: four of { string, fret, midi, label } }. The label is the degree in the chord,
-  // and "→" for the note that leads into the next root.
-  const LINE_KINDS = ['roots', 'fifth', 'chord', 'walking'];
-  function bassLine(chords, kind = 'roots', tuning = INSTRUMENTS.bass.tunings[4][0].midi, maxFret = 15, start = 0) {
+  // Each bar: { parts: [{ root, chord, beat }], root, chord, notes: [{ string, fret, midi, label, beat, len }] }.
+  // beat counts from 0, len is in beats. The label is the degree in the chord, and "→" for a note that leads on.
+  const LINE_KINDS = ['roots', 'fifth', 'two', 'chord', 'boogie', 'box', 'walking'];
+  const LINE_APPROACHES = ['fret', 'fifth', 'key'];
+  // The notes of a bar as degrees, one for each beat. "-": the note before rings on. "v5": the fifth under the root.
+  // "A": the note that leads into the next root. The first pattern is the plain line, the others are its variants.
+  const LINE_PATTERNS = {
+    roots: ['R R R R', 'R R 8 R'], fifth: ['R 5 R 5', 'R R 5 5', 'R 5 8 5'], two: ['R - v5 -', 'R - 8 -'],
+    chord: ['R 3 5 7', 'R 5 3 5', 'R 3 5 3'], boogie: ['R 3 5 6'], box: ['R 5 b7 8', 'R 8 b7 5'],
+    walking: ['R 3 5 A', 'R 5 3 A', 'R 8 5 A', 'R 3 R A']
+  };
+  function bassLine(chords, kind = 'roots', tuning = INSTRUMENTS.bass.tunings[4][0].midi, maxFret = 15, start = 0, more = {}) {
     if (!chords.length) return [];
+    if (!LINE_PATTERNS[kind]) kind = 'roots';
+    const approach = LINE_APPROACHES.includes(more.approach) ? more.approach : 'fret', variant = more.variant || 0;
     const places = (pc, lo, hi) => { const out = []; for (let s = 0; s < tuning.length; s++) for (let f = Math.max(0, lo); f <= Math.min(maxFret, hi); f++) if (mod(tuning[s] + f) === mod(pc)) out.push({ string: s, fret: f, midi: tuning[s] + f }); return out; };
     const near = (list, prev) => list.reduce((best, p) => !best || Math.abs(p.midi - prev.midi) < Math.abs(best.midi - prev.midi) ? p : best, null);
+    const lowest = list => list.slice().sort((x, y) => x.midi - y.midi)[0];
     // The first root: the place nearest to fret 2, 6 or 10, on the lowest string that has it there.
     const centre = [2, 6, 10][start] || 2, firstPc = pcOf(chords[0].root);
     const first = places(firstPc, 0, maxFret).reduce((best, p) => !best || Math.abs(p.fret - centre) < Math.abs(best.fret - centre) ? p : best, null);
     const lo = Math.max(0, Math.min(first.fret - 1, maxFret - 4)), hi = lo + 4;
-    const tone = (c, test) => c.chord.toneList.find(t => t.semi > 0 && t.semi < 12 && test(t.label));
-    const out = [];
-    let prev = first;
+    const rootOf = (c, i) => i === 0 ? first : lowest(places(pcOf(c.root), lo, hi));
+    // Bars: a half-bar chord shares its bar with a half-bar chord after it, and has the whole bar when it stands alone.
+    const bars = [];
     for (let i = 0; i < chords.length; i++) {
-      const c = chords[i], rootPc = pcOf(c.root);
-      const third = tone(c, l => /3$/.test(l)) || tone(c, l => l === '4' || l === '2'), fifth = tone(c, l => /5$/.test(l)), seventh = tone(c, l => /7$/.test(l)) || tone(c, l => l === '6');
-      // A root is the lowest place of its note in the hand: a bass line stands on low roots.
-      const root = i === 0 ? first : near(places(rootPc, lo, hi).sort((x, y) => x.midi - y.midi).slice(0, 1), prev);
-      const at = (t, from) => t ? Object.assign({ label: t.label }, near(places(rootPc + t.semi, lo, hi), from)) : null;
-      const one = Object.assign({ label: '1' }, root);
-      let notes;
-      if (kind === 'fifth' && fifth) { const f = at(fifth, root); notes = [one, f, one, f]; }
-      else if (kind === 'chord' || kind === 'walking') {
-        const a = at(third, root) || one, b = at(fifth, a) || one, d = at(seventh, b) || a;
-        notes = [one, a, b, d];
-        if (kind === 'walking') {
-          // The root of the next bar, and the note one fret from it on its string.
-          const next = chords[(i + 1) % chords.length], nextPc = pcOf(next.root);
-          const target = i + 1 === chords.length ? first : places(nextPc, lo, hi).sort((x, y) => x.midi - y.midi)[0];
-          // Not the note of beat 3 again: then the note above the root leads into it.
-          let fret = target.fret > 0 ? target.fret - 1 : target.fret + 1;
-          if (tuning[target.string] + fret === b.midi && target.fret < maxFret) fret = target.fret + 1;
-          notes[3] = { label: '→', string: target.string, fret, midi: tuning[target.string] + fret };
-        }
-      } else notes = [one, one, one, one];
-      out.push({ root: c.root, chord: c.chord, notes: notes.map(n => ({ string: n.string, fret: n.fret, midi: n.midi, label: n.label })) });
-      prev = notes[3];
+      const half = chords[i].beats === 2 && chords[i + 1] && chords[i + 1].beats === 2;
+      bars.push(half ? [{ c: chords[i], at: i, beat: 0, len: 2 }, { c: chords[i + 1], at: i + 1, beat: 2, len: 2 }] : [{ c: chords[i], at: i, beat: 0, len: 4 }]);
+      if (half) i++;
     }
+    const parts = bars.flat();
+    const out = [];
+    let prev = first, boogieHalf = null;
+    bars.forEach((bar, b) => {
+      const notes = [];
+      for (const part of bar) {
+        const c = part.c, rootPc = pcOf(c.root), root = rootOf(c, part.at), tones = c.chord.toneList;
+        const tone = test => tones.find(t => t.semi > 0 && t.semi < 12 && test(t.label));
+        const third = tone(l => /3$/.test(l)) || tone(l => l === '4' || l === '2'), fifth = tone(l => /5$/.test(l)), seventh = tone(l => /7$/.test(l));
+        const sixth = tone(l => l === '6') || { semi: 9, label: '6' };
+        // The seventh of the box and of the boogie: the one of the chord, else the 6 over a major chord with a plain 3, else a flat 7.
+        const blue = seventh || (kind === 'box' && third && third.label === '3' ? sixth : { semi: 10, label: '♭7' });
+        const next = parts[(parts.indexOf(part) + 1) % parts.length], target = rootOf(next.c, next.at);
+        const at = (t, from) => t ? Object.assign({ label: t.label }, near(places(rootPc + t.semi, lo, hi), from)) : null;
+        const one = Object.assign({ label: '1' }, root);
+        // A second bar of the same chord goes on with the second half of the boogie.
+        const again = kind === 'boogie' && part.len === 4 && boogieHalf === `${c.root}:${c.chord.id}`;
+        boogieHalf = kind === 'boogie' && part.len === 4 && !again ? `${c.root}:${c.chord.id}` : null;
+        const list = LINE_PATTERNS[kind], full = again ? 'b7 6 5 3' : list[variant ? (variant + b) % list.length : 0];
+        const steps = full.split(' '), plan = part.len === 4 ? steps : [steps[0], steps.includes('A') ? 'A' : steps[0] === 'R' && steps[1] === '-' ? '-' : steps[1]];
+        let last = root;
+        plan.forEach((step, k) => {
+          if (step === '-') { notes[notes.length - 1].len += 1; return; }
+          let note;
+          if (step === 'R') note = one;
+          else if (step === '8') note = Object.assign({ label: '8' }, places(rootPc, lo, hi).filter(p => p.midi !== root.midi).sort((x, y) => x.midi - y.midi)[0] || root);
+          else if (step === 'v5') { const under = fifth && places(rootPc + fifth.semi, lo, hi).filter(p => p.midi < root.midi).sort((x, y) => y.midi - x.midi)[0]; note = under ? Object.assign({ label: fifth.label }, under) : at(fifth, root) || one; }
+          else if (step === 'A') {
+            let fret;
+            if (approach === 'fifth') { const p = near(places(pcOf(next.c.root) + 7, lo, hi), target); note = { label: '→', string: p.string, fret: p.fret, midi: p.midi }; }
+            else {
+              // One fret under the root, or the note of the key under it: one or two frets down.
+              const down = approach === 'key' && more.scale && !more.scale.includes(mod(target.midi - 1)) && more.scale.includes(mod(target.midi - 2)) ? 2 : 1;
+              fret = target.fret - down >= 0 ? target.fret - down : target.fret + 1;
+              if (tuning[target.string] + fret === last.midi && target.fret < maxFret) fret = target.fret + 1;
+              note = { label: '→', string: target.string, fret, midi: tuning[target.string] + fret };
+            }
+          } else note = at(step === '3' ? third : step === '5' ? fifth : step === '7' ? seventh || third : step === '6' ? sixth : blue, last) || one;
+          notes.push({ string: note.string, fret: note.fret, midi: note.midi, label: note.label, beat: part.beat + k, len: 1 });
+          last = note;
+        });
+        prev = last;
+      }
+      out.push({ parts: bar.map(p => ({ root: p.c.root, chord: p.c.chord, beat: p.beat })), root: bar[0].c.root, chord: bar[0].c.chord, notes });
+    });
     return out;
   }
 
@@ -1331,7 +1393,7 @@
     LETTERS, ROOTS, PC_SHARP, PC_FLAT, PC_PLAIN, INTERVALS, SCALE_GROUPS, CHORD_GROUPS, SCALES, CHORDS,
     TUNINGS, STANDARD, STRING_NAMES, INSTRUMENTS, stringNames, stringCount, tuningKeys, tuningFor, progressId, drillOf, pairSets, hearing, triadSets, extraStrings, CIRCLE, OPEN_CHORDS, CAGED, MOVABLE, TRIAD_SETS, CHORD_SCALE, INVERSIONS, MODE_INDEX,
     mod, parseNote, pcOf, pcName, parseDegree, spell, intervalBySemi, INTERVAL_SONGS, scaleById, chordById,
-    tonesOn, chordName, signature, diatonic, outsideChords, keyOf, keyCells, cagedShapes, cagedMap, standardShift, sharedPlaces, triadVoicings, triadPath, LINE_KINDS, bassLine, pairs, parseChords, positions, boxes, SEQUENCES, sequence,
+    tonesOn, chordName, signature, diatonic, outsideChords, keyOf, keyCells, cagedShapes, cagedMap, standardShift, sharedPlaces, triadVoicings, triadPath, LINE_KINDS, LINE_APPROACHES, bassLine, pairs, parseChords, positions, boxes, SEQUENCES, sequence,
     placeShape, chordShapes, slashShapes, DROP_SETS, dropVoicings, fingers, scaleFingers, arpeggioBoxes, octaveShapes, romanOf, pitchOf, identifyChord, chordsFrom, scalesWith, notesAt, chroma, triadFrom, tuning, chordsAlong, plainShare, keyFromChroma, namesIn, scaleChords, parentMajor, modeInKey, voiceLead,
     midiName: (midi, flats = false) => pcName(midi, flats),
     freq: midi => 440 * Math.pow(2, (midi - 69) / 12)

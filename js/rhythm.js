@@ -98,6 +98,7 @@
   // The patterns of the bass site. A bass plays single notes, so a slot is
   //   x  the root of the chord     X  the root, accented
   //   f  the fifth                 o  the octave of the root
+  //   t  the third of the chord    s  the sixth     v  the seventh: that of the chord, else the flat seven
   //   m  a dead note: the left hand stops the string, and the pluck gives a short thud
   //   .  a rest, or the note before rings on
   const BASS_PATTERNS = [
@@ -105,10 +106,15 @@
     { id: 'bass-halves', name: 'Root on 1 and 3', sig: [4, 4], sub: 2, slots: 'x...x...', line: 'Two long notes in a bar. Let each note ring for two beats, and stop it when the next one starts.' },
     { id: 'bass-eighths', name: 'Eighth notes', sig: [4, 4], sub: 2, slots: 'xxxxxxxx', line: 'Eight even notes in a bar: the drive of rock and punk. Pluck with the index and the middle finger in turn.' },
     { id: 'bass-dotted', name: 'Dotted quarter and eighth', sig: [4, 4], sub: 2, slots: 'x..xx..x', line: 'A long note, and a short one that pushes into the next beat. Many pop and rock songs stand on this rhythm.' },
-    { id: 'bass-root-fifth', name: 'Root and fifth', sig: [4, 4], sub: 2, slots: 'x...f...', line: 'The root on 1 and the fifth on 3: the line of country, folk and polka.' },
+    { id: 'bass-root-fifth', name: 'Two-beat: root and fifth', sig: [4, 4], sub: 2, slots: 'x...f...', below: true, line: 'The root on 1 and the fifth under it on 3: the two-beat of country, folk and old blues.' },
+    { id: 'bass-boogie', name: 'Boogie', sig: [4, 4], sub: 2, slots: 'x.t.f.s.', line: 'Root, third, fifth and sixth, one on each beat: the first bar of the boogie line of blues and rock and roll.' },
+    { id: 'bass-bounce', name: 'Pop octave bounce', sig: [4, 4], sub: 2, slots: 'x..ox...', line: 'The root, its octave just before beat 3, and the root again on 3. Leave the rest of the bar empty.' },
+    { id: 'bass-bossa', name: 'Bossa nova', sig: [4, 4], sub: 2, slots: 'x..ff..x', line: 'The root, then the fifth just before beat 3 and on it, and the root again just before the next bar.' },
     { id: 'bass-octaves', name: 'Octaves on the &s', sig: [4, 4], sub: 2, slots: 'xoxoxoxo', line: 'The root on each number and its octave on each &: the line of disco.' },
     { id: 'bass-offbeats', name: 'Notes on the &s', sig: [4, 4], sub: 2, slots: '.x.x.x.x', short: true, line: 'Short notes between the beats, as in reggae and ska. The beat itself stays empty.' },
     { id: 'bass-shuffle', name: 'Shuffle', sig: [4, 4], sub: 2, slots: 'xxxxxxxx', swing: true, line: 'Eighth notes with a swing: long, short, long, short. This is the blues shuffle.' },
+    { id: 'bass-sixth-shuffle', name: 'Shuffle with the sixth', sig: [4, 4], sub: 2, slots: 'xfxsxfxs', swing: true, line: 'Root, fifth, root, sixth, with a swing: the shuffle of Jimmy Reed and of many blues songs.' },
+    { id: 'bass-octave-shuffle', name: 'Octave shuffle', sig: [4, 4], sub: 2, slots: 'xoxoxoxo', swing: true, line: 'The root and its octave in turn, with a swing.' },
     { id: 'bass-six-eight', name: 'Two beats in 6/8', sig: [6, 8], sub: 3, slots: 'x..x..', line: 'A bar of 6/8 has two beats, each of three eighths. The bass plays the two beats.' },
     { id: 'bass-triplets', name: 'Triplets', sig: [4, 4], sub: 3, slots: 'xxxxxxxxxxxx', line: 'Three even notes on each beat, as in a slow blues.' },
     { id: 'bass-sixteenths', name: 'Sixteenths', sig: [4, 4], sub: 4, slots: 'xxxxxxxxxxxxxxxx', line: 'Four notes on each beat: 1 e & a. Start slow, with two fingers in turn.' },
@@ -128,18 +134,18 @@
   // swing: the eighths long-short, for a grid of eighths in 2/4, 3/4 or 4/4.
   function customPattern(gridId, slots, swing = false) {
     const g = GRIDS.find(x => x.id === gridId) || GRIDS[0], n = beatsIn(g.sig) * g.sub;
-    const fixed = [...(slots || '')].filter(c => 'xXmMbfo.'.includes(c)).slice(0, n).join('').padEnd(n, '.');
+    const fixed = [...(slots || '')].filter(c => 'xXmMbfotsv.'.includes(c)).slice(0, n).join('').padEnd(n, '.');
     return { id: 'custom', name: 'Your pattern', grid: g.id, sig: g.sig, sub: g.sub, slots: fixed, swing: !!swing && g.sub === 2 && !compound(g.sig),
       strokes: g.beat ? g.beat.repeat(beatsIn(g.sig)) : undefined, line: 'Your own pattern. The page keeps it in this browser.' };
   }
   // A slot after a tap with a stroke picked: the stroke goes in, or comes out when it is there already.
-  const STROKE_SLOT = { strum: 'x', accent: 'X', chuck: 'm', bass: 'b', fifth: 'f', octave: 'o', miss: '.' };
+  const STROKE_SLOT = { strum: 'x', accent: 'X', chuck: 'm', bass: 'b', fifth: 'f', octave: 'o', third: 't', sixth: 's', seventh: 'v', miss: '.' };
   const paint = (slot, stroke) => STROKE_SLOT[stroke] === slot ? '.' : STROKE_SLOT[stroke];
   // The strokes of a pattern, slot by slot: what the hand does, which way it goes, and where it is in ticks.
   function strokes(p) {
     const step = beatTicks(p.sig) / p.sub;
     return [...p.slots].map((ch, i) => ({
-      kind: { x: 'hit', X: 'hit', m: 'chuck', M: 'chuck', b: 'bass', f: 'fifth', o: 'octave', '.': 'ghost' }[ch],
+      kind: { x: 'hit', X: 'hit', m: 'chuck', M: 'chuck', b: 'bass', f: 'fifth', o: 'octave', t: 'third', s: 'sixth', v: 'seventh', '.': 'ghost' }[ch],
       accent: ch === 'X' || ch === 'M',
       dir: p.strokes ? p.strokes[i] : i % 2 ? 'U' : 'D',
       tick: i * step,
@@ -382,10 +388,10 @@
   // A strumming pattern as a grid: the count above, the stroke below. Down and up arrows for strums, a cross for
   // a chuck, B for the bass note, a faint arrow for a ghost stroke, and > over an accent.
   // With onTap, each cell is a button that calls onTap(slot index).
-  const STROKE_WORD = { hit: 'strum', chuck: 'chuck', bass: 'bass note', fifth: 'fifth', octave: 'octave', ghost: 'miss' };
+  const STROKE_WORD = { hit: 'strum', chuck: 'chuck', bass: 'bass note', fifth: 'fifth', octave: 'octave', third: 'third', sixth: 'sixth', seventh: 'seventh', ghost: 'miss' };
   // The words and the signs of the bass site: a cell shows the note, not the way of the hand.
-  const BASS_WORD = { hit: 'root', chuck: 'dead note', bass: 'root', fifth: 'fifth', octave: 'octave', ghost: 'rest' };
-  const BASS_SIGN = { hit: 'R', chuck: '×', bass: 'R', fifth: '5', octave: '8', ghost: '·' };
+  const BASS_WORD = { hit: 'root', chuck: 'dead note', bass: 'root', fifth: 'fifth', octave: 'octave', third: 'third', sixth: 'sixth', seventh: 'seventh', ghost: 'rest' };
+  const BASS_SIGN = { hit: 'R', chuck: '×', bass: 'R', fifth: '5', octave: '8', third: '3', sixth: '6', seventh: '7', ghost: '·' };
   function grid(p, h, onTap, bass = false) {
     const st = strokes(p);
     const arrow = dir => dir === 'U' ? '↑' : '↓';
@@ -393,7 +399,7 @@
       type: onTap ? 'button' : null, onclick: onTap ? () => onTap(i) : null,
       'aria-label': onTap ? `${s.label || 'between'}: ${s.accent ? 'accented ' : ''}${bass ? BASS_WORD[s.kind] : `${s.kind === 'hit' ? (s.dir === 'U' ? 'up ' : 'down ') : ''}${STROKE_WORD[s.kind]}`}` : null },
       h('span', { class: 'strum-acc', 'aria-hidden': 'true' }, s.accent ? '>' : ''),
-      h('b', { class: 'strum-stroke' }, bass ? BASS_SIGN[s.kind] : s.kind === 'bass' ? 'B' : s.kind === 'chuck' ? '×' : s.kind === 'fifth' ? '5' : s.kind === 'octave' ? '8' : arrow(s.dir)),
+      h('b', { class: 'strum-stroke' }, bass ? BASS_SIGN[s.kind] : s.kind === 'bass' ? 'B' : s.kind === 'chuck' ? '×' : BASS_SIGN[s.kind] && !['hit', 'ghost'].includes(s.kind) ? BASS_SIGN[s.kind] : arrow(s.dir)),
       h('span', { class: 'strum-count' }, s.label)));
     const box = h('div', { class: 'strum-grid', style: `--n:${st.length}`, role: onTap ? 'group' : 'img', 'aria-label': `${p.name}: ${st.map(s => bass ? BASS_WORD[s.kind] : s.kind === 'ghost' ? 'miss' : s.kind === 'bass' ? 'bass' : s.kind === 'chuck' ? 'chuck' : s.dir === 'U' ? 'up' : 'down').join(', ')}` }, cells);
     box.light = i => cells.forEach((c, k) => c.classList.toggle('is-on', k === i));

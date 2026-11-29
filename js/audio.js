@@ -177,6 +177,119 @@
     src.start(at);
     src.stop(at + (duration ? duration + 0.15 : buffer.duration));
   }
+  // The string of a bass. It is the string model of the guitar, set for a bass: a softer start, few high overtones
+  // and a long ring. Two voices, as a bass player has two ways to pluck.
+  //   fingers  a finger, near the neck: round and dark
+  //   pick     a pick, near the bridge: a clear start and more overtones, which a phone speaker plays better
+  // smooth: how often the noise of the pluck is smoothed. A soft finger gives little high noise.
+  // place: where the string is plucked, as a part of its length. The overtones with a still point there are weak.
+  // body: the level of the plain note under the string, which makes the sound deep.
+  // ring: the seconds in which the note falls to about a third.
+  // open and shut: the filter of one note in Hz. It starts open and closes, as the overtones of a string die first.
+  const BASS = {
+    fingers: { smooth: 6, place: 0.3, body: 0.5, ring: 1.9, open: 1500, shut: 480, close: 0.45, gain: 1.7 },
+    pick: { smooth: 2, place: 0.14, body: 0.28, ring: 1.6, open: 3600, shut: 950, close: 0.6, gain: 1.45 }
+  };
+  // More voices of the guitar site, made with the same model. The steel string of the site is the older model above.
+  //   nylon  a classical guitar: a soft start, a round tone and a short ring
+  //   clean  an electric guitar without distortion: a clear start, a thin body and a long ring
+  // short: a high note rings shorter than a low one, as on a guitar. q: the peak of the filter, the bite of a pickup.
+  // The overdrive voice is the clean one through a stage that distorts all its notes together (driveBus).
+  const GUITAR = {
+    nylon: { smooth: 3, place: 0.22, body: 0.14, ring: 1.15, short: true, open: 3000, shut: 1400, close: 0.5, gain: 1.3 },
+    clean: { smooth: 1, place: 0.12, body: 0.05, ring: 2.5, short: true, open: 5200, shut: 2400, close: 1.1, q: 1.4, gain: 1.15 }
+  };
+  const MODELS = Object.assign({}, BASS, GUITAR);
+  function bassBuffer(midi, kind) {
+    const key = `${kind}:${midi}`;
+    if (cache.has(key)) return cache.get(key);
+    const sr = ctx.sampleRate, f = freq(midi), o = Object.assign({}, MODELS[kind]);
+    if (o.short) o.ring *= Math.max(0.45, 1 - (midi - 40) / 70);
+    // The filter of the loop is three samples wide and delays by one sample, so the period is N + 1.
+    const N = Math.max(4, Math.round(sr / f - 1)), period = N + 1;
+    const out = new Float32Array(Math.floor(sr * 3.4));
+    let line = new Float32Array(N);
+    for (let i = 0; i < N; i++) line[i] = Math.random() * 2 - 1;
+    for (let pass = 0; pass < o.smooth; pass++) { let prev = line[N - 1]; for (let i = 0; i < N; i++) { const cur = line[i]; line[i] = (cur + prev) * 0.5; prev = cur; } }
+    const shift = Math.max(1, Math.round(N * o.place));
+    line = line.map((v, i) => v - line[(i + N - shift) % N]);
+    const decay = Math.exp(-1 / (f * o.ring));
+    let idx = 0, last = line[N - 1], before = line[N - 2];
+    for (let n = 0; n < out.length; n++) {
+      const cur = line[idx];
+      line[idx] = (0.25 * cur + 0.5 * last + 0.25 * before) * decay;
+      before = last; last = cur;
+      out[n] = cur;
+      idx = idx + 1 === N ? 0 : idx + 1;
+    }
+    // The same level for every note, then the plain note under it. It starts in 5 ms, without a click.
+    let peak = 0;
+    for (let n = 0; n < out.length; n++) peak = Math.max(peak, Math.abs(out[n]));
+    const level = peak ? 0.8 / peak : 0, start = sr * 0.005, fall = sr * o.ring;
+    for (let n = 0; n < out.length; n++) out[n] = out[n] * level + o.body * Math.min(1, n / start) * Math.exp(-n / fall) * Math.sin(2 * Math.PI * n / period);
+    // The two together stay under full level, so a loud note does not distort.
+    let top = 0;
+    for (let n = 0; n < out.length; n++) top = Math.max(top, Math.abs(out[n]));
+    if (top > 0.95) for (let n = 0; n < out.length; n++) out[n] *= 0.95 / top;
+    const fade = Math.floor(out.length / 4);
+    for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= i / fade;
+    const buffer = ctx.createBuffer(1, out.length, sr);
+    buffer.copyToChannel(out, 0);
+    const item = { buffer, rate: f / (sr / period) };
+    cache.set(key, item);
+    return item;
+  }
+  // The overdrive: every note of the voice goes through one stage that clips the sum of them, as an amplifier does.
+  // Two notes together then make new tones between them, which is the rough sound of a distorted chord. A filter
+  // after it stands for the speaker.
+  let driveIn = null;
+  function driveBus() {
+    if (driveIn) return driveIn;
+    driveIn = ctx.createGain();
+    driveIn.gain.value = 5;
+    const shape = ctx.createWaveShaper(), curve = new Float32Array(1024);
+    for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(3 * (i / (curve.length - 1) * 2 - 1));
+    shape.curve = curve; shape.oversample = '4x';
+    const low = ctx.createBiquadFilter(), speaker = ctx.createBiquadFilter(), out = ctx.createGain();
+    low.type = 'highpass'; low.frequency.value = 110;
+    speaker.type = 'lowpass'; speaker.frequency.value = 3800; speaker.Q.value = 0.8;
+    out.gain.value = 0.3;
+    driveIn.connect(shape); shape.connect(low); low.connect(speaker); speaker.connect(out); out.connect(master);
+    return driveIn;
+  }
+  const playBass = (midi, at, duration, gainValue, bag) => playModel(BASS[voice] ? voice : 'fingers', midi, at, duration, gainValue, bag);
+  function playModel(kind, midi, at, duration, gainValue, bag, dest = master) {
+    const o = MODELS[kind], { buffer, rate } = bassBuffer(midi, kind);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer; src.playbackRate.value = rate;
+    // A high note keeps some overtones above it: the filter never closes under four times the note.
+    const f = freq(midi), lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.Q.value = o.q || 0.6;
+    lp.frequency.setValueAtTime(Math.max(o.open, f * 8), at);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(o.shut, f * 4), at + o.close);
+    const g = ctx.createGain(), top = Math.min(1, gainValue * o.gain);
+    g.gain.setValueAtTime(top, at);
+    if (duration) {
+      g.gain.setValueAtTime(top, at + duration);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + duration + 0.12);
+    }
+    src.connect(lp); lp.connect(g); g.connect(dest);
+    src.fade = g;
+    track(src, bag);
+    src.start(at);
+    src.stop(at + (duration ? duration + 0.15 : buffer.duration));
+  }
+  // The function that plays one note with the voice of Settings. chord: the note is part of a chord. With a bass
+  // voice a chord keeps the guitar string. backing: the note is part of a loop that plays under you. A backing and
+  // an ear drill (calm) stay clean with the overdrive voice: distortion makes two notes hard to tell apart.
+  let calm = false;
+  function player(chord, backing) {
+    if (voice === 'soft') return playSoft;
+    if (BASS[voice]) return chord ? playPluck : playBass;
+    if (GUITAR[voice]) return (m, at, d, g, bag) => playModel(voice, m, at, d, g, bag);
+    if (voice === 'drive') return (m, at, d, g, bag) => playModel('clean', m, at, d, g, bag, backing || calm ? master : driveBus());
+    return playPluck;
+  }
   function playSoft(midi, at, duration, gainValue, bag) {
     const len = duration || 0.9;
     const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
@@ -200,12 +313,14 @@
     if (GT.audio.onMuted) GT.audio.onMuted();
   }
   // Play one note. "at" is seconds from now. Returns false when the browser has no audio.
-  function note(midi, at = 0, duration = 0, gainValue = 0.5) {
+  // chord: the note is part of a chord. With a bass voice a single note is a bass string, and a chord, which you
+  // hear as an example of the harmony, keeps the sound of the guitar string.
+  function note(midi, at = 0, duration = 0, gainValue = 0.5, chord = false) {
     if (!context()) return false;
     askedWhileMuted();
     fresh();
     const when = ctx.currentTime + 0.03 + at;
-    (voice === 'soft' ? playSoft : playPluck)(midi, when, duration, gainValue);
+    player(chord)(midi, when, duration, gainValue);
     return true;
   }
   // Notes one after another ("up", "down") or together ("together"); "strum" runs over the strings.
@@ -218,14 +333,14 @@
     const list = mode === 'down' ? [...midis].reverse() : midis;
     const each = spacing(mode, list.length, gap);
     const gainValue = mode === 'together' ? 0.38 : mode === 'strum' ? Math.min(0.4, 0.74 / Math.sqrt(list.length)) : 0.5;
-    list.forEach((m, i) => note(m, i * each, duration, gainValue));
+    list.forEach((m, i) => note(m, i * each, duration, gainValue, mode === 'together' || mode === 'strum'));
     return true;
   }
   // A sequence of chords: [[midis], [midis], ...], one per beat at the given tempo. Each chord is a short strum.
   function chordSequence(chords, bpm = 80, beatsEach = 2) {
     if (!context()) return false;
     const beat = 60 / bpm;
-    chords.forEach((midis, i) => midis.forEach((m, j) => note(m, i * beat * beatsEach + j * 0.055, beat * beatsEach * 0.95, 0.32)));
+    chords.forEach((midis, i) => midis.forEach((m, j) => note(m, i * beat * beatsEach + j * 0.055, beat * beatsEach * 0.95, 0.32, true)));
     return chords.length * beat * beatsEach;
   }
   // Stop every note that plays or waits to play, with a short fade, and every delayed sound.
@@ -256,7 +371,7 @@
 
   // Play-along: a loop of chords and a drone. They run until you stop them, so silence() leaves them
   // alone: a tap on the neck or a new position on the page does not cut the backing.
-  const backing = { nodes: new Set(), timer: null, chords: null, bpm: 84, beats: 4, at: 0, nextTime: 0, onChord: null, drone: null, drums: false };
+  const backing = { nodes: new Set(), timer: null, chords: null, bpm: 84, beats: 4, at: 0, nextTime: 0, onChord: null, drone: null, drums: false, bass: true };
   // Drums under a loop, made from a sine sweep (kick) and filtered noise (snare, hi-hat).
   let noise = null;
   function noiseBuffer() {
@@ -298,10 +413,21 @@
     if (backing.nextTime < ctx.currentTime - 0.05) backing.nextTime = ctx.currentTime + 0.05;
     while (backing.nextTime < ctx.currentTime + 0.15) {
       const i = backing.at, midis = backing.chords[i], beat = 60 / backing.bpm, when = backing.nextTime;
-      const play = voice === 'soft' ? playSoft : playPluck;
-      // One bar for each chord: the bass rings for the bar, a full strum on beat one, lighter strums after it.
-      play(midis[0], when, beat * backing.beats * 0.98, 0.3, backing.nodes);
-      for (let k = 0; k < backing.beats; k++) midis.slice(1).forEach((m, j) => play(m, when + k * beat + j * (k ? 0.016 : 0.03), beat * 0.95, STRUM_GAIN[k] || 0.15, backing.nodes));
+      const play = player(true, true);
+      if (Array.isArray(midis)) {
+        // One bar for each chord: the bass rings for the bar, a full strum on beat one, lighter strums after it.
+        play(midis[0], when, beat * backing.beats * 0.98, 0.3, backing.nodes);
+        for (let k = 0; k < backing.beats; k++) midis.slice(1).forEach((m, j) => play(m, when + k * beat + j * (k ? 0.016 : 0.03), beat * 0.95, STRUM_GAIN[k] || 0.15, backing.nodes));
+      } else {
+        // A bar of a band: { parts: [{ beat, midis }], line: [{ beat, len, midi }] }. Each part is a chord from its beat
+        // on: a full strum there, lighter strums on the beats after it. The line is the bass of the band, one note
+        // after the other. With the bass switched off the band plays no bass at all: that part is yours.
+        midis.parts.forEach((part, p) => {
+          const until = midis.parts[p + 1] ? midis.parts[p + 1].beat : backing.beats;
+          for (let k = part.beat; k < until; k++) part.midis.forEach((m, j) => play(m, when + k * beat + j * (k > part.beat ? 0.016 : 0.03), beat * 0.95, k === part.beat ? 0.26 : STRUM_GAIN[k] || 0.15, backing.nodes));
+        });
+        if (backing.bass) for (const n of midis.line) (BASS[voice] ? playBass : playPluck)(n.midi, when + n.beat * beat, n.len * beat * 0.94, 0.5, backing.nodes);
+      }
       // A rock beat: kick on 1 and 3, snare on 2 and 4, hi-hat on every eighth note.
       if (backing.drums) for (let k = 0; k < backing.beats; k++) {
         drum(k % 2 ? 'snare' : 'kick', when + k * beat, backing.nodes);
@@ -316,15 +442,18 @@
       backing.nextTime += beat * backing.beats;
     }
   }
-  // chords: [[bass, note, note, ...], ...] as MIDI numbers. onChord(i) runs when chord i starts to sound.
-  function startLoop(chords, bpm = 84, beats = 4, onChord = null) {
+  // chords: [[bass, note, note, ...], ...] as MIDI numbers, or the bars of a band (see scheduleLoop).
+  // onChord(i) runs when chord i starts to sound. countIn: beats of clicks before the first bar.
+  function startLoop(chords, bpm = 84, beats = 4, onChord = null, countIn = 0) {
     if (!context()) return false;
     fresh();
     askedWhileMuted();
     stopLoop();
     // A loop has its own time: a metronome that still runs would click against it.
     stopMetronome();
-    Object.assign(backing, { chords, bpm, beats, at: 0, nextTime: ctx.currentTime + 0.1, onChord });
+    const first = ctx.currentTime + 0.1;
+    for (let k = 0; k < countIn; k++) click(first + k * 60 / bpm, k === 0, false);
+    Object.assign(backing, { chords, bpm, beats, at: 0, nextTime: first + countIn * 60 / bpm, onChord });
     scheduleLoop();
     backing.timer = setInterval(scheduleLoop, 25);
     return true;
@@ -444,8 +573,8 @@
   // A strum goes low to high on a down stroke and high to low on an up stroke, which takes the top four strings.
   // A chuck is a muted strum: a short burst of noise and dead strings.
   function strumAt(ev, at, bag) {
-    const play = voice === 'soft' ? playSoft : playPluck;
-    if (ev.sound === 'bass') { play(ev.midis[0], at, ev.dur, ev.accent ? 0.42 : 0.32, bag); return; }
+    const play = player(true);
+    if (ev.sound === 'bass') { (BASS[voice] ? playBass : play)(ev.midis[0], at, ev.dur, ev.accent ? 0.42 : 0.32, bag); return; }
     if (ev.sound === 'tone') { playSoft(ev.midis[0], at, ev.dur, ev.accent ? 0.5 : 0.38, bag); return; }
     if (ev.sound === 'kick' || ev.sound === 'snare' || ev.sound === 'hat') { drum(ev.sound, at, bag); return; }
     const list = ev.dir === 'U' ? ev.midis.slice(-4).reverse() : ev.midis;
@@ -604,6 +733,11 @@
     // The pitch class of the drone that sounds, or null.
     get droneRoot() { return backing.drone ? backing.drone.pc : null; },
     setVoice(v) { voice = v; },
+    setCalm(v) { calm = !!v; },
+    // The bass of a band loop, on or off. A change is heard from the next bar on.
+    setLoopBass(v) { backing.bass = !!v; },
+    // Other bars for the loop that runs, for example another bass line through the same chords.
+    setLoopBars(bars) { if (backing.chords && bars.length) { backing.chords = bars; backing.at %= bars.length; } },
     setVolume(v) { volume = v; if (master) master.gain.value = muted ? 0 : v; if (GT.audio.onVolume) GT.audio.onVolume(); },
     setMuted(v) { muted = !!v; if (master) master.gain.value = muted ? 0 : volume; if (GT.audio.onVolume) GT.audio.onVolume(); },
     // A sound asked for while the sound is off: the sound button shows it.

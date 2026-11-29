@@ -54,7 +54,7 @@
   function saveSettings(patch) {
     Object.assign(settings, patch);
     store.set('settings', settings);
-    GT.audio.setVoice(settings.voice);
+    GT.audio.setVoice(voice());
     GT.audio.setVolume(settings.volume);
     applySound();
     applyTheme();
@@ -119,6 +119,10 @@
   // With a capo, the open strings sound at the capo. The Library and the drills play from there: fret 0 is the capo.
   // A bass has no capo: a capo that was saved before does not count there.
   const capo = () => instrument === 'bass' ? 0 : settings.capo || 0;
+  // The voice of the sounds. The bass site has two plucked voices of its own, fingers and pick, and starts with the
+  // fingers. The guitar site starts with the steel string, and has a nylon string and an electric guitar, clean or
+  // with overdrive.
+  const voice = () => instrument === 'bass' ? (['fingers', 'pick', 'soft'].includes(settings.voice) ? settings.voice : 'fingers') : ['nylon', 'clean', 'drive', 'soft'].includes(settings.voice) ? settings.voice : 'pluck';
   // The pitch of the A above middle C, in Hz. The sounds of the site, the tuner and the drill that listens use it.
   const a4 = () => Number(settings.a4) || 440;
   const openStrings = () => tuning().map(m => m + capo());
@@ -196,6 +200,8 @@
     if (current && current.leave) current.leave();
     // The metronome runs on from page to page. Its bar stops it.
     GT.audio.silence();
+    // An ear drill asks for clean notes. Every other page plays the voice of Settings.
+    GT.audio.setCalm(false);
     // A backing belongs to the Library page that started it. Tools opens some Library pages too.
     if (name !== 'library' && !(views[name].keepsLoop && views[name].keepsLoop(rest))) { GT.audio.stopLoop(); GT.audio.stopDrone(); }
     const main = document.getElementById('main');
@@ -334,5 +340,5 @@
     requestAnimationFrame(mark);
   }
 
-  Object.assign(GT, { h, store, settings, saveSettings, applyTheme, applySound, setMuted, instrument, strings, tunings, standard, extraStrings, sixFrets, stringsWord, stringNames, stringNumber, progressId, hearing, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, held, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
+  Object.assign(GT, { h, store, settings, saveSettings, applyTheme, applySound, setMuted, instrument, voice, strings, tunings, standard, extraStrings, sixFrets, stringsWord, stringNames, stringNumber, progressId, hearing, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, held, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
 })(window);

@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const GT = root.GT;
-  GT.audio.setVoice(GT.settings.voice);
+  GT.audio.setVoice(GT.voice());
   GT.audio.setVolume(GT.settings.volume);
   GT.applySound();
   GT.applyTheme();
