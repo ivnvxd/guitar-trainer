@@ -67,7 +67,7 @@
       h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Right answers and, in brackets, how often you heard each one in "Name it" mode.'));
   }
   function noteMap() {
-    const stats = P.stats('neck-notes');
+    const stats = P.stats(GT.progressId('neck-notes'));
     if (!Object.keys(stats).length) return null;
     const markers = Object.entries(stats).map(([item, s]) => {
       const [string, fret] = item.split(':').map(Number);
@@ -93,7 +93,7 @@
     });
     const save = () => {
       const blob = new Blob([JSON.stringify(store.exportAll(), null, 1)], { type: 'application/json' });
-      const a = h('a', { href: URL.createObjectURL(blob), download: `guitar-progress-${P.today()}.json` });
+      const a = h('a', { href: URL.createObjectURL(blob), download: `${GT.instrument}-progress-${P.today()}.json` });
       document.body.append(a); a.click(); a.remove();
       status.textContent = 'Progress saved to your downloads.';
     };
@@ -101,9 +101,10 @@
       if (!confirm('Delete all progress in this browser? Your settings stay. This cannot be undone unless you saved a file.')) return;
       for (const k of store.keys()) if (k.startsWith('stats.') || k.startsWith('stage.') || k === 'days' || k === 'lastDrill') { try { localStorage.removeItem('gt.' + k); } catch { /* storage blocked */ } }
       // A set that the automatic mode grew goes back to the first group.
-      for (const d of D.list) {
-        const config = d.stages && store.get('config.' + d.id);
-        if (config && config.auto !== false) store.set('config.' + d.id, Object.assign(config, { set: d.defaults.set }));
+      // A neck drill has a set for each string count.
+      for (const d of D.list) for (const key of new Set(T.INSTRUMENTS[GT.instrument].counts.map(n => 'config.' + T.progressId(d.id, GT.instrument, n)))) {
+        const config = d.stages && store.get(key);
+        if (config && config.auto !== false) store.set(key, Object.assign(config, { set: D.defaultsOf(d).set }));
       }
       status.textContent = 'Progress deleted.';
       setTimeout(() => GT.render(), 600);
@@ -122,25 +123,34 @@
     const set = patch => { const y = root.scrollY; GT.saveSettings(patch); redraw(); root.scrollTo(0, y); };
     const volume = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: settings.volume, 'aria-label': 'Volume' });
     volume.addEventListener('change', () => { GT.saveSettings({ volume: Number(volume.value) }); A.note(57, 0, 0.8); });
-    const tuning = h('select', { 'aria-label': 'Tuning' }, T.TUNINGS.map(t => h('option', { value: t.id, selected: t.id === settings.tuning }, t.name)),
-      h('option', { value: 'custom', selected: settings.tuning === 'custom' }, 'Custom'));
+    // Each string count has its own tuning: the two settings that hold it have the count in their names.
+    const count = GT.strings(), counts = T.INSTRUMENTS[GT.instrument].counts, [tuningKey, customKey] = T.tuningKeys(GT.instrument, count);
+    const isCustom = settings[tuningKey] === 'custom' && Array.isArray(settings[customKey]) && settings[customKey].length === count;
+    const chosen = isCustom ? 'custom' : (GT.tunings().find(t => t.id === settings[tuningKey]) || GT.tunings()[0]).id;
+    const tuning = h('select', { 'aria-label': 'Tuning' }, GT.tunings().map(t => h('option', { value: t.id, selected: t.id === chosen }, t.name)),
+      h('option', { value: 'custom', selected: isCustom }, 'Custom'));
     // A custom tuning starts from the tuning you had. Each string goes up to five semitones down or four up.
-    tuning.addEventListener('change', () => set(tuning.value === 'custom' ? { tuning: 'custom', customTuning: settings.customTuning || GT.tuning().slice() } : { tuning: tuning.value }));
+    tuning.addEventListener('change', () => set(tuning.value === 'custom'
+      ? { [tuningKey]: 'custom', [customKey]: Array.isArray(settings[customKey]) && settings[customKey].length === count ? settings[customKey] : GT.tuning().slice() } : { [tuningKey]: tuning.value }));
     const midiName = m => `${T.PC_SHARP[m % 12]}${Math.floor(m / 12) - 1}`;
-    const custom = settings.tuning === 'custom' ? h('div', { class: 'tuning-edit', role: 'group', 'aria-label': 'Custom tuning, low string first' }, GT.tuning().map((m, s) => {
-      const pick = h('select', { 'aria-label': `${6 - s}${['th', 'th', 'th', 'rd', 'nd', 'st'][s]} string` }, Array.from({ length: 10 }, (_, k) => T.STANDARD[s] - 5 + k).map(v => h('option', { value: v, selected: v === m }, midiName(v))));
-      pick.addEventListener('change', () => { const next = GT.tuning().slice(); next[s] = Number(pick.value); set({ customTuning: next }); });
-      return h('label', null, h('span', { class: 'small muted' }, `${6 - s}`), pick);
+    const custom = isCustom ? h('div', { class: 'tuning-edit', role: 'group', 'aria-label': 'Custom tuning, low string first', style: `--strings:${count}` }, GT.tuning().map((m, s) => {
+      const pick = h('select', { 'aria-label': `${GT.fretboard.ordinal(GT.stringNumber(s))} string` }, Array.from({ length: 10 }, (_, k) => GT.standard()[s] - 5 + k).map(v => h('option', { value: v, selected: v === m }, midiName(v))));
+      pick.addEventListener('change', () => { const next = GT.tuning().slice(); next[s] = Number(pick.value); set({ [customKey]: next }); });
+      return h('label', null, h('span', { class: 'small muted' }, `${GT.stringNumber(s)}`), pick);
     })) : null;
     const capo = h('select', { 'aria-label': 'Capo' }, Array.from({ length: 10 }, (_, k) => h('option', { value: k, selected: k === (settings.capo || 0) }, k ? `Fret ${k}` : 'No capo')));
     capo.addEventListener('change', () => set({ capo: Number(capo.value) }));
     const pitch = h('select', { 'aria-label': 'Pitch of A' }, [432, 435, 438, 440, 441, 442, 443, 444, 446].map(v => h('option', { value: v, selected: v === GT.a4() }, `${v} Hz`)));
     pitch.addEventListener('change', () => { set({ a4: Number(pitch.value) }); A.note(69, 0, 1.2); });
     const preview = h('div', { class: 'neck' });
-    // The shape of an open G chord, on all six strings, with the notes it gives in your tuning and at your capo.
+    // The shape of an open G chord, on the six high strings, with the notes it gives in your tuning and at your capo.
     // The lowest note is the square.
-    const open = GT.openStrings(), low = open[0] + 3;
-    const shape = [[0, 3], [1, 2], [2, 0], [3, 0], [4, 0], [5, 3]].map(([string, fret]) => {
+    // On a bass the preview shows the natural notes of the first five frets.
+    const bass = GT.instrument === 'bass', names = GT.stringNames();
+    const open = GT.openStrings(), extra = GT.extraStrings(), low = open[extra] + 3;
+    const naturals = () => open.flatMap((m, string) => [0, 1, 2, 3, 4, 5].map(fret => ({ string, fret, kind: 'other', label: T.PC_PLAIN[T.mod(m + fret)] })).filter(x => x.label.length === 1));
+    const shape = bass ? naturals() : [[0, 3], [1, 2], [2, 0], [3, 0], [4, 0], [5, 3]].map(([s, fret]) => {
+      const string = s + extra;
       const semi = T.mod(open[string] + fret - low);
       return { string, fret, kind: semi === 0 ? 'root' : semi === 3 || semi === 4 ? 'third' : semi === 7 ? 'fifth' : 'other', label: T.PC_PLAIN[T.mod(open[string] + fret)] };
     });
@@ -154,20 +164,21 @@
       block('Neck',
         D.field('Hand', GT.segmented('Hand', [[false, 'Right-handed'], [true, 'Left-handed']], settings.leftHanded, v => set({ leftHanded: v }))),
         D.field('Direction', GT.segmented('Direction', [['horizontal', 'Horizontal'], ['vertical', 'Vertical']], GT.fretboard.isUpright(settings.orientation) ? 'vertical' : 'horizontal', v => set({ orientation: v }))),
-        h('p', { class: 'small muted' }, 'Horizontal: the nut on the left and the high e on top, like tab. On a phone a long neck scrolls sideways. Vertical: the nut on top and the low E on the left, like a chord chart. On a phone, a switch beside each neck changes this too.'),
+        h('p', { class: 'small muted' }, `Horizontal: the nut on the left and the high ${names[names.length - 1]} on top, like tab. On a phone a long neck scrolls sideways. Vertical: the nut on top and the low ${names[0]} on the left, like a chord chart. On a phone, a switch beside each neck changes this too.`),
         D.field('Frets in the library', GT.segmented('Frets', [[12, '12'], [15, '15'], [24, '24']], settings.frets, v => set({ frets: v }))),
+        D.field('Strings', GT.segmented('Strings', counts.map(n => [n, String(n)]), count, v => set({ strings: v }))),
         D.field('Tuning', tuning),
         custom,
-        D.field('Capo', capo),
+        bass ? null : D.field('Capo', capo),
         preview,
-        h('p', { class: 'small muted' }, 'With a capo, the open strings sound at the capo, in the Library and in the drills. The colored bar on a neck is the capo, and the fret numbers still count from the nut. Chords keep the names of their sound. The tuner and the CAGED drill ignore the capo.')),
+        bass ? null : h('p', { class: 'small muted' }, 'With a capo, the open strings sound at the capo, in the Library and in the drills. The colored bar on a neck is the capo, and the fret numbers still count from the nut. Chords keep the names of their sound. The tuner and the CAGED drill ignore the capo.')),
       block('Sound',
         D.field('Sound', GT.segmented('Sound', [[false, 'On'], [true, 'Off']], !!settings.muted, v => set({ muted: v }))),
         D.field('Voice', GT.segmented('Voice', [['pluck', 'Plucked string'], ['soft', 'Soft tone']], settings.voice, v => { set({ voice: v }); A.notes([48, 52, 55, 60], 'strum'); })),
         D.field('Volume', volume),
         D.field('Pitch of A', pitch),
         h('p', { class: 'small muted' }, 'The pitch that the tuner, the listening drill and the sounds of the site take for the note A. Most music uses 440 Hz. Slow down does not change the pitch of a song.'),
-        h('div', null, h('button', { type: 'button', class: 'btn', disabled: !!settings.muted, onclick: () => A.notes([40, 47, 52, 56, 59, 64], 'strum') }, '▶ Test sound'))),
+        h('div', null, h('button', { type: 'button', class: 'btn', disabled: !!settings.muted, onclick: () => bass ? A.notes([28, 35, 40, 43], 'up', 0.35, 0.9) : A.notes([40, 47, 52, 56, 59, 64], 'strum') }, '▶ Test sound'))),
       block('Practice',
         D.field('Daily goal', GT.segmented('Daily goal', [[5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20 min']], settings.goal || 10, v => set({ goal: v }))),
         D.field('After a right answer', GT.segmented('After a right answer', [[true, 'Go on by itself'], [false, 'Wait for me']], settings.autoAdvance !== false, v => set({ autoAdvance: v }))),
@@ -177,6 +188,7 @@
         h('p', { class: 'small muted' }, 'One bar of clicks before a strumming pattern or a rhythm starts. Read mode of Tap in time always counts in: you need the tempo before the first note.')),
       block('About',
         h('p', { class: 'muted' }, 'Everything runs in your browser. Nothing is sent anywhere, except that YouTube sees which video you open in Slow down. The sound is made by the browser, so the site works offline after the first visit.'),
+        OTHER ? h('p', { class: 'muted' }, OTHER.text, h('a', { href: OTHER.href }, OTHER.name), '.') : null,
         h('p', { class: 'muted' }, 'Found a wrong note or a bug, or have an idea? Report it on GitHub. The code of the site is there too.'),
         h('div', { class: 'row about-links' },
           h('a', { class: 'btn', href: `${REPO}/issues/new`, target: '_blank', rel: 'noopener' }, 'Report a problem'),
@@ -184,6 +196,11 @@
         h('p', { class: 'small faint site-version' }, h('a', { href: `${REPO}/releases/tag/v${GT.version}`, target: '_blank', rel: 'noopener', title: 'What changed in this version' }, `Version ${GT.version}`)))));
   }
   const REPO = 'https://github.com/ivnvxd/guitar-trainer';
+  // The two sites name each other on this page. The bass site is not public yet: the guitar site shows its link
+  // from the release that sets BASS_LIVE.
+  const BASS_LIVE = false;
+  const OTHER = GT.instrument === 'bass' ? { name: 'Guitar Trainer', href: 'https://guitar.ivnv.dev/', text: 'This is the bass site. The same pages for the guitar, with chords and CAGED: ' }
+    : BASS_LIVE ? { name: 'Bass Trainer', href: 'https://bass.ivnv.dev/', text: 'There is a site like this one for the bass, with 4 or 5 strings: ' } : null;
 
   GT.route('progress', { render: progressPage });
   GT.route('settings', { render: settingsPage });

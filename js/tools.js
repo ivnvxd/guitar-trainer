@@ -178,10 +178,11 @@
     const charts = h('div', { class: 'minute-charts' }), picks = h('div', { class: 'minute-picks', role: 'group', 'aria-label': 'Pick two chords' }), table = h('div');
     // A chord chart with finger numbers, as on the Chords page.
     const chart = o => {
-      const fingers = T.fingers(o.frets), tones = T.tonesOn(o.root, T.chordById(o.chord)), box = h('div', { class: 'neck' });
-      FB.render(box, { from: 0, to: 4, tuning: T.STANDARD, capo: 0, orientation: 'vertical', mini: true, leftHanded: GT.settings.leftHanded, label: `${nameOf(o)} chord`,
-        muted: o.frets.map((f, s) => f === null ? s : null).filter(s => s !== null),
-        markers: o.frets.map((f, s) => f === null ? null : { string: s, fret: f, label: fingers[s] ? String(fingers[s]) : '', kind: FB.degreeKind((tones.find(t => t.pc === T.mod(T.STANDARD[s] + f)) || {}).label || '1') }).filter(Boolean) });
+      const frets = GT.sixFrets(o.frets), std = GT.standard();
+      const fingers = T.fingers(frets), tones = T.tonesOn(o.root, T.chordById(o.chord)), box = h('div', { class: 'neck' });
+      FB.render(box, { from: 0, to: 4, tuning: std, capo: 0, orientation: 'vertical', mini: true, leftHanded: GT.settings.leftHanded, label: `${nameOf(o)} chord`,
+        muted: frets.map((f, s) => f === null ? s : null).filter(s => s !== null),
+        markers: frets.map((f, s) => f === null ? null : { string: s, fret: f, label: fingers[s] ? String(fingers[s]) : '', kind: FB.degreeKind((tones.find(t => t.pc === T.mod(std[s] + f)) || {}).label || '1') }).filter(Boolean) });
       return h('div', { class: 'card minute-chart' }, h('h3', null, nameOf(o)), box);
     };
     const draw = () => {
@@ -238,14 +239,15 @@
   // The tools on three shelves. A tool with lib: true is a page that the Library draws: it brings its own title,
   // line and picture.
   const page = id => Object.assign({ lib: true }, GT.library.toolPages[id]);
-  const SHELVES = [
+  // The bass site has no chord changes to train: its first shelf holds the tools that you play along with.
+  const bass = GT.instrument === 'bass';
+  const SHELVES = (bass ? [{ name: 'Play along', items: ['fit', 'rhythm'].filter(id => GT.library.toolPages[id]).map(page) }] : [
     { name: 'Your chords', items: [page('fit'), page('changes')] },
     { name: 'Play along', items: [page('rhythm'),
-      { id: 'minute', name: 'One-minute changes', title: 'One-minute changes', short: 'Two chords, one minute', line: 'Two chords take turns for one minute. Count your changes and beat your best.' }] },
+      { id: 'minute', name: 'One-minute changes', title: 'One-minute changes', short: 'Two chords, one minute', line: 'Two chords take turns for one minute. Count your changes and beat your best.' }] }]).concat(
     { name: 'Helpers', items: [
-      { id: 'tune', name: 'Tuner', title: 'Tuner', short: 'By ear, microphone or cable', line: 'Tune by ear, with the microphone, or with a guitar plugged into a sound card.' },
-      { id: 'metronome', name: 'Metronome', title: 'Metronome', short: 'A click that trains your time', line: 'Tempo, accents, silent bars and a rising tempo.' }] }
-  ];
+      { id: 'tune', name: 'Tuner', title: 'Tuner', short: 'By ear, microphone or cable', line: `Tune by ear, with the microphone, or with a ${GT.instrument} plugged into a sound card.` },
+      { id: 'metronome', name: 'Metronome', title: 'Metronome', short: 'A click that trains your time', line: 'Tempo, accents, silent bars and a rising tempo.' }] });
   // Slow down is the large tool: your own songs, with loops, parts, a key change and a chord guess. It has a wide
   // card above the shelves and a place of its own in the tab row.
   const SONGS = { id: 'play', name: 'Slow down', title: 'Slow down', line: 'Play a song file or a YouTube video slower, at the same pitch. Loop a part, change the key, cut the drums or the voice, and see the chords as a guess.' };
@@ -256,7 +258,7 @@
     // The song you opened last: its name stands on the card.
     const songs = Object.values((store.get('player', {}).songs) || {}).filter(s => s && s.name && s.at).sort((a, b) => b.at - a.at);
     main.append(h('div', { class: 'lib-home tools-home' },
-      h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Tools'), h('p', null, 'For practice with the guitar in your hands.'))),
+      h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Tools'), h('p', null, `For practice with the ${GT.instrument} in your hands.`))),
       h('a', { class: 'topic tool-feature', href: '#/tools/play' }, GT.library.thumb('play'),
         h('div', { class: 'topic-text' }, h('h2', null, SONGS.title), h('p', null, SONGS.line),
           h('p', { class: 'topic-last' }, songs.length ? `Go on with: ${songs[0].name}` : 'Open your first song'))),
@@ -280,6 +282,9 @@
       const id = parts[0], tool = TOOLS.find(t => t.id === id);
       // Name it lives in the Library. A link from the short time it was a tool goes there.
       if (id === 'name') { history.replaceState(history.state, '', `#/library/${parts.join('/')}`); GT.render(); return; }
+      // A tool that the bass site does not have opens the nearest page it has, if there is one.
+      const near = !tool && bass && id ? GT.library.bassPlace(parts) : null;
+      if (near) { history.replaceState(history.state, '', '#/' + near); GT.render(); return; }
       // A page of the Library draws itself, with the rows of Tools above it.
       if (tool && tool.lib) { GT.library.page.render(main, parts, true); cleanup = GT.library.page.leave; return; }
       // A tool page starts with the submenu row; the page of the tool goes under it.
@@ -287,7 +292,7 @@
       if (id === 'metronome') cleanup = metronome(main);
       else if (id === 'tune') { libraryTool(main, GT.tuner.view); cleanup = GT.tuner.stop; }
       else if (id === 'play') { libraryTool(main, GT.player.view); cleanup = GT.player.leave; }
-      else if (id === 'minute') cleanup = minute(main);
+      else if (id === 'minute' && tool) cleanup = minute(main);
       else toolsHome(main);
     },
     leave() { if (cleanup) { cleanup(); cleanup = null; } },

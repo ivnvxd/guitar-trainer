@@ -34,10 +34,14 @@
     exportAll() {
       const data = {};
       for (const k of store.keys()) data[k] = store.get(k);
-      return { app: 'guitar-trainer', version: 1, saved: new Date().toISOString(), data };
+      return { app: 'guitar-trainer', instrument, version: 1, saved: new Date().toISOString(), data };
     },
     importAll(json) {
       if (!json || json.app !== 'guitar-trainer' || typeof json.data !== 'object') throw new Error('This file is not a progress file from this site.');
+      // A file from before the bass site names no instrument: it is a guitar file. The progress of one instrument
+      // names strings and drills that the other one does not have.
+      const from = json.instrument === 'bass' ? 'bass' : 'guitar';
+      if (from !== instrument) throw new Error(`This file is from the ${from} site. The ${instrument} site cannot load it.`);
       for (const [k, v] of Object.entries(json.data)) store.set(k, v);
     }
   };
@@ -90,11 +94,31 @@
     if (meta) meta.content = theme === 'light' ? '#eff1f5' : '#1e1e2e';
   }
   if (lightQuery) lightQuery.addEventListener('change', () => { if (settings.theme === 'auto') applyTheme(); });
-  // A custom tuning is six MIDI numbers, low string first. The capo is not part of it.
-  const tuning = () => settings.tuning === 'custom' && Array.isArray(settings.customTuning) && settings.customTuning.length === 6
-    ? settings.customTuning : (T.TUNINGS.find(t => t.id === settings.tuning) || T.TUNINGS[0]).midi;
+  // One set of files is two sites, for the guitar and for the bass. The start file of the bass site says
+  // data-instrument="bass" on its html tag: tools/bass-site.js writes that when the bass site is built.
+  const instrument = document.documentElement.dataset.instrument === 'bass' ? 'bass' : 'guitar';
+  // The string count is a setting: 6 or 7 on a guitar, 4 or 5 on a bass. Each count has its own list of tunings and
+  // remembers its own tuning. A tuning is MIDI numbers, low string first. The capo is not part of it.
+  const strings = () => T.stringCount(instrument, settings);
+  const tunings = () => T.INSTRUMENTS[instrument].tunings[strings()];
+  const tuning = () => T.tuningFor(instrument, strings(), settings);
+  // The standard tuning of the string count, and the number of strings below the usual ones (6, or 4 on a bass).
+  const standard = () => tunings()[0].midi;
+  const extraStrings = () => strings() - T.INSTRUMENTS[instrument].counts[0];
+  // A chord shape written for six strings, for the neck in use: the extra low string comes first and is not played.
+  const sixFrets = frets => Array(extraStrings()).fill(null).concat(frets);
+  const COUNT_WORDS = { 4: 'four', 5: 'five', 6: 'six', 7: 'seven' };
+  const stringsWord = () => COUNT_WORDS[strings()];
+  // The names of the open strings, low string first, and the usual number of a string: 1 is the highest.
+  const stringNames = () => T.stringNames(tuning());
+  const stringNumber = s => strings() - s;
+  // The name of the saved data of a drill, for the string count in use.
+  const progressId = id => T.progressId(id, instrument, strings());
+  // How the tuner and the drill that listens hear the strings in use: the low limit in Hz and the samples of a frame.
+  const hearing = () => T.hearing(tuning());
   // With a capo, the open strings sound at the capo. The Library and the drills play from there: fret 0 is the capo.
-  const capo = () => settings.capo || 0;
+  // A bass has no capo: a capo that was saved before does not count there.
+  const capo = () => instrument === 'bass' ? 0 : settings.capo || 0;
   // The pitch of the A above middle C, in Hz. The sounds of the site, the tuner and the drill that listens use it.
   const a4 = () => Number(settings.a4) || 440;
   const openStrings = () => tuning().map(m => m + capo());
@@ -254,7 +278,7 @@
   }
   const rows = root.ResizeObserver ? new ResizeObserver(list => { for (const e of list) evenRows(e.target); }) : null;
 
-  GT.siteName = 'Guitar Trainer';
+  GT.siteName = instrument === 'bass' ? 'Bass Trainer' : 'Guitar Trainer';
   // The version of the files in use. It must match VERSION in sw.js, which a new upload changes.
   // The version of the site: major.minor.patch. The first number goes up for a redesign, the middle one for new
   // features, the last one for fixes only. Give VERSION in sw.js the same version when you publish new files.
@@ -310,5 +334,5 @@
     requestAnimationFrame(mark);
   }
 
-  Object.assign(GT, { h, store, settings, saveSettings, applyTheme, applySound, setMuted, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, held, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
+  Object.assign(GT, { h, store, settings, saveSettings, applyTheme, applySound, setMuted, instrument, strings, tunings, standard, extraStrings, sixFrets, stringsWord, stringNames, stringNumber, progressId, hearing, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, held, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
 })(window);

@@ -180,6 +180,56 @@
   ];
   const STANDARD = TUNINGS[0].midi;
   const STRING_NAMES = ['E', 'A', 'D', 'G', 'B', 'e'];
+  // The site is for two instruments, each with two string counts. An extra string is a low one: the 7th string of
+  // a guitar and the 5th string of a bass sit below the strings of the usual instrument. The first tuning of a
+  // string count is its standard tuning. A bass sounds an octave below the four low strings of a guitar.
+  const INSTRUMENTS = {
+    guitar: { id: 'guitar', name: 'Guitar', counts: [6, 7], tunings: { 6: TUNINGS, 7: [
+      { id: 'standard-7', name: 'Standard B E A D G B E', midi: [35, 40, 45, 50, 55, 59, 64] },
+      { id: 'drop-a-7', name: 'Drop A', midi: [33, 40, 45, 50, 55, 59, 64] },
+      { id: 'half-down-7', name: 'Half step down', midi: [34, 39, 44, 49, 54, 58, 63] }
+    ] } },
+    bass: { id: 'bass', name: 'Bass', counts: [4, 5], tunings: { 4: [
+      { id: 'bass-4', name: 'Standard E A D G', midi: [28, 33, 38, 43] },
+      { id: 'bass-drop-d', name: 'Drop D', midi: [26, 33, 38, 43] },
+      { id: 'bass-half-down', name: 'Half step down', midi: [27, 32, 37, 42] }
+    ], 5: [
+      { id: 'bass-5', name: 'Standard B E A D G', midi: [23, 28, 33, 38, 43] },
+      { id: 'bass-5-half-down', name: 'Half step down', midi: [22, 27, 32, 37, 42] }
+    ] } }
+  };
+  // The names of the open strings of a tuning, low string first, as the neck prints them. A high E is small, as on a tab.
+  const stringNames = tuning => tuning.map((m, s) => s === tuning.length - 1 && mod(m) === 4 ? 'e' : PC_PLAIN[mod(m)]);
+  // The string count in use: the saved one when the instrument has it, else the first one (6 strings, or 4 on a bass).
+  const stringCount = (instrument, settings) => INSTRUMENTS[instrument].counts.includes(settings.strings) ? settings.strings : INSTRUMENTS[instrument].counts[0];
+  // Each string count remembers its own tuning. The first count keeps the two setting names from before there was a
+  // choice (tuning, customTuning). Another count has the count in the names: tuning7, customTuning7.
+  const tuningKeys = (instrument, count) => count === INSTRUMENTS[instrument].counts[0] ? ['tuning', 'customTuning'] : ['tuning' + count, 'customTuning' + count];
+  // The tuning in use: a named one of this string count, or your own one when it has this many strings, else the
+  // standard one.
+  function tuningFor(instrument, count, settings) {
+    const list = INSTRUMENTS[instrument].tunings[count], [id, custom] = tuningKeys(instrument, count);
+    const own = settings[custom];
+    if (settings[id] === 'custom' && Array.isArray(own) && own.length === count) return own;
+    return (list.find(t => t.id === settings[id]) || list[0]).midi;
+  }
+  // Saved data of a neck drill names the strings by their number from the low side. One more low string gives each
+  // number another string, so that string count keeps its own data: "neck-notes@7", "neck-play@7:any". The first
+  // count keeps the names from before. drillOf gives the id of the drill back.
+  function progressId(id, instrument, count) {
+    if (count === INSTRUMENTS[instrument].counts[0] || !id.startsWith('neck-')) return id;
+    const at = id.indexOf(':');
+    return at < 0 ? `${id}@${count}` : `${id.slice(0, at)}@${count}${id.slice(at)}`;
+  }
+  const drillOf = id => id.split(':')[0].split('@')[0];
+  // Two strings for a scale in thirds (side by side), in sixths or octaves (one string between them) or in tenths
+  // (two strings between them), as their numbers:
+  // "12" is the two highest strings.
+  function pairSets(tuning = STANDARD, kind = 'thirds') {
+    const gap = (PAIR_KINDS[kind] || PAIR_KINDS.thirds).across, out = [];
+    for (let high = 1; high + gap <= tuning.length; high++) out.push(`${high}${high + gap}`);
+    return out;
+  }
 
   // Circle of fifths, clockwise from C. Key names are the usual spellings.
   const CIRCLE = [
@@ -316,9 +366,12 @@
 
   // How far a tuning sits from standard: the same number of semitones on every string, as with a capo or
   // half step down. The low string may sit two semitones lower still, as in drop D. null for other tunings.
+  // The chord shapes of the site are written for six strings. A guitar with seven strings has them on its six high
+  // strings, and its extra low string is not part of a shape. A bass has no chord shapes.
+  const extraStrings = tuning => Math.max(0, tuning.length - 6);
   function standardShift(tuning) {
-    if (!tuning || tuning.length !== 6) return null;
-    const d = tuning.map((m, s) => m - STANDARD[s]);
+    if (!tuning || tuning.length < 6) return null;
+    const d = tuning.slice(-6).map((m, s) => m - STANDARD[s]);
     return d.slice(2).every(x => x === d[1]) && (d[0] === d[1] || d[0] === d[1] - 2) ? d[1] : null;
   }
   // Shapes written for standard tuning, for a tuning of the standard family: the shapes of the root moved
@@ -327,8 +380,9 @@
   function familyShapes(rootName, tuning, make) {
     const k = standardShift(tuning);
     if (k === null) return null;
-    const drop = tuning[0] - k !== STANDARD[0];
-    return make(PC_SHARP[mod(pcOf(rootName) - k)]).map(s => drop ? Object.assign(s, { frets: s.frets.map((f, i) => i === 0 && f !== null ? f + 2 : f) }) : s);
+    const extra = extraStrings(tuning), drop = tuning[extra] - k !== STANDARD[0];
+    return make(PC_SHARP[mod(pcOf(rootName) - k)]).map(s => drop || extra
+      ? Object.assign(s, { frets: Array(extra).fill(null).concat(s.frets.map((f, i) => drop && i === 0 && f !== null ? f + 2 : f)) }) : s);
   }
 
   // Every CAGED shape that fits between the nut and maxFret, also the copies 12 frets up or down,
@@ -553,19 +607,25 @@
     '7sharp5': 'whole-tone', '7b9': 'diminished-hw', '7sharp9': 'diminished-hw', 69: 'major-pentatonic', 11: 'mixolydian', m11: 'dorian', 13: 'mixolydian'
   };
   // Close triad voicings on three adjacent strings. Sets are named by their lowest string index.
-  const TRIAD_SETS = [
-    { id: '123', name: 'Strings 3–2–1 (G B e)', strings: [3, 4, 5] },
-    { id: '234', name: 'Strings 4–3–2 (D G B)', strings: [2, 3, 4] },
-    { id: '345', name: 'Strings 5–4–3 (A D G)', strings: [1, 2, 3] },
-    { id: '456', name: 'Strings 6–5–4 (E A D)', strings: [0, 1, 2] }
-  ];
+  // Strings have their usual numbers in the ids and the names: 1 is the highest string.
+  function triadSets(tuning = STANDARD) {
+    const n = tuning.length, names = stringNames(tuning), out = [];
+    for (let low = n - 3; low >= 0; low--) {
+      const strings = [low, low + 1, low + 2], numbers = strings.map(s => n - s);
+      out.push({ id: numbers.slice().reverse().join(''), name: `Strings ${numbers.join('–')} (${strings.map(s => names[s]).join(' ')})`, strings });
+    }
+    return out;
+  }
+  // The sets of a guitar with six strings: 123 (G B e), 234, 345 and 456 (E A D).
+  const TRIAD_SETS = triadSets(STANDARD);
   const INVERSIONS = ['Root position', 'First inversion', 'Second inversion'];
   function triadVoicings(rootName, chordId, setId, tuning = STANDARD, maxFret = 15) {
     const chord = chordById(chordId);
     const [r, third, fifth] = chord.toneList.map(t => t.semi);
-    const set = TRIAD_SETS.find(s => s.id === setId).strings;
+    const set = (triadSets(tuning).find(s => s.id === setId) || {}).strings;
     const rootPc = pcOf(rootName);
     const result = [];
+    if (!set) return [[], [], []];
     for (let inversion = 0; inversion < 3; inversion++) {
       const offsets = inversion === 0 ? [r, third, fifth] : inversion === 1 ? [third, fifth, 12] : [fifth, 12, 12 + third];
       const labels = inversion === 0 ? [0, 1, 2] : inversion === 1 ? [1, 2, 0] : [2, 0, 1];
@@ -590,8 +650,8 @@
   // set: the string set of a shape. moves: how many frets each string moves from the chord before, low string
   // first, or null when the string set changes.
   function triadPath(chords, setId, start = 0, tuning = STANDARD, maxFret = 15) {
-    const any = setId === 'all', sets = TRIAD_SETS.filter(s => any || s.id === setId);
-    const at = v => TRIAD_SETS.findIndex(s => s.id === v.set), sorted = v => v.frets.slice().sort((x, y) => x - y);
+    const any = setId === 'all', every = triadSets(tuning), sets = every.filter(s => any || s.id === setId);
+    const at = v => every.findIndex(s => s.id === v.set), sorted = v => v.frets.slice().sort((x, y) => x - y);
     const mean = v => v.frets.reduce((x, y) => x + y, 0) / 3;
     const out = [];
     let zone = null;
@@ -613,18 +673,71 @@
     return out;
   }
 
+  // A bass line through some chords, four beats for each chord. chords: [{ root, chord }], chord with its tone list.
+  // kind: "roots": the root on each beat. "fifth": the root on beats 1 and 3, the fifth on 2 and 4. "chord": root,
+  // third, fifth, then the seventh, or the third again when the chord has none. "walking": root, third, fifth, and on
+  // beat 4 a note one fret under the next root. It is one fret above it when there is no fret under it, or when
+  // that note is the note of beat 3.
+  // The hand stays in one place: five frets, from one fret under the first root. Every note is on a string there, so
+  // a line never jumps. start picks the place of the first root: low, middle or high on the neck (0, 1, 2).
+  // The line is a loop: the last bar leads back into the first root.
+  // Each bar: { root, chord, notes: four of { string, fret, midi, label } }. The label is the degree in the chord,
+  // and "→" for the note that leads into the next root.
+  const LINE_KINDS = ['roots', 'fifth', 'chord', 'walking'];
+  function bassLine(chords, kind = 'roots', tuning = INSTRUMENTS.bass.tunings[4][0].midi, maxFret = 15, start = 0) {
+    if (!chords.length) return [];
+    const places = (pc, lo, hi) => { const out = []; for (let s = 0; s < tuning.length; s++) for (let f = Math.max(0, lo); f <= Math.min(maxFret, hi); f++) if (mod(tuning[s] + f) === mod(pc)) out.push({ string: s, fret: f, midi: tuning[s] + f }); return out; };
+    const near = (list, prev) => list.reduce((best, p) => !best || Math.abs(p.midi - prev.midi) < Math.abs(best.midi - prev.midi) ? p : best, null);
+    // The first root: the place nearest to fret 2, 6 or 10, on the lowest string that has it there.
+    const centre = [2, 6, 10][start] || 2, firstPc = pcOf(chords[0].root);
+    const first = places(firstPc, 0, maxFret).reduce((best, p) => !best || Math.abs(p.fret - centre) < Math.abs(best.fret - centre) ? p : best, null);
+    const lo = Math.max(0, Math.min(first.fret - 1, maxFret - 4)), hi = lo + 4;
+    const tone = (c, test) => c.chord.toneList.find(t => t.semi > 0 && t.semi < 12 && test(t.label));
+    const out = [];
+    let prev = first;
+    for (let i = 0; i < chords.length; i++) {
+      const c = chords[i], rootPc = pcOf(c.root);
+      const third = tone(c, l => /3$/.test(l)) || tone(c, l => l === '4' || l === '2'), fifth = tone(c, l => /5$/.test(l)), seventh = tone(c, l => /7$/.test(l)) || tone(c, l => l === '6');
+      // A root is the lowest place of its note in the hand: a bass line stands on low roots.
+      const root = i === 0 ? first : near(places(rootPc, lo, hi).sort((x, y) => x.midi - y.midi).slice(0, 1), prev);
+      const at = (t, from) => t ? Object.assign({ label: t.label }, near(places(rootPc + t.semi, lo, hi), from)) : null;
+      const one = Object.assign({ label: '1' }, root);
+      let notes;
+      if (kind === 'fifth' && fifth) { const f = at(fifth, root); notes = [one, f, one, f]; }
+      else if (kind === 'chord' || kind === 'walking') {
+        const a = at(third, root) || one, b = at(fifth, a) || one, d = at(seventh, b) || a;
+        notes = [one, a, b, d];
+        if (kind === 'walking') {
+          // The root of the next bar, and the note one fret from it on its string.
+          const next = chords[(i + 1) % chords.length], nextPc = pcOf(next.root);
+          const target = i + 1 === chords.length ? first : places(nextPc, lo, hi).sort((x, y) => x.midi - y.midi)[0];
+          // Not the note of beat 3 again: then the note above the root leads into it.
+          let fret = target.fret > 0 ? target.fret - 1 : target.fret + 1;
+          if (tuning[target.string] + fret === b.midi && target.fret < maxFret) fret = target.fret + 1;
+          notes[3] = { label: '→', string: target.string, fret, midi: tuning[target.string] + fret };
+        }
+      } else notes = [one, one, one, one];
+      out.push({ root: c.root, chord: c.chord, notes: notes.map(n => ({ string: n.string, fret: n.fret, midi: n.midi, label: n.label })) });
+      prev = notes[3];
+    }
+    return out;
+  }
+
   // A scale in thirds or sixths along two strings: each note of the scale on the low string, with the note a third
   // (two scale steps) above it on the next string, or a sixth (five steps) above it on the string after that.
   // semis: 3 or 4 for a third, 8 or 9 for a sixth. Only for scales of seven notes.
+  // A bass plays two notes further apart, where they sound clear: the octave, two strings up, and the tenth (a third
+  // and an octave), three strings up. PAIR_KINDS: the scale steps between the two notes, and the strings between them.
+  const PAIR_KINDS = { thirds: { step: 2, across: 1 }, sixths: { step: 5, across: 2 }, octaves: { step: 7, across: 2 }, tenths: { step: 9, across: 3 } };
   function pairs(rootName, scale, kind = 'thirds', lowString = 3, tuning = STANDARD, maxFret = 15) {
     const tones = scale.toneList, rootPc = pcOf(rootName);
-    const step = kind === 'sixths' ? 5 : 2, highString = lowString + (kind === 'sixths' ? 2 : 1);
+    const { step, across } = PAIR_KINDS[kind] || PAIR_KINDS.thirds, highString = lowString + across;
     if (tones.length !== 7 || highString >= tuning.length) return [];
     const out = [];
     for (let f = 0; f <= maxFret; f++) {
       const midi = tuning[lowString] + f, i = tones.findIndex(t => mod(rootPc + t.semi) === mod(midi));
       if (i < 0) continue;
-      const up = tones[(i + step) % 7], semis = up.semi + (i + step >= 7 ? 12 : 0) - tones[i].semi, fret = midi + semis - tuning[highString];
+      const up = tones[(i + step) % 7], semis = up.semi + 12 * Math.floor((i + step) / 7) - tones[i].semi, fret = midi + semis - tuning[highString];
       if (fret < 0 || fret > maxFret) continue;
       out.push({ degree: i + 1, semis, low: { string: lowString, fret: f, midi, label: tones[i].label }, high: { string: highString, fret, midi: midi + semis, label: up.label } });
     }
@@ -663,12 +776,13 @@
     const rootPc = pcOf(rootName);
     const pcs = new Set(scale.toneList.map(t => mod(rootPc + t.semi)));
     const scaleMidis = [];
-    for (let m = tuning[0] - 12; m <= tuning[5] + maxFret + 12; m++) if (pcs.has(mod(m))) scaleMidis.push(m);
+    const strings = tuning.length;
+    for (let m = tuning[0] - 12; m <= tuning[strings - 1] + maxFret + 12; m++) if (pcs.has(mod(m))) scaleMidis.push(m);
     const size = scale.toneList.length;
     const best = new Map();
-    for (let startIndex = 0; startIndex + 6 * perString <= scaleMidis.length; startIndex++) {
+    for (let startIndex = 0; startIndex + strings * perString <= scaleMidis.length; startIndex++) {
       const notes = [];
-      for (let s = 0; s < 6; s++) for (let n = 0; n < perString; n++) {
+      for (let s = 0; s < strings; s++) for (let n = 0; n < perString; n++) {
         const midi = scaleMidis[startIndex + s * perString + n];
         notes.push({ string: s, fret: midi - tuning[s], midi });
       }
@@ -805,7 +919,9 @@
     drop3: [{ id: '6432', strings: [0, 2, 3, 4] }, { id: '5321', strings: [1, 3, 4, 5] }]
   };
   function dropVoicings(rootName, chordId, kind, setId, tuning = STANDARD, maxFret = 15) {
-    const chord = chordById(chordId), set = (DROP_SETS[kind].find(s => s.id === setId) || {}).strings;
+    // The sets are written for six strings. On seven strings they sit on the six high ones.
+    const chord = chordById(chordId), six = tuning.length >= 6 && (DROP_SETS[kind].find(s => s.id === setId) || {}).strings;
+    const set = six ? six.map(s => s + extraStrings(tuning)) : null;
     // Only chords inside one octave have a close voicing to drop from: add9 has its 9 above the octave.
     if (!chord || chord.toneList.length !== 4 || chord.toneList.some(t => t.semi >= 12) || !set) return [];
     const semis = chord.toneList.map(t => t.semi), rootPc = pcOf(rootName);
@@ -889,6 +1005,57 @@
     return out;
   }
 
+  // One-octave shapes, the way a bass player learns a scale or a chord: from a root up to its octave, with the hand in
+  // one place. The hand covers four frets, one for each finger. finger: the finger on the root, 1 (index), 2 (middle)
+  // or 4 (little), which puts the four frets at the root, one fret under it, or three frets under it.
+  // Each note goes to the lowest string where its fret is under the hand. A note with no such place goes one fret
+  // outside: above the hand on its string when the index finger holds the root (a stretch), else below the hand on
+  // the next string (the hand moves back one fret). A shape that needs more than five frets is left out.
+  // tones: the tone list of a scale or a chord. A tone above the octave, such as a 9, sits inside the octave.
+  // notes: from the root to its octave. fingers: a Map from "string:fret" to a finger, without the open strings.
+  function octaveShapes(rootName, tones, tuning = STANDARD, maxFret = 24) {
+    const rootPc = pcOf(rootName), out = [];
+    const steps = [...new Map(tones.map(t => [mod(t.semi), { semi: mod(t.semi), label: t.label }])).values()].sort((x, y) => x.semi - y.semi);
+    if (!steps.length || steps[0].semi !== 0) return out;
+    steps.push({ semi: 12, label: steps[0].label });
+    for (let s = 0; s < tuning.length; s++) for (let r = 0; r <= maxFret; r++) {
+      if (mod(tuning[s] + r) !== rootPc) continue;
+      for (const finger of [1, 2, 4]) {
+        const lo = r - (finger - 1), hi = lo + 3;
+        if (lo < 0) continue;
+        const notes = [];
+        let string = s;
+        for (const step of steps) {
+          const midi = tuning[s] + r + step.semi;
+          let best = null;
+          for (let k = string; k < tuning.length; k++) {
+            const f = midi - tuning[k], away = f < lo ? lo - f : f > hi ? f - hi : 0;
+            if (f < 0 || f > maxFret || away > 1) continue;
+            // Under the hand first. Outside it, the side that the finger on the root asks for.
+            const rank = away === 0 ? 0 : (f > hi) === (finger === 1) ? 1 : 2;
+            if (!best || rank < best.rank) best = { rank, note: { string: k, fret: f, midi, label: step.label } };
+          }
+          if (!best) break;
+          notes.push(best.note);
+          string = best.note.string;
+        }
+        const frets = notes.map(n => n.fret), low = Math.min(...frets), high = Math.max(...frets);
+        if (notes.length !== steps.length || high - low > 4) continue;
+        // Fingers: the hand moves one fret for a string with a note outside its place. Four frets apart is a stretch.
+        const fingers = new Map();
+        for (const k of new Set(notes.map(n => n.string))) {
+          const on = notes.filter(n => n.string === k).map(n => n.fret), first = Math.min(...on), last = Math.max(...on);
+          const base = first < lo ? lo - 1 : last > hi ? lo + 1 : lo;
+          for (const f of on) if (f > 0) fingers.set(`${k}:${f}`, last - first === 4 ? (f === first ? 1 : f === last ? 4 : last - f === 1 ? 3 : 2) : f - base + 1);
+        }
+        // A string that moves the hand can put another finger on the root: then this is the shape of that finger.
+        if (r > 0 && fingers.get(`${s}:${r}`) !== finger) continue;
+        out.push({ finger, string: s, fret: r, notes, low, high, fingers });
+      }
+    }
+    return out.sort((x, y) => x.low - y.low || x.string - y.string || x.finger - y.finger);
+  }
+
   // Arpeggio positions: the notes of a chord inside each of the five boxes of the pentatonic scale on its root
   // (major with a 3, else minor). A box covers 4 or 5 frets.
   function arpeggioBoxes(rootName, chordId, tuning = STANDARD, maxFret = 24) {
@@ -897,24 +1064,25 @@
     return positions(rootName, pent, tuning, maxFret).map(p => fillBox(p, chord.toneList, rootPc, tuning, maxFret)).filter(p => p.notes.length);
   }
 
-  // The frequency of a buffer, or null when it has no clear pitch. Periods from 60 Hz to 1000 Hz.
+  // The frequency of a buffer, or null when it has no clear pitch. Periods from 60 Hz to 1000 Hz. lowest: another
+  // low limit in Hz, for a string below 60 Hz. The buffer must hold two periods of it or more.
   // A note counts by how well the sound repeats, not by how loud it is: a quiet string, such as an electric guitar
   // that is not plugged in, repeats as well as a loud one, and the noise of a room does not repeat. clear is the
   // part of the sound that repeats after one period, 0 to 1: a string gives 0.8 and more, noise 0.1.
   const CLEAR = 0.5;
-  function pitchOf(buf, rate) {
+  function pitchOf(buf, rate, lowest = 60) {
     // Above 30 kHz, half the samples are enough: the pitch comes out the same, with a quarter of the work.
     if (rate > 30000) {
       const half = new Float32Array(buf.length >> 1);
       for (let i = 0; i < half.length; i++) half[i] = (buf[2 * i] + buf[2 * i + 1]) * 0.5;
-      return pitchOf(half, rate / 2);
+      return pitchOf(half, rate / 2, lowest);
     }
     let power = 0;
     for (const v of buf) power += v * v;
     power /= buf.length;
     // Under this level a microphone gives only its own noise.
     if (Math.sqrt(power) < 0.0005) return null;
-    const minLag = Math.floor(rate / 1000), maxLag = Math.min(Math.floor(rate / 60), buf.length >> 1);
+    const minLag = Math.floor(rate / 1000), maxLag = Math.min(Math.floor(rate / lowest), buf.length >> 1);
     const c = new Float32Array(maxLag + 2);
     // Each sum is divided by its number of terms: longer lags have fewer, and would read too short otherwise.
     for (let lag = minLag; lag <= maxLag + 1; lag++) { let sum = 0; for (let i = 0; i + lag < buf.length; i++) sum += buf[i] * buf[i + lag]; c[lag] = sum / (buf.length - lag); }
@@ -929,8 +1097,23 @@
     for (let lag = Math.max(start, minLag + 1); lag <= maxLag; lag++) if (c[lag] >= 0.9 * top && c[lag] >= c[lag - 1] && c[lag] >= c[lag + 1]) { at = lag; break; }
     if (at < 0 || c[at] < CLEAR * power) return null;
     const a = c[at - 1], b = c[at], d = c[at + 1], shift = (a - d) / (2 * (a - 2 * b + d) || 1);
-    return rate / (at + (Number.isFinite(shift) ? shift : 0));
+    const period = at + (Number.isFinite(shift) ? shift : 0);
+    if (lowest >= 60) return rate / period;
+    // A low string has few periods in the buffer, and one period reads some cents off. The sound also repeats after
+    // two or three periods. That peak is read the same way and divided, which is that many times as exact.
+    const many = Math.floor((buf.length >> 1) / period);
+    if (many < 2) return rate / period;
+    const sum = lag => { let x = 0; for (let i = 0; i + lag < buf.length; i++) x += buf[i] * buf[i + lag]; return x / (buf.length - lag); };
+    const near = Math.round(many * period), reach = 2 + Math.ceil(0.006 * near);
+    let best = near, bestSum = -Infinity;
+    for (let lag = near - reach; lag <= near + reach; lag++) { const x = sum(lag); if (x > bestSum) { bestSum = x; best = lag; } }
+    const a2 = sum(best - 1), d2 = sum(best + 1), shift2 = (a2 - d2) / (2 * (a2 - 2 * bestSum + d2) || 1);
+    return rate * many / (best + (Number.isFinite(shift2) && Math.abs(shift2) <= 1 ? shift2 : 0));
   }
+  // How to listen for the strings of a tuning. A low tuning has a string under 70 Hz: a bass, or a guitar with seven
+  // strings. It needs a lower limit and a longer piece of sound: 16384 samples read the low B of a bass within 3 cents.
+  // Other tunings keep the limit and the 4096 samples of before.
+  const hearing = tuning => 440 * Math.pow(2, (Math.min(...tuning) - 69) / 12) < 70 ? { lowest: 25, samples: 16384 } : { lowest: 60, samples: 4096 };
   // An FFT in place, for the note guess. re and im have a length that is a power of 2.
   function fft(re, im) {
     const n = re.length;
@@ -1146,10 +1329,10 @@
 
   const theory = {
     LETTERS, ROOTS, PC_SHARP, PC_FLAT, PC_PLAIN, INTERVALS, SCALE_GROUPS, CHORD_GROUPS, SCALES, CHORDS,
-    TUNINGS, STANDARD, STRING_NAMES, CIRCLE, OPEN_CHORDS, CAGED, MOVABLE, TRIAD_SETS, CHORD_SCALE, INVERSIONS, MODE_INDEX,
+    TUNINGS, STANDARD, STRING_NAMES, INSTRUMENTS, stringNames, stringCount, tuningKeys, tuningFor, progressId, drillOf, pairSets, hearing, triadSets, extraStrings, CIRCLE, OPEN_CHORDS, CAGED, MOVABLE, TRIAD_SETS, CHORD_SCALE, INVERSIONS, MODE_INDEX,
     mod, parseNote, pcOf, pcName, parseDegree, spell, intervalBySemi, INTERVAL_SONGS, scaleById, chordById,
-    tonesOn, chordName, signature, diatonic, outsideChords, keyOf, keyCells, cagedShapes, cagedMap, standardShift, sharedPlaces, triadVoicings, triadPath, pairs, parseChords, positions, boxes, SEQUENCES, sequence,
-    placeShape, chordShapes, slashShapes, DROP_SETS, dropVoicings, fingers, scaleFingers, arpeggioBoxes, romanOf, pitchOf, identifyChord, chordsFrom, scalesWith, notesAt, chroma, triadFrom, tuning, chordsAlong, plainShare, keyFromChroma, namesIn, scaleChords, parentMajor, modeInKey, voiceLead,
+    tonesOn, chordName, signature, diatonic, outsideChords, keyOf, keyCells, cagedShapes, cagedMap, standardShift, sharedPlaces, triadVoicings, triadPath, LINE_KINDS, bassLine, pairs, parseChords, positions, boxes, SEQUENCES, sequence,
+    placeShape, chordShapes, slashShapes, DROP_SETS, dropVoicings, fingers, scaleFingers, arpeggioBoxes, octaveShapes, romanOf, pitchOf, identifyChord, chordsFrom, scalesWith, notesAt, chroma, triadFrom, tuning, chordsAlong, plainShare, keyFromChroma, namesIn, scaleChords, parentMajor, modeInKey, voiceLead,
     midiName: (midi, flats = false) => pcName(midi, flats),
     freq: midi => 440 * Math.pow(2, (midi - 69) / 12)
   };

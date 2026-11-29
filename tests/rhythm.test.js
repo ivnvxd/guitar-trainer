@@ -106,4 +106,24 @@ for (const g of R.GRIDS) {
 eq(R.drumBeat([4, 4], 2).filter(x => x.kind === 'snare').map(x => x.tick), [12, 36], 'snare on 2 and 4');
 eq(R.drumBeat([6, 8], 3).filter(x => x.kind === 'snare').map(x => x.tick), [18], '6/8: snare on 4');
 
+// The patterns of the bass site: single notes, and no strum.
+{
+  eq(new Set(R.PATTERNS.concat(R.BASS_PATTERNS).map(p => p.id)).size, R.PATTERNS.length + R.BASS_PATTERNS.length, 'every pattern has its own id');
+  for (const p of R.BASS_PATTERNS) {
+    eq(p.slots.length, R.beatsIn(p.sig) * p.sub, `${p.id} fills its bar`);
+    ok([...p.slots].every(c => 'xXfom.'.includes(c)), `${p.id} has only bass notes`);
+    eq(p.slots[0] === '.' ? p.id : 'x', p.slots[0] === '.' ? 'bass-offbeats' : p.slots[0].toLowerCase(), `${p.id} starts on the root, but for the notes on the &s`);
+    eq(R.patternById(p.id), p); ok(p.line.length > 20 && !/strum|chord shape|down stroke|up stroke/i.test(p.line + p.name), `${p.id} has a text without strums`);
+    const st = R.strokes(p);
+    eq(st.length, p.slots.length); ok(st.every(x => ['hit', 'fifth', 'octave', 'chuck', 'ghost'].includes(x.kind)), `${p.id}: the kinds of its notes`);
+    ok(R.parse(R.patternBar(p).bar).length > 0, `${p.id} has a bar of notes`);
+    eq(R.gridOf(p).sig, p.sig);
+  }
+  eq(R.strokes(R.patternById('bass-root-fifth')).filter(x => x.kind !== 'ghost').map(x => `${x.label} ${x.kind}`), ['1 hit', '3 fifth'], 'the root on 1 and the fifth on 3');
+  eq(R.strokes(R.patternById('bass-octaves')).map(x => x.kind === 'octave' ? '8' : 'R').join(''), 'R8R8R8R8', 'octaves on the &s');
+  eq(R.patternBar(R.patternById('bass-dotted')).bar, 'q~ e e q~ e e', 'a quarter tied to an eighth (a dotted quarter) and an eighth, two times');
+  eq(R.customPattern('4-8', 'x.f.o.m.').slots, 'x.f.o.m.', 'your pattern keeps a fifth, an octave and a dead note');
+  eq(R.paint('.', 'fifth'), 'f'); eq(R.paint('f', 'fifth'), '.'); eq(R.paint('x', 'octave'), 'o');
+}
+
 console.log(`rhythm: ${checks} checks passed`);

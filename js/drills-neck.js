@@ -6,7 +6,9 @@
   const { h } = GT;
   const D = GT.drills;
   const randInt = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
-  const ord = s => FB.ordinal(6 - s);
+  const ord = s => FB.ordinal(GT.stringNumber(s));
+  // The strings of the tuning, by their place in it: the low string is 0. A list of choices starts at the high string.
+  const allStrings = () => GT.tuning().map((_, s) => s), highFirst = () => allStrings().reverse();
   // Fret 0 is the open string, or the capo. Texts name the frets as the neck prints them: from the nut.
   const place = f => f === 0 ? (GT.capo() ? 'at the capo' : 'open') : 'fret ' + (f + GT.capo());
   const where = (s, f) => `${ord(s)} string, ${place(f)}`;
@@ -17,7 +19,7 @@
   const ranges = () => ['0-4', '5-9', '0-12', '0-15'].map(r => [r, span(...range(r))]);
   const upTo = list => list.map(n => [n, span(0, n)]);
   // The strings a drill does not use, for the × beside their names.
-  const unused = c => [0, 1, 2, 3, 4, 5].filter(s => !c.strings.includes(s));
+  const unused = c => allStrings().filter(s => !c.strings.includes(s));
   const NOTE_ROOTS = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 
   // ---------- name the note ----------
@@ -68,13 +70,13 @@
       A.note(q.midi, 0, 1);
       const t = GT.openStrings(), { from, to } = this.view(q, ui);
       const markers = [];
-      for (let s = 0; s < 6; s++) for (let f = from; f <= to; f++) if (T.mod(t[s] + f) === T.mod(q.midi)) markers.push({ string: s, fret: f, kind: s === q.string && f === q.fret ? 'correct' : 'ghost', label: T.PC_PLAIN[T.mod(q.midi)] });
+      for (let s = 0; s < t.length; s++) for (let f = from; f <= to; f++) if (T.mod(t[s] + f) === T.mod(q.midi)) markers.push({ string: s, fret: f, kind: s === q.string && f === q.fret ? 'correct' : 'ghost', label: T.PC_PLAIN[T.mod(q.midi)] });
       ui.board.replaceChildren(ui.neck(markers, { from, to, label: 'The same note in other places' }));
       return { hold: 0.8, text: `${correct ? '' : `You chose ${DUAL[Number(v)]}. `}It is ${DUAL[T.mod(q.midi)]} on the ${where(q.string, q.fret)}. The faint dots show the other places of this note.` };
     },
     options(c, set) {
       return h('div', { class: 'opts' },
-        D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`, sub: T.STRING_NAMES[s] })), c.strings, v => set({ strings: v })),
+        D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: GT.stringNames()[s] })), c.strings, v => set({ strings: v })),
         D.field('Frets', GT.segmented('Frets', ranges(), c.frets, v => set({ frets: v }))),
         D.field('Notes', GT.segmented('Notes', [[true, 'Natural notes'], [false, 'All notes']], c.naturals, v => set({ naturals: v }))));
     }
@@ -91,7 +93,7 @@
       'Look for octave shapes. Two strings higher and two frets up is the same note (three frets across the B string). Fret 12 repeats the open strings.',
       'Try one note around the cycle of fourths: C, F, B♭, E♭ and so on.'
     ],
-    defaults: { frets: 12, naturals: false, strings: [0, 1, 2, 3, 4, 5] },
+    defaults: () => ({ frets: 12, naturals: false, strings: allStrings() }),
     fastMs: 14000,
     autoPlay: false,
     advanceMs: 1400,
@@ -131,14 +133,16 @@
     },
     options(c, set) {
       return h('div', { class: 'opts' },
-D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`, sub: T.STRING_NAMES[s] })), c.strings, v => set({ strings: v })),
+D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: GT.stringNames()[s] })), c.strings, v => set({ strings: v })),
         D.field('Frets', GT.segmented('Frets', upTo([5, 12, 15]), c.frets, v => set({ frets: v }))),
         D.field('Notes', GT.segmented('Notes', [[true, 'Natural notes'], [false, 'All notes']], c.naturals, v => set({ naturals: v }))));
     }
   });
 
   // ---------- read the staff ----------
-  // A note on the treble staff, written as guitar music is: an octave above the sound. Tap one place that plays it.
+  // A note on the staff, written as guitar and bass music is: an octave above the sound. Tap one place that plays it.
+  // The guitar site has the treble staff, with E4 on its bottom line. The bass site has the bass staff, with G2 there.
+  const onBass = GT.instrument === 'bass', Music = onBass ? 'Bass' : 'Guitar';
   const LETTERS = 'CDEFGAB';
   const octaveName = midi => `${T.PC_PLAIN[T.mod(midi)]}${Math.floor(midi / 12) - 1}`;
   function staff(midi) {
@@ -149,15 +153,15 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
     svg.setAttribute('class', 'staff');
     const written = midi + 12, name = T.PC_PLAIN[T.mod(written)];
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', `The note ${name} on the treble staff`);
-    // Step 0 is E4, the bottom line. Each step is a line or a space.
-    const step = LETTERS.indexOf(name[0]) + 7 * (Math.floor(written / 12) - 1) - (2 + 7 * 4);
+    svg.setAttribute('aria-label', `The note ${name} on the ${onBass ? 'bass' : 'treble'} staff`);
+    // Step 0 is the bottom line: E4, or G2 on the bass staff. Each step is a line or a space.
+    const step = LETTERS.indexOf(name[0]) + 7 * (Math.floor(written / 12) - 1) - (onBass ? 4 + 7 * 2 : 2 + 7 * 4);
     const y = s => 98 - s * 5, x = 128;
     for (let s = 0; s <= 8; s += 2) el('line', { x1: 8, x2: 192, y1: y(s), y2: y(s), class: 'staff-line' });
     // Ledger lines above and below the staff.
     for (let s = -2; s >= step; s -= 2) el('line', { x1: x - 13, x2: x + 13, y1: y(s), y2: y(s), class: 'staff-line' });
     for (let s = 10; s <= step; s += 2) el('line', { x1: x - 13, x2: x + 13, y1: y(s), y2: y(s), class: 'staff-line' });
-    el('text', { x: 12, y: 108, class: 'staff-clef' }).textContent = '𝄞';
+    el('text', { x: 12, y: onBass ? 90 : 108, class: 'staff-clef' + (onBass ? ' staff-clef-bass' : '') }).textContent = onBass ? '𝄢' : '𝄞';
     if (name.length > 1) el('text', { x: x - 21, y: y(step) + 5, class: 'staff-acc', 'text-anchor': 'middle' }).textContent = name.slice(1);
     el('ellipse', { cx: x, cy: y(step), rx: 6.6, ry: 4.9, transform: `rotate(-20 ${x} ${y(step)})`, class: 'staff-note' });
     return svg;
@@ -166,13 +170,15 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
     id: 'neck-staff', track: 'neck',
     title: 'Read the staff',
     blurb: 'A note on the staff. Tap where you play it on the neck.',
-    hint: 'Guitar music sounds an octave lower than written: the bottom line, E, is the open D string up two frets.',
+    hint: onBass ? 'Bass music sounds an octave lower than written: the bottom line, G, is the low E string at fret 3.' : 'Guitar music sounds an octave lower than written: the bottom line, E, is the open D string up two frets.',
     help: [
-      'A note appears on the treble staff. Tap one place on the neck that plays it, in the same octave. Guitar music is written an octave higher than it sounds, so the open low E string sits three ledger lines below the staff.',
+      onBass ? 'A note appears on the bass staff. Tap one place on the neck that plays it, in the same octave. Bass music is written an octave higher than it sounds, so the open low E string sits on the first ledger line below the staff.'
+        : 'A note appears on the treble staff. Tap one place on the neck that plays it, in the same octave. Guitar music is written an octave higher than it sounds, so the open low E string sits three ledger lines below the staff.',
       'Start in the first position, frets 0 to 4, with natural notes. Most beginner music stays there. Options let you use some of the strings only.',
-      'Landmarks: the bottom line E is the D string at fret 2, the top line F is the high e string at fret 1, and the middle line B is the open B string.'
+      onBass ? 'Landmarks: the bottom line G is the E string at fret 3, the middle line D is the open D string, and the top line A is the G string at fret 2.'
+        : 'Landmarks: the bottom line E is the D string at fret 2, the top line F is the high e string at fret 1, and the middle line B is the open B string.'
     ],
-    defaults: { frets: 4, naturals: true, strings: [0, 1, 2, 3, 4, 5] },
+    defaults: () => ({ frets: 4, naturals: true, strings: allStrings() }),
     fastMs: 4000,
     autoPlay: false,
     pool(c) {
@@ -197,7 +203,7 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
     check: (q, v) => v === 'right',
     feedback(q, v, correct, ui) {
       const t = GT.openStrings(), places = [];
-      for (let s = 0; s < 6; s++) for (let f = 0; f <= Math.max(ui.config.frets, 12); f++) if (t[s] + f === q.midi) places.push({ string: s, fret: f, kind: 'correct', label: T.PC_PLAIN[T.mod(q.midi)] });
+      for (let s = 0; s < t.length; s++) for (let f = 0; f <= Math.max(ui.config.frets, 12); f++) if (t[s] + f === q.midi) places.push({ string: s, fret: f, kind: 'correct', label: T.PC_PLAIN[T.mod(q.midi)] });
       const markers = places.concat(q.tap && !correct ? [{ string: q.tap.string, fret: q.tap.fret, kind: 'wrong', label: T.PC_PLAIN[T.mod(q.tap.midi)] }] : []);
       ui.board.replaceChildren(staff(q.midi), ui.neck(markers, { from: 0, to: Math.max(ui.config.frets, ...places.map(p => p.fret)), label: `Every place of ${octaveName(q.midi)}` }));
       return { text: correct ? `Right: ${octaveName(q.midi)}. The green dots are the other places of the same note.`
@@ -205,7 +211,7 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
     },
     options(c, set) {
       return h('div', { class: 'opts' },
-D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`, sub: T.STRING_NAMES[s] })), c.strings, v => set({ strings: v })),
+D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: GT.stringNames()[s] })), c.strings, v => set({ strings: v })),
         D.field('Frets', GT.segmented('Frets', upTo([4, 7, 12]), c.frets, v => set({ frets: v }))),
         D.field('Notes', GT.segmented('Notes', [[true, 'Natural notes'], [false, 'All notes']], c.naturals, v => set({ naturals: v }))));
     }
@@ -226,12 +232,12 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
   const an = name => `${/^[AEF]/.test(name) ? 'an' : 'a'} ${name}`;
   const pitchesOf = (pc, frets) => {
     const t = GT.openStrings(), out = new Set();
-    for (let s = 0; s < 6; s++) for (let f = 0; f <= frets; f++) if (T.mod(t[s] + f) === pc) out.add(t[s] + f);
+    for (let s = 0; s < t.length; s++) for (let f = 0; f <= frets; f++) if (T.mod(t[s] + f) === pc) out.add(t[s] + f);
     return [...out].sort((a, b) => a - b);
   };
   const pitchPlaces = (midi, frets) => {
     const t = GT.openStrings(), out = [];
-    for (let s = 0; s < 6; s++) for (let f = 0; f <= frets; f++) if (t[s] + f === midi) out.push({ string: s, fret: f });
+    for (let s = 0; s < t.length; s++) for (let f = 0; f <= frets; f++) if (t[s] + f === midi) out.push({ string: s, fret: f });
     return out;
   };
   // The listening state lives as long as the drill page: the microphone stays on from one question to the next.
@@ -259,7 +265,7 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
     // electric guitar that is not plugged in.
     if (rms > Math.max(0.0015, ear.floor * 1.8)) { ear.fresh = true; ear.run = []; ear.floor = rms; }
     else ear.floor = Math.min(ear.floor, rms);
-    const f = T.pitchOf(buf, rate);
+    const f = T.pitchOf(buf, rate, GT.hearing().lowest);
     if (!f) { ear.run = []; v.hold(0); return; }
     const midi = Math.round(69 + 12 * Math.log2(f / GT.a4()));
     ear.run.push(midi);
@@ -282,15 +288,15 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
   const PLAY = {
     id: 'neck-play', track: 'neck',
     title: 'Play the note',
-    blurb: 'The page asks for a note. Play it on your guitar, and the microphone checks it.',
+    blurb: `The page asks for a note. Play it on your ${GT.instrument}, and the microphone checks it.`,
     hint: 'Play one note and let it ring.',
     help: [
       'The microphone hears the pitch you play. It cannot tell which string you used, so every place with the right pitch counts. After each answer the neck shows every place of that pitch.',
-      'Any octave: play the named note anywhere. Every octave: play each one in the fret range, best from low to high; the page ticks each one it hears. Staff: play the exact note on the staff. Guitar music sounds an octave lower than it is written.',
+      'Any octave: play the named note anywhere. Every octave: play each one in the fret range, best from low to high; the page ticks each one it hears. Staff: play the exact note on the staff. ' + Music + ' music sounds an octave lower than it is written.',
       'String: the page names a note and a string, for example A on the 6th string. Find the note on that string and play it. Choose the strings in Options. The page checks the pitch, so the same pitch on another string also counts: play it on the named string to learn that string.',
-      'Use a quiet room and hold the phone near the guitar. With a guitar plugged into a sound card, choose the card in the Input list, which shows after Start listening when the device has more than one input. The page plays no sound while it listens, and it asks for the microphone at the first question.'
+      `Use a quiet room and hold the phone near the ${GT.instrument}. With a ${GT.instrument} plugged into a sound card, choose the card in the Input list, which shows after Start listening when the device has more than one input. The page plays no sound while it listens, and it asks for the microphone at the first question.`
     ],
-    defaults: { mode: 'any', frets: 12, naturals: true, strings: [0, 1, 2, 3, 4, 5] },
+    defaults: () => ({ mode: 'any', frets: 12, naturals: true, strings: allStrings() }),
     statsKey: c => c.mode,
     fastMs: c => c.mode === 'octaves' ? 15000 : c.mode === 'staff' ? 5000 : c.mode === 'string' ? 4500 : 3500,
     autoPlay: false,
@@ -301,7 +307,7 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
       if (c.mode === 'string') return c.strings.flatMap(s => pcs.filter(pc => onString(s, pc, c.frets).length).map(pc => `${s}:${pc}`));
       if (c.mode !== 'staff') return pcs.map(String);
       const t = GT.openStrings(), out = new Set();
-      for (let s = 0; s < 6; s++) for (let f = 0; f <= c.frets; f++) if (pcs.includes(T.mod(t[s] + f))) out.add(String(t[s] + f));
+      for (let s = 0; s < t.length; s++) for (let f = 0; f <= c.frets; f++) if (pcs.includes(T.mod(t[s] + f))) out.add(String(t[s] + f));
       return [...out];
     },
     // A pitch class (0 to 11), from the staff an exact pitch (a MIDI number, 40 or more), or a string and a pitch class.
@@ -333,14 +339,14 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
       // Another input: listen again, to the new one.
       const input = GT.micPicker(async () => {
         if (!ear.on) return;
-        try { if (await A.listen(hear)) { say.textContent = 'Listening.'; input.fill(); } }
+        try { if (await A.listen(hear, GT.hearing().samples)) { say.textContent = 'Listening.'; input.fill(); } }
         catch (e) { ear.on = false; ear.restart(); say.textContent = GT.micError(e); }
       });
       const startBtn = h('button', { type: 'button', class: 'btn btn-primary btn-big', onclick: async () => {
         startBtn.disabled = true;
         say.textContent = 'Waiting for the microphone…';
         try {
-          if (!await A.listen(hear)) return;
+          if (!await A.listen(hear, GT.hearing().samples)) return;
           ear.on = true;
           startBtn.remove();
           input.fill();
@@ -414,7 +420,7 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
     options(c, set) {
       return h('div', { class: 'opts' },
         D.field('Mode', GT.segmented('Mode', PLAY_MODES, c.mode, v => set({ mode: v }))),
-        c.mode === 'string' ? D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`, sub: T.PC_PLAIN[T.mod(GT.tuning()[s])] })), c.strings, v => set({ strings: v })) : null,
+        c.mode === 'string' ? D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: GT.stringNames()[s] })), c.strings, v => set({ strings: v })) : null,
         D.field('Frets', GT.segmented('Frets', upTo([4, 7, 12]), c.frets, v => set({ frets: v }))),
         D.field('Notes', GT.segmented('Notes', [[true, 'Natural notes'], [false, 'All notes']], c.naturals, v => set({ naturals: v }))));
     }
@@ -464,7 +470,7 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
     feedback(q, v, correct, ui) {
       const t = GT.openStrings(), rootName = T.PC_PLAIN[T.mod(q.root)];
       const markers = [{ string: q.string, fret: q.fret, kind: 'root', label: '1' }];
-      for (let s = 0; s < 6; s++) for (let f = q.from; f <= q.to; f++) {
+      for (let s = 0; s < t.length; s++) for (let f = q.from; f <= q.to; f++) {
         if (s === q.string && f === q.fret) continue;
         if (T.mod(t[s] + f - q.root) === T.mod(q.semi)) markers.push({ string: s, fret: f, kind: 'correct', label: q.label === '8' ? '1' : q.label });
       }
@@ -481,7 +487,7 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
       return h('div', { class: 'opts' },
         D.field('Quick sets', h('div', { class: 'chips' }, PRESETS.map(([list, label]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(list === c.set.join(' ')), onclick: () => set({ set: list.split(' ') }) }, label)))),
         D.pickset('Degrees', DEGREES.map(d => ({ value: d, main: d, sub: DEGREE_NAMES[d] })), c.set, v => set({ set: v })),
-        D.pickset('Root on string', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: ord(s), sub: T.STRING_NAMES[s] })), c.strings, v => set({ strings: v })));
+        D.pickset('Root on string', highFirst().map(s => ({ value: s, main: ord(s), sub: GT.stringNames()[s] })), c.strings, v => set({ strings: v })));
     }
   });
 
@@ -505,7 +511,7 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
       const [quality, inv, setId] = item.split(':');
       const rootName = NOTE_ROOTS[randInt(0, 11)];
       const voicings = T.triadVoicings(rootName, quality, setId, GT.openStrings(), 15)[Number(inv)];
-      return { quality, inversion: Number(inv), setId, rootName, voicings, set: T.TRIAD_SETS.find(s => s.id === setId).strings, picked: {} };
+      return { quality, inversion: Number(inv), setId, rootName, voicings, set: T.triadSets(GT.tuning()).find(s => s.id === setId).strings, picked: {} };
     },
     render(q, ui) {
       const chord = T.chordById(q.quality);
@@ -545,11 +551,21 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
       return h('div', { class: 'opts' },
         D.pickset('Quality', ['major', 'minor', 'dim', 'aug'].map(id => ({ value: id, main: T.chordById(id).name })), c.qualities, v => set({ qualities: v })),
         D.pickset('Inversions', [0, 1, 2].map(i => ({ value: i, main: T.INVERSIONS[i] })), c.inversions, v => set({ inversions: v })),
-        D.pickset('String sets', T.TRIAD_SETS.map(s => ({ value: s.id, main: s.id.split('').reverse().join('–'), sub: s.name.replace(/^Strings [^(]+/, '') })), c.sets, v => set({ sets: v })));
+        D.pickset('String sets', T.triadSets(GT.tuning()).map(s => ({ value: s.id, main: s.id.split('').reverse().join('–'), sub: s.name.replace(/^Strings [^(]+/, '') })), c.sets, v => set({ sets: v })));
     }
   });
 
   // ---------- CAGED ----------
+  // The drill works on the six strings that the shapes are written for, in standard tuning. On a guitar with seven
+  // strings they are its six high strings: a place moves up by the extra string when it is drawn, and the extra
+  // string gets an ×.
+  const ord6 = s => FB.ordinal(6 - s);
+  const moved = p => Object.assign({}, p, { string: p.string + GT.extraStrings() });
+  function sixNeck(ui, markers, o) {
+    const extra = GT.extraStrings(), on = list => list && list.map(x => Object.assign({}, x, { points: x.points.map(moved) }));
+    return ui.neck(markers.map(moved), Object.assign({}, o, { tuning: GT.standard(), capo: 0, links: on(o.links), regions: on(o.regions),
+      muted: extra ? Array.from({ length: extra }, (_, s) => s).concat((o.muted || []).map(s => s + extra)) : o.muted }));
+  }
   // Strings that carry the root in each CAGED shape, from the shape data.
   function rootStrings(quality, shapeLetter) {
     const s = T.CAGED[quality].find(x => x.shape === shapeLetter);
@@ -574,7 +590,7 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
     return { regions, links, ring: (s, f) => shared.has(`${s}:${f}`) };
   }
   D.add({
-    id: 'neck-caged', track: 'neck',
+    id: 'neck-caged', track: 'neck', only: 'guitar',
     title: 'CAGED shapes',
     blurb: 'Name a shape on the neck, or the two shapes that grow from a root.',
     hint: 'Look where the roots sit inside the shape.',
@@ -588,7 +604,7 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
     autoPlay: false,
     statsKey: c => `${c.mode}:${c.quality}`,
     pool: c => c.mode === 'name' ? ['C', 'A', 'G', 'E', 'D'] : ['0', '1', '2', '3', '4', '5'],
-    itemName: (item, c) => c.mode === 'name' ? `${item} shape` : `Root on ${ord(Number(item))}`,
+    itemName: (item, c) => c.mode === 'name' ? `${item} shape` : `Root on ${ord6(Number(item))}`,
     make(item, c) {
       const rootName = NOTE_ROOTS[randInt(0, 11)];
       if (c.mode === 'name') {
@@ -607,20 +623,20 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
         ui.sub(`${q.rootName} ${q.quality}.`);
         const markers = q.shape.frets.map((f, i) => f === null ? null : (() => { const t = tones.find(x => x.pc === T.mod(T.STANDARD[i] + f)); return { string: i, fret: f, kind: FB.degreeKind(t.label), label: t.label }; })()).filter(Boolean);
         // The shape is on the neck from the start, so a light on its notes gives nothing away.
-        ui.actions([['▶ Strum', () => FB.sound(ui.board, q.shape.frets.map((f, i) => f === null ? null : { string: i, fret: f, midi: T.STANDARD[i] + f }).filter(Boolean))]]);
+        ui.actions([['▶ Strum', () => FB.sound(ui.board, q.shape.frets.map((f, i) => f === null ? null : { string: i + GT.extraStrings(), fret: f, midi: T.STANDARD[i] + f }).filter(Boolean))]]);
         const win = ui.narrow() ? { from: Math.max(0, q.shape.low - 1), to: Math.max(q.shape.low - 1, 0) + 5 } : { from: 0, to: 15 };
         q.win = win; q.markers = markers;
         // Lines join the notes, so the shape reads as one figure. The lane under the neck waits for the answer's letters.
-        ui.board.replaceChildren(ui.neck(markers, Object.assign({}, win, { tuning: T.STANDARD, capo: 0, lane: true, links: [{ points: placesOf(q.shape.frets), cls: 'is-shape' }], muted: q.shape.frets.map((f, i) => f === null ? i : null).filter(i => i !== null), label: 'A CAGED shape' })));
+        ui.board.replaceChildren(sixNeck(ui, markers, Object.assign({}, win, { lane: true, links: [{ points: placesOf(q.shape.frets), cls: 'is-shape' }], muted: q.shape.frets.map((f, i) => f === null ? i : null).filter(i => i !== null), label: 'A CAGED shape' })));
         ui.choices(['C', 'A', 'G', 'E', 'D'].map(l => ({ value: l, main: l, sub: `${l} shape` })));
         return;
       }
-      ui.title(`Root on the ${ord(q.string)} string: which two shapes?`);
+      ui.title(`Root on the ${ord6(q.string)} string: which two shapes?`);
       ui.sub(`${q.rootName} ${q.quality}. Pick two.`);
       ui.actions([]);
       ui.noChoices();
       const win = ui.narrow() ? { from: Math.max(0, q.fret - 2), to: Math.max(0, q.fret - 2) + 5 } : { from: 0, to: 15 };
-      ui.board.replaceChildren(ui.neck([{ string: q.string, fret: q.fret, kind: 'root', label: q.rootName }], Object.assign(win, { tuning: T.STANDARD, capo: 0, label: 'The root' })));
+      ui.board.replaceChildren(sixNeck(ui, [{ string: q.string, fret: q.fret, kind: 'root', label: q.rootName }], Object.assign(win, { label: 'The root' })));
       const row = h('div', { class: 'answers' });
       const draw = () => row.replaceChildren(...['C', 'A', 'G', 'E', 'D'].map((l, i) => h('button', { type: 'button', class: 'answer', 'aria-pressed': String(q.picked.includes(l)), onclick: () => toggle(l) }, h('b', null, l), h('span', null, 'shape'), h('span', { class: 'kbd', 'aria-hidden': 'true' }, D.KEYS[i]))));
       const toggle = l => {
@@ -637,11 +653,11 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
     check: (q, v) => q.mode === 'name' ? v === q.letter : v === q.expected.slice().sort().join(','),
     feedback(q, v, correct, ui) {
       if (q.mode === 'name') {
-        const strings = andList(rootStrings(q.quality, q.letter).map(s => ord(s)));
+        const strings = andList(rootStrings(q.quality, q.letter).map(s => ord6(s)));
         // The answer on the same neck: the shape's outline and the shapes before and after it.
         const pic = cagedPicture(q.rootName, q.quality, [q.shape]);
         const markers = q.markers.map(m => Object.assign({}, m, { ring: pic.ring(m.string, m.fret) }));
-        ui.board.replaceChildren(ui.neck(markers, Object.assign({}, q.win, { tuning: T.STANDARD, capo: 0, lane: true, regions: pic.regions, links: pic.links, muted: q.shape.frets.map((f, i) => f === null ? i : null).filter(i => i !== null), label: 'The shape and its neighbors' })));
+        ui.board.replaceChildren(sixNeck(ui, markers, Object.assign({}, q.win, { lane: true, regions: pic.regions, links: pic.links, muted: q.shape.frets.map((f, i) => f === null ? i : null).filter(i => i !== null), label: 'The shape and its neighbors' })));
         const near = pic.regions.filter(r => r.cls.startsWith('is-near')).map(r => r.label);
         return {
           title: `${q.letter} shape`,
@@ -664,9 +680,9 @@ D.pickset('Strings', [5, 4, 3, 2, 1, 0].map(s => ({ value: s, main: `${ord(s)}`,
           markers.push({ string: s, fret: f, kind: FB.degreeKind(t.label), label: t.label, ring: pic.ring(s, f) });
         });
         const lo = Math.min(...both.map(b => b.low)), hi = Math.max(...both.map(b => b.high));
-        visual = ui.neck(markers, { from: Math.max(0, lo - 1), to: Math.min(17, Math.max(hi + 1, lo + 5)), tuning: T.STANDARD, capo: 0, turn: false, regions: pic.regions, links: pic.links, label: 'The two shapes from this root' });
+        visual = sixNeck(ui, markers, { from: Math.max(0, lo - 1), to: Math.min(17, Math.max(hi + 1, lo + 5)), turn: false, regions: pic.regions, links: pic.links, label: 'The two shapes from this root' });
       }
-      return { title: `${q.expected.join(' and ')} shapes`, text: `From a root on the ${ord(q.string)} string, ${q.rootName} at fret ${q.fret}. The two shapes overlap where they share notes.`, visual, actions: [['Open in Library', () => GT.go(`library/chords/${q.quality}/${GT.rootSlug(q.rootName)}`)]] };
+      return { title: `${q.expected.join(' and ')} shapes`, text: `From a root on the ${ord6(q.string)} string, ${q.rootName} at fret ${q.fret}. The two shapes overlap where they share notes.`, visual, actions: [['Open in Library', () => GT.go(`library/chords/${q.quality}/${GT.rootSlug(q.rootName)}`)]] };
     },
     options(c, set) {
       return h('div', { class: 'opts' },

@@ -22,4 +22,43 @@ const player = read('js/player.js');
 assert.ok(player.includes("'yt-dlp --ignore-config --no-cookies --no-cookies-from-browser'"), 'the yt-dlp command starts with the options that keep cookies out'); checks++;
 assert.ok(!/--cookies(-from-browser)?[ '=]/.test(player.replace(/--no-cookies(-from-browser)?/g, '')), 'no option gives yt-dlp cookies'); checks++;
 
+// The bass site: tools/bass-site.js makes it from a copy of the files. The repo itself keeps the guitar site.
+{
+  const os = require('os'), { execFileSync, spawnSync } = require('child_process');
+  const root = path.join(__dirname, '..'), script = path.join(root, 'tools', 'bass-site.js');
+  const list = [...files.matchAll(/'([^']+)'/g)].map(m => m[1]).filter(f => f !== './');
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'bass-site-'));
+  try {
+    for (const f of list) { fs.mkdirSync(path.dirname(path.join(copy, f)), { recursive: true }); fs.copyFileSync(path.join(root, f), path.join(copy, f)); }
+    const before = read('index.html') + read('manifest.webmanifest');
+    execFileSync('node', [script, copy], { stdio: 'pipe' });
+    const page = fs.readFileSync(path.join(copy, 'index.html'), 'utf8'), manifest = JSON.parse(fs.readFileSync(path.join(copy, 'manifest.webmanifest'), 'utf8'));
+    assert.match(page, /<html lang="en" data-instrument="bass">/, 'the bass start file has the mark that the scripts read'); checks++;
+    assert.match(page, /<title>Bass Trainer<\/title>/, 'the bass start file has the bass title'); checks++;
+    assert.ok(!/guitar/i.test(page.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<!--[\s\S]*?-->/g, '')), 'the bass start file does not say guitar'); checks++;
+    assert.match(page, /property="og:url" content="https:\/\/bass\.ivnv\.dev\/"/, 'the link preview has the bass address'); checks++;
+    assert.strictEqual(manifest.name, 'Bass Trainer'); checks++;
+    assert.ok(!/guitar/i.test(JSON.stringify(manifest)), 'the bass manifest does not say guitar'); checks++;
+    assert.strictEqual(manifest.icons.length, JSON.parse(read('manifest.webmanifest')).icons.length, 'the bass manifest keeps the icon list'); checks++;
+    assert.strictEqual(read('index.html') + read('manifest.webmanifest'), before, 'the files of the repo stay as they are'); checks++;
+    for (const f of list) { assert.ok(fs.existsSync(path.join(copy, f)), `${f} of FILES is in the bass copy`); checks++; }
+    // The bass icons take the names of the guitar icons, and the top bar has the bass mark.
+    for (const f of ['icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) {
+      assert.ok(list.includes(f), `${f} is in FILES of sw.js`); checks++;
+      assert.ok(fs.readFileSync(path.join(copy, f)).equals(fs.readFileSync(path.join(root, 'tools', 'bass', f))), `${f} of the bass copy is the bass icon`); checks++;
+      assert.ok(!fs.readFileSync(path.join(root, f)).equals(fs.readFileSync(path.join(root, 'tools', 'bass', f))), `${f} of the repo is the guitar icon`); checks++;
+    }
+    assert.strictEqual((page.match(/<svg class="brand-mark"/g) || []).length, 1, 'one brand mark in the bass start file'); checks++;
+    assert.ok(page.includes(fs.readFileSync(path.join(root, 'tools', 'bass', 'brand-mark.svg'), 'utf8').trim()), 'the top bar of the bass site has the bass mark'); checks++;
+    assert.ok(!read('index.html').includes('M130 132V414'), 'the top bar of the repo has the guitar mark'); checks++;
+    // A second run finds no guitar texts, and says so: it must not pass in silence.
+    assert.notStrictEqual(spawnSync('node', [script, copy], { stdio: 'pipe' }).status, 0, 'a second run on the same copy is an error'); checks++;
+    assert.notStrictEqual(spawnSync('node', [script], { stdio: 'pipe' }).status, 0, 'a run without a folder is an error'); checks++;
+    assert.strictEqual(read('index.html') + read('manifest.webmanifest'), before, 'a run without a folder changes nothing'); checks++;
+  } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+}
+// The scripts read the instrument from the mark, and the repo files carry no mark: they are the guitar site.
+assert.ok(!read('index.html').includes('data-instrument'), 'index.html of the repo has no instrument mark'); checks++;
+assert.ok(read('js/core.js').includes("document.documentElement.dataset.instrument === 'bass'"), 'core.js reads the mark'); checks++;
+
 console.log(`site: ${checks} checks passed`);

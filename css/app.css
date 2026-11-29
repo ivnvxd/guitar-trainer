@@ -995,7 +995,7 @@ input.bpm:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px;
 @media (hover: none) and (pointer: coarse) { .drill-keys, .kbd, .mouse-only { display: none; } }
 
 /* Settings: one note picker for each string of a custom tuning, low string first. */
-.tuning-edit { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.tuning-edit { display: grid; grid-template-columns: repeat(var(--strings, 6), minmax(0, 1fr)); gap: 6px; }
 .tuning-edit label { display: grid; gap: 2px; justify-items: center; }
 .tuning-edit select { width: 100%; min-width: 0; padding-left: 4px; padding-right: 4px; }
 /* The smallest phones: the choices and the start of the neck share the first screen. The subtitle goes and the
@@ -1096,6 +1096,8 @@ input.bpm:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px;
 .staff { display: block; width: 100%; max-width: 260px; height: auto; margin: 0 auto 6px; }
 .staff-line { stroke: var(--text); stroke-width: 1.2; opacity: .75; }
 .staff-clef { fill: var(--text); font-size: 64px; font-family: "Noto Music", "Bravura", "Apple Symbols", "Segoe UI Symbol", serif; }
+/* The bass clef is a smaller sign than the treble clef: its two dots sit around the fourth line. */
+.staff-clef-bass { font-size: 44px; }
 .staff-acc { fill: var(--text); font-size: 17px; font-weight: 700; }
 .staff-note { fill: var(--text); }
 
@@ -1121,7 +1123,7 @@ input.bpm:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px;
 .tuner-level { width: min(240px, 80%); height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .tuner-level i { display: block; height: 100%; width: 0; background: var(--muted); transition: width .09s linear; }
 .tuner.is-on .tuner-level i { background: var(--accent); }
-.tuner-strings { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.tuner-strings { display: grid; grid-template-columns: repeat(var(--strings, 6), minmax(0, 1fr)); gap: 6px; width: 100%; }
 .tuner-string { position: relative; display: grid; justify-items: center; gap: 1px; padding: 7px 2px 8px; border-radius: var(--radius-sm); border: 1px solid transparent; background: var(--surface-2); color: var(--text); cursor: pointer; transition: border-color .15s, background-color .15s; }
 .tuner-string small { font-size: 12px; color: var(--faint); font-weight: 600; }
 .tuner-string b { font-size: 20px; line-height: 1.1; }
@@ -1252,9 +1254,12 @@ input.bpm:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px;
 .strum-cell { display: grid; justify-items: center; gap: 2px; padding: 4px 0 6px; border-radius: 8px; transition: background-color .08s; }
 button.strum-cell { font: inherit; color: inherit; background: none; border: 0; margin: 0; cursor: pointer; touch-action: manipulation; }
 button.strum-cell:hover { background: var(--surface-2); }
-.stroke-tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
+.stroke-tools { display: grid; grid-template-columns: repeat(var(--tools, 5), minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
 .stroke-tool { display: grid; justify-items: center; gap: 0; padding: 5px 2px 6px; border-radius: var(--radius-sm); border: 1px solid transparent; background: var(--surface-2); color: var(--muted); font: 600 12.5px/1.2 var(--font); cursor: pointer; touch-action: manipulation; }
 .stroke-tool b { font-size: 18px; line-height: 1.1; color: var(--text); }
+/* Six tools in a row, on the bass site: smaller words, so they fit a phone of 320 px. */
+.stroke-tools.is-many { gap: 4px; }
+.stroke-tools.is-many .stroke-tool { font-size: 11px; padding-left: 0; padding-right: 0; }
 .stroke-tool.is-chuck b { color: var(--seventh); } .stroke-tool.is-bass b { color: var(--root); } .stroke-tool.is-accent b { color: var(--accent); } .stroke-tool.is-miss b { color: var(--line-hover); }
 .stroke-tool[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft-2); color: var(--text); }
 .strum-cell.is-beat { box-shadow: inset 1px 0 0 var(--line); }

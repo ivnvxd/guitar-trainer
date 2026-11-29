@@ -7,8 +7,8 @@
   const P = GT.progress, A = GT.audio;
 
   const TRACKS = [
-    { id: 'ear', name: 'Ear', short: 'Ear', intro: 'Hear it, name it, find it on the guitar.' },
-    { id: 'neck', name: 'Neck', short: 'Neck', intro: 'Find notes, triads and shapes without counting frets.' },
+    { id: 'ear', name: 'Ear', short: 'Ear', intro: `Hear it, name it, find it on the ${GT.instrument}.` },
+    { id: 'neck', name: 'Neck', short: 'Neck', intro: GT.instrument === 'bass' ? 'Find notes and chord tones without counting frets.' : 'Find notes, triads and shapes without counting frets.' },
     { id: 'keys', name: 'Keys and progressions', short: 'Keys', intro: 'Recall keys and chord numbers without working them out.' },
     { id: 'rhythm', name: 'Rhythm', short: 'Rhythm', intro: 'Hear a rhythm and name it, tap it in time, and keep the beat without the click.' }
   ];
@@ -23,7 +23,8 @@
   GT.trainNav = trainNav;
   const list = [];
   const byId = {};
-  const drills = { add(def) { list.push(def); byId[def.id] = def; }, list, byId };
+  // A drill with only: 'guitar' is for the guitar site. The bass site does not have it.
+  const drills = { add(def) { if (def.only && def.only !== GT.instrument) return; list.push(def); byId[def.id] = def; }, list, byId };
   const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
   // Small line icons, drawn in the current text color.
   const ICONS = {
@@ -139,11 +140,13 @@
   // ---------- configuration ----------
   // A drill with stages keeps the items you practice in config.set, and the automatic mode adds to it.
   // Before, that mode counted stages in 'stage.<id>'. The count becomes the set once, so nothing you unlocked is lost.
+  // The start values of a drill. A drill that asks about strings gives them as a function, for the strings in use.
+  const defaultsOf = d => typeof d.defaults === 'function' ? d.defaults() : d.defaults;
   function loadConfig(d) {
-    const saved = store.get('config.' + d.id, {});
-    const config = Object.assign({}, d.defaults, saved);
+    const saved = store.get('config.' + GT.progressId(d.id), {});
+    const config = Object.assign({}, defaultsOf(d), saved);
     if (d.stages && !saved.grows) {
-      const stage = store.get('stage.' + d.id, 0);
+      const stage = store.get('stage.' + GT.progressId(d.id), 0);
       if (config.auto) config.set = d.stages.slice(0, stage + 1).flat();
       config.grows = true;
       if (stage || Object.keys(saved).length) saveConfig(d, config);
@@ -158,8 +161,9 @@
     }
     return [];
   }
-  function saveConfig(d, config) { store.set('config.' + d.id, config); }
-  const statsId = (d, config) => d.statsKey ? `${d.id}:${d.statsKey(config)}` : d.id;
+  function saveConfig(d, config) { store.set('config.' + GT.progressId(d.id), config); }
+  // The neck drills keep their data for each string count: GT.progressId puts the count into the name.
+  const statsId = (d, config) => GT.progressId(d.statsKey ? `${d.id}:${d.statsKey(config)}` : d.id);
 
   // ---------- runner ----------
   function run(main, d) {
@@ -599,7 +603,8 @@
     const chips = items => h('div', { class: 'chips' }, items.map(([title, href]) => h('button', { type: 'button', class: 'chip', disabled: full, onclick: () => add(title, href) }, title)));
     // The pages of the Library and of Tools that you looked at, each in the state you left it.
     const seen = Object.values(GT.library.last()).filter(Boolean).map(x => [x.title, '#/' + x.href.replace(/^library\/(fit|changes|rhythm)/, 'tools/$1')]);
-    const example = [['A minor pentatonic, position 1', '#/library/scales/minor-pentatonic/a/position-1'], ['One-minute changes', '#/tools/minute'], ['Intervals by ear', '#/train/ear-intervals']];
+    const bass = GT.instrument === 'bass';
+    const example = [['A minor pentatonic, position 1', '#/library/scales/minor-pentatonic/a/position-1'], bass ? ['Name the note', '#/train/neck-notes'] : ['One-minute changes', '#/tools/minute'], ['Intervals by ear', '#/train/ear-intervals']];
     main.append(trainNav('routine'),
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Routine'), h('p', null, 'Your own practice plan: a few steps, each with its minutes. Start opens the first step, and a bar at the bottom of the screen counts its time. Two notes sound when the time is over.'))),
       steps.length ? h('div', { class: 'routine' },
@@ -617,7 +622,7 @@
           h('button', { type: 'button', class: 'btn btn-primary', onclick: () => save(example.map(([title, href]) => ({ title, href, min: 5 }))) }, 'Start from an example')),
       h('section', { class: 'today-section' }, h('h2', null, 'Add a step'), h('p', { class: 'track-intro' }, full ? 'Twelve steps is the most. Remove one to add another.' : 'A tap adds a step of 5 minutes. On a page of the Library or of Tools, the share button has "Add to my routine" too: it keeps the page as you see it.'),
         seen.length ? h('div', { class: 'routine-group' }, h('h3', null, 'Pages you looked at'), chips(seen)) : null,
-        h('div', { class: 'routine-group' }, h('h3', null, 'Tools'), chips([['One-minute changes', '#/tools/minute'], ['Strumming and counting', '#/tools/rhythm'], ['Slow down', '#/tools/play'], ['Metronome', '#/tools/metronome'], ['Tuner', '#/tools/tune']])),
+        h('div', { class: 'routine-group' }, h('h3', null, 'Tools'), chips((bass ? [['Scales for chords', '#/tools/fit'], ['Counting and grooves', '#/tools/rhythm']] : [['One-minute changes', '#/tools/minute'], ['Strumming and counting', '#/tools/rhythm']]).concat([['Slow down', '#/tools/play'], ['Metronome', '#/tools/metronome'], ['Tuner', '#/tools/tune']]))),
         TRACKS.map(t => h('div', { class: 'routine-group' }, h('h3', null, `Drills: ${t.name.toLowerCase()}`), chips(list.filter(d => d.track === t.id).map(d => [d.title, '#/train/' + d.id]))))));
   }
 
@@ -657,5 +662,5 @@
           : `Your set has all the ${noun} of this drill.`)];
   }
 
-  GT.drills = Object.assign(drills, { pickset, field, autoRow, nextGroup, statsId, loadConfig, TRACKS, KEYS, icon });
+  GT.drills = Object.assign(drills, { pickset, field, autoRow, nextGroup, statsId, loadConfig, defaultsOf, TRACKS, KEYS, icon });
 })(window);

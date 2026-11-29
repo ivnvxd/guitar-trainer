@@ -176,7 +176,7 @@
     // Strings: thicker toward the low E, so you see which side is which.
     for (let s = 0; s < strings; s++) {
       const p1 = xy(boardStart, across(s)), p2 = xy(boardEnd, across(s));
-      el('line', { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, class: 'fb-string', 'stroke-width': (3.3 - s * 0.44).toFixed(2) }, svg);
+      el('line', { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, class: 'fb-string', 'stroke-width': (3.3 - s * 2.2 / (strings - 1)).toFixed(2) }, svg);
     }
     // Lines that join notes, for example the notes of one chord shape.
     // A link with arrow: true is the way of a finger from one note to the next. It stops at the edge of the note

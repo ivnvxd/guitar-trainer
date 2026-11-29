@@ -185,10 +185,11 @@
     g.gain.setValueAtTime(0.0001, at);
     g.gain.exponentialRampToValueAtTime(gainValue * 0.5, at + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, at + len);
-    o1.connect(g); o2.connect(g); g.connect(master);
-    o1.fade = o2.fade = g;
-    track(o1, bag); track(o2, bag);
-    o1.start(at); o2.start(at); o1.stop(at + len + 0.02); o2.stop(at + len + 0.02);
+    // Under the C of a guitar with seven strings a small speaker plays little of the note itself and of its octave.
+    // Two more overtones carry the pitch of a bass note there.
+    const more = midi < 36 ? [3, 4].map(k => { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq(midi) * k; return o; }) : [];
+    for (const o of [o1, o2, ...more]) { o.connect(g); o.fade = g; track(o, bag); o.start(at); o.stop(at + len + 0.02); }
+    g.connect(master);
   }
 
   // A sound was asked for while the sound is off: tell the page, so the switch can show itself.
@@ -517,12 +518,12 @@
 
   // The microphone, for the tuner and the drill that listens. It runs through the context of the site, which a tap
   // has started: an iPhone keeps a context made later paused, and an analyser on it reads only silence.
-  // listen() must start inside a tap. onFrame gets 4096 samples about ten times a second, or null while the
-  // context is paused. It resolves to false when stop came first.
+  // listen() must start inside a tap. onFrame gets a frame of samples (4096, or the number in samples) about ten
+  // times a second, or null while the context is paused. It resolves to false when stop came first.
   // The sound comes from the input you chose (settings.micId), for example a sound card with the guitar plugged in.
   // Two channels are asked for, so a guitar in the second socket of a sound card is heard too.
   let mic = null;
-  async function listen(onFrame) {
+  async function listen(onFrame, samples = 4096) {
     stopListening();
     const c = context();
     if (!c || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { const e = new Error('No microphone'); e.name = 'NoMicrophone'; throw e; }
@@ -545,7 +546,7 @@
     if (me.stopped || mic !== me) { stream.getTracks().forEach(t => t.stop()); return false; }
     if (c.state !== 'running') c.resume().catch(() => {});
     const src = c.createMediaStreamSource(stream), an = c.createAnalyser();
-    an.fftSize = 4096;
+    an.fftSize = samples;
     // Safari reads an analyser only when it leads to the output, so a silent gain closes the path.
     const shut = c.createGain();
     shut.gain.value = 0;

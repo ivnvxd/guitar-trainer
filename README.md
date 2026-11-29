@@ -12,7 +12,23 @@ Everything runs in the browser. The site has no server code, no build step and n
 - Train has drills in four tracks: ear, neck, keys and rhythm. Each drill asks again what you miss or answer slowly. A daily goal counts real practice time. A drill can run as a round of one minute with a best score. A routine is your own list of pages, drills and tools with minutes for each, and the site takes you from step to step.
 - Tools has Slow down on top, the large tool for your own songs, and three shelves under it. Your chords: "Scales for chords" reads the chords that you type and names the scale to play over them, and "Chord to chord" plays them as triads, each in the nearest shape. Play along: strumming patterns and counting, and one-minute chord changes with your best number for each pair. Helpers: a tuner, and a metronome that keeps its click while you open other pages. Slow down plays a song file or a YouTube link. A file plays slower without a change of pitch or in another key, and you loop a part of it. The browser keeps a copy of each file that you open, so the song opens again from a list. For a file, it shows the chords and the key as a guess, and it tunes a recording that is not at the pitch of 440 Hz. A link opens the chords of the song in "Scales for chords".
 
-Settings has the theme, the tuning, a capo, a left-handed neck and the pitch of A.
+Settings has the theme, the string count (6 or 7), the tuning, a capo, a left-handed neck and the pitch of A. Each string count keeps its own tuning and its own progress of the neck drills.
+
+## The bass site
+
+The same files are also Bass Trainer, a site for the bass with 4 or 5 strings. It is not the guitar site with fewer strings. It has the pages that a bass player uses: scales and chord tones in one octave from the root, octaves and tenths, triads with their inversions, keys with the roots of their chords on the neck, a bass line through the chords that you type, and bass rhythms with drums. It has no chord shapes, no CAGED and no capo. The staff drill uses the bass clef.
+
+The repo holds the guitar site. One script makes the bass site from a copy of the files:
+
+```
+node tools/bass-site.js <folder>
+```
+
+It writes the name, the texts for search engines and link previews, and the mark `data-instrument="bass"` into `index.html` and `manifest.webmanifest` of that folder. The scripts of the site read the mark. The script needs a folder, and it stops with an error when a text that it must change is not there.
+
+To see the bass site on a computer, copy the files to a new folder, run the script on it, and serve that folder on a port of its own. The saved data of a site belongs to its address, so the two sites on one address and port would share their settings.
+
+To publish the bass site, the host does the steps of the guitar site and then runs the script on the folder that it publishes, for example `node tools/bass-site.js dist`.
 
 ## Run it
 

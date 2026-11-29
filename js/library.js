@@ -8,7 +8,8 @@
   const T = GT.theory, FB = GT.fretboard, A = GT.audio;
   const { h, store, settings, rootSlug, rootFromSlug } = GT;
 
-  const lib = Object.assign({ labels: 'notes', triadNotes: true, scaleShapes: 'boxes' }, store.get('library', {}));
+  // A bass player learns a scale in one octave from the root first, so the bass site opens with that shape.
+  const lib = Object.assign({ labels: 'notes', triadNotes: true, scaleShapes: GT.instrument === 'bass' ? 'octave' : 'boxes' }, store.get('library', {}));
   const saveLib = patch => { Object.assign(lib, patch); store.set('library', lib); };
   // The Library plays with the capo of Settings: the open strings sound at the capo, and a neck counts its frets
   // from there. The drills do the same.
@@ -16,6 +17,15 @@
   const lastFret = () => Math.max(5, settings.frets - capo());
   // CAGED shapes exist in standard tuning and its family: a capo, half step down, drop D.
   const cagedTuning = () => T.standardShift(openStrings()) !== null;
+  // The bass site is the same files with its own set of pages. A page that the bass does not have is not on a shelf
+  // and has no view there: Chords and CAGED is the largest one. BASS_TEXT: the names and lines of a page on the bass.
+  const onBass = GT.instrument === 'bass';
+  const BASS_PAGES = ['notes', 'intervals', 'name', 'scales', 'arpeggios', 'thirds', 'triads', 'keys', 'changes', 'fit', 'rhythm', 'read'];
+  const BASS_TEXT = {
+    triads: { short: 'Three notes, and which one is lowest', line: 'The three notes of a chord on each set of strings, with their inversions: the note that a bass plays under a slash chord.', find: 'inversions three strings slash chord bass note' },
+    thirds: { short: 'Two notes that sound clear', name: 'Octaves and tenths', title: 'Octaves and tenths', line: 'A scale in two notes at a time: with the octave, and with the tenth, a third one octave up.', find: 'octave octaves tenth tenths double stops two notes pairs harmonized harmonised' },
+    arpeggios: { short: 'The notes of a chord', name: 'Chord tones', title: 'Chord tones', line: 'The notes of a chord, one at a time: what a bass plays under it.', find: 'arpeggio arpeggios chord tones chords root fifth octave broken chord positions boxes play along backing' }
+  };
   // find: more words that the search knows a topic by.
   const TOPICS = [
     { id: 'notes', short: 'Where every note is', name: 'Notes', title: 'Notes on the neck', line: 'Where every note is. Start with the natural notes.', find: 'fretboard note names natural sharps flats' },
@@ -25,25 +35,30 @@
     { id: 'thirds', short: 'A scale in two notes', name: 'Thirds and sixths', title: 'Thirds and sixths', line: 'A scale in two notes at a time, along two strings.', find: 'thirds sixths double stops dyads harmonized harmonised two notes pairs' },
     { id: 'chords', short: 'Shapes, and the five CAGED shapes', name: 'Chords', title: 'Chords and CAGED', line: 'The notes of a chord, its shapes, and how the five CAGED shapes join.', find: 'shapes open barre' },
     { id: 'triads', short: 'Three-note chords', name: 'Triads', title: 'Triads', line: 'Three-note chords on each set of strings, with their inversions.', find: 'inversions three strings' },
-    { id: 'keys', short: 'The chords of a key', name: 'Keys', title: 'Keys and the circle of fifths', line: 'The seven chords of a key, its signature and common progressions.', find: 'key signature progressions roman numerals play along backing loop' }
-  ];
+    { id: 'keys', short: 'The chords of a key', name: 'Keys', title: 'Keys and the circle of fifths', line: 'The seven chords of a key, its signature and common progressions.', find: 'key signature progressions roman numerals play along backing loop' },
+    { id: 'changes', bassOnly: true, short: 'What to play under chords', name: 'Bass line', title: 'Bass line through chords', line: 'Type the chords of a song and get a bass line: roots, root and fifth, chord notes or a walking line.', find: 'bass line walking bass root fifth chord tones progression approach note play along' }
+  ].filter(t => onBass ? BASS_PAGES.includes(t.id) : !t.bassOnly).map(t => onBass ? Object.assign(t, BASS_TEXT[t.id]) : t);
   // Pages that the Library draws and that live in Tools: you give them your chords or you play along with them.
   // How to read the pictures is help for the site: it has a link on the start page and no shelf.
-  const READ = { id: 'read', short: 'What the pictures mean', name: 'How to read it', title: 'How to read the pictures', line: 'The neck, a chord diagram and tab: what each line, dot and number means.', find: 'how to read tab tablature chord diagram chart legend colors degrees fingers numbers roman numerals help' };
+  const READ = { id: 'read', short: 'What the pictures mean', name: 'How to read it', title: 'How to read the pictures', line: GT.instrument === 'bass' ? 'The neck and tab: what each line, dot and number means.' : 'The neck, a chord diagram and tab: what each line, dot and number means.', find: 'how to read tab tablature chord diagram chart legend colors degrees fingers numbers roman numerals help' };
   const CHANGES_PAGE = { id: 'changes', short: 'From one chord to the next', name: 'Chord to chord', title: 'Chord to chord', line: 'A progression in triads, each chord in the shape nearest to the one before.', find: 'chord changes voice leading nearest triad inversions progression move between chords' };
-  const RHYTHM_PAGE = { id: 'rhythm', short: 'Patterns to play along with', name: 'Strumming', title: 'Strumming and counting', line: 'Strumming patterns to play along with, and how to count notes, rests and time signatures.', find: 'rhythm strumming strum pattern counting note values rests time signature meter swing triplets sixteenths eighths' };
+  const RHYTHM_PAGE = GT.instrument === 'bass'
+    ? { id: 'rhythm', short: 'Rhythms to play along with', name: 'Grooves', title: 'Counting and grooves', line: 'Bass rhythms to play along with, and how to count notes, rests and time signatures.', find: 'rhythm groove grooves bass pattern counting note values rests time signature meter swing shuffle triplets sixteenths eighths root fifth octave' }
+    : { id: 'rhythm', short: 'Patterns to play along with', name: 'Strumming', title: 'Strumming and counting', line: 'Strumming patterns to play along with, and how to count notes, rests and time signatures.', find: 'rhythm strumming strum pattern counting note values rests time signature meter swing triplets sixteenths eighths' };
   // The third page of the neck: from notes that you tap to their name.
   const PLAYER = { id: 'play', name: 'Slow down', title: 'Slow down', line: 'Slow down a song file or a YouTube video without changing its pitch. Loop a part, change the key, and play along.', find: 'slow down player transcribe loop youtube speed tempo pitch transpose song learn by ear practice recording' };
-  const TUNE = { id: 'tune', name: 'Tuner', title: 'Tuner', line: 'Tune by ear, with the microphone, or with a guitar plugged into a sound card.', find: 'tuner tune tuning microphone pitch strings by ear sound card input cable' };
+  const TUNE = { id: 'tune', name: 'Tuner', title: 'Tuner', line: `Tune by ear, with the microphone, or with a ${GT.instrument} plugged into a sound card.`, find: 'tuner tune tuning microphone pitch strings by ear sound card input cable' };
   // A second tool: the scales that fit the chords of a song.
   const FIT = { id: 'fit', short: 'Type chords, get the scale', name: 'Scales for chords', title: 'Scales for chords', line: 'Add the chords of a song and get the scales that hold every note of them. Loop the chords and play over them.', find: 'scale chord fit over solo improvise what scale progression song chords to scales' };
   const LOOKUP = { id: 'name', short: 'Tap notes, get the chord', name: 'Name it', title: 'Name it', line: 'Tap notes on the neck and get the name of the chord and the scales that hold them.', find: 'identify chord finder namer reverse lookup what is this' };
   // The start page and the tab row show the pages on five shelves. A new page goes on its shelf.
-  const SHELVES = [
-    { name: 'The neck', items: ['notes', 'intervals', LOOKUP.id] }, { name: 'Melody', items: ['scales', 'arpeggios', 'thirds'] }, { name: 'Chords and keys', items: ['chords', 'triads', 'keys'] }
-  ];
   // The Library pages of Tools, by their id. Tools lists them on its shelves.
-  const TOOL_PAGES = { fit: FIT, changes: CHANGES_PAGE, rhythm: RHYTHM_PAGE };
+  const TOOL_PAGES = onBass ? { fit: FIT, rhythm: RHYTHM_PAGE } : { fit: FIT, changes: CHANGES_PAGE, rhythm: RHYTHM_PAGE };
+  // On the bass site the page for chords in a row is a page of the Library, on the last shelf. A shelf shows the
+  // pages that the site has, and a shelf with no page does not show.
+  const SHELVES = [
+    { name: 'The neck', items: ['notes', 'intervals', LOOKUP.id] }, { name: 'Melody', items: ['scales', 'arpeggios', 'thirds'] }, { name: 'Chords and keys', items: onBass ? ['triads', 'keys', 'changes'] : ['chords', 'triads', 'keys'] }
+  ].map(sh => Object.assign(sh, { items: sh.items.filter(id => id === LOOKUP.id || TOPICS.some(t => t.id === id)) })).filter(sh => sh.items.length);
   const shelfItem = id => TOPICS.find(t => t.id === id) || TOOL_PAGES[id] || (id === LOOKUP.id ? LOOKUP : null) || (id === READ.id ? READ : id === TUNE.id ? TUNE : id === PLAYER.id ? PLAYER : null);
   // The drills that train what a topic shows: [drill id, text of the link].
   const PRACTICE = {
@@ -60,7 +75,9 @@
   };
   const PROPER = /^(Dorian|Phrygian|Lydian|Mixolydian|Locrian|Hungarian|Ionian|Aeolian)/;
   const lowerName = name => PROPER.test(name) ? name : name[0].toLowerCase() + name.slice(1);
-  const stringOrdinal = s => FB.ordinal(6 - s);
+  const stringOrdinal = s => FB.ordinal(GT.stringNumber(s));
+  // A guitar has two strings a third apart (G and B), where the shapes change. A bass has fourths only.
+  const thirdGap = () => GT.standard().some((m, i, t) => t[i + 1] - m === 4);
   let lastRender = null;
 
   // ---------- shared pieces ----------
@@ -106,7 +123,8 @@
   }
   // A position is one of the five boxes of the pentatonic scale, and each one lies around one CAGED shape of the
   // chord on the root: position 1 around the E shape, then D, C, A and G up the neck.
-  const shapeOfPosition = index => cagedTuning() ? ['E', 'D', 'C', 'A', 'G'][index - 1] || null : null;
+  // With a seventh string a position starts on that string, and the five names do not fit the numbers.
+  const shapeOfPosition = index => cagedTuning() && !GT.extraStrings() ? ['E', 'D', 'C', 'A', 'G'][index - 1] || null : null;
   // On an upright neck a position shows alone, with one fret of room, so it needs no scroll.
   const onlyPosition = pos => pos && FB.isUpright(settings.orientation) && !FB.sideways() ? { from: Math.max(0, pos.low - 1), to: Math.min(lastFret(), pos.high + 1) } : {};
   const kindOf = t => t.kind || FB.degreeKind(t.label);
@@ -487,7 +505,7 @@
     const blocks = [];
     for (let i = 0; i < run.length; i += perLine || run.length) blocks.push(run.slice(i, i + (perLine || run.length)));
     return blocks.map(block => {
-      const lines = [5, 4, 3, 2, 1, 0].map(s => ({ s, text: (s === 5 && names[s] === 'E' ? 'e' : names[s]).padEnd(2) + '|-' }));
+      const lines = names.map((_, s) => s).reverse().map(s => ({ s, text: (s === names.length - 1 && names[s] === 'E' ? 'e' : names[s]).padEnd(2) + '|-' }));
       for (const n of block) {
         const fret = String(n.fret + capo());
         for (const l of lines) l.text += (l.s === n.string ? fret : '-'.repeat(fret.length)) + '-';
@@ -589,8 +607,8 @@
       const cap = caption();
       const neckSlot = h('div');
       // The fingers of the chosen position, or null when the rule is not sure of them.
-      const threeEach = scale.toneList.length === 7 && lib.scaleShapes === 'nps', oneString = lib.scaleShapes === 'string';
-      const fingers = pos && lib.scaleFingers && !pos.partial && !oneString ? T.scaleFingers(pos.notes, threeEach) : null;
+      const threeEach = scale.toneList.length === 7 && lib.scaleShapes === 'nps', oneString = lib.scaleShapes === 'string', octave = octaveKind();
+      const fingers = pos && lib.scaleFingers && !pos.partial && !oneString ? pos.fingers || T.scaleFingers(pos.notes, threeEach) : null;
       const drawNeck = () => {
         let markers;
         if (pos) {
@@ -629,17 +647,17 @@
       const twoKinds = scale.toneList.length === 7;
       // A third kind for every scale: the scale along one string, where you see its steps as distances.
       const hasBoxes = T.boxes(r, scale, openStrings(), lastFret()).length > 0;
-      const kinds = (hasBoxes ? [['boxes', 'Boxes']] : []).concat(twoKinds ? [['nps', '3 per string']] : [], [['string', 'One string']]);
-      const shapesCtl = kinds.length > 1 ? ctl('Shapes', GT.segmented('Position shapes', kinds, oneString ? 'string' : threeEach ? 'nps' : 'boxes', v => {
+      const kinds = (onBass ? [['octave', 'One octave']] : []).concat(hasBoxes ? [['boxes', 'Boxes']] : [], twoKinds ? [['nps', '3 per string']] : [], [['string', 'One string']]);
+      const shapesCtl = kinds.length > 1 ? ctl('Shapes', GT.segmented('Position shapes', kinds, octave ? 'octave' : oneString ? 'string' : threeEach ? 'nps' : 'boxes', v => {
         const strings = v === 'string' || oneString;
         saveLib({ scaleShapes: v });
         const list = scalePositions(r, scale);
         const next = pos && list.length && !strings ? list.reduce((a, p) => Math.abs(p.low - pos.low) < Math.abs(a.low - pos.low) ? p : a) : null;
         GT.go(scalesView.link(Object.assign({}, state, { pos: next ? next.index : null })), true);
       }), 'ctl-plain') : null;
-      const stringName = s => { const n = T.PC_PLAIN[T.mod(openStrings()[s] - capo())]; return s === 5 && n === 'E' ? 'e' : n; };
+      const stringName = s => { const n = T.PC_PLAIN[T.mod(openStrings()[s] - capo())]; return s === openStrings().length - 1 && n === 'E' ? 'e' : n; };
       // The strings stand from the low E to the high e. The positions go up the neck.
-      const posOptions = [[0, 'All']].concat(positions.slice().sort((a, b) => oneString ? b.index - a.index : a.index - b.index).map(p => [p.index, oneString ? stringName(6 - p.index) : `${p.index}`]));
+      const posOptions = [[0, 'All']].concat(positions.slice().sort((a, b) => oneString ? b.index - a.index : a.index - b.index).map(p => [p.index, oneString ? stringName(GT.strings() - p.index) : `${p.index}`]));
       const groups = T.SCALE_GROUPS.map(g => ({ name: g.name, items: g.items.map(i => [i.id, i.name]) }));
       const out = [
         head(scalesView.title(state), null, playButton('Play', play), 'name'),
@@ -648,6 +666,10 @@
           labelsCtl(rerender),
           ctl('Scale', typePick('Scale', SCALE_QUICK, groups, scale.id, v => GT.go(scalesView.link(Object.assign({}, state, { scale: T.scaleById(v), pos: null })), true)), 'ctl-wide ctl-plain'),
           shapesCtl,
+          octave ? ctl('Root finger', GT.segmented('The finger on the root', [[1, 'Index'], [2, 'Middle'], [4, 'Little']], octaveFinger(), v => {
+            saveLib({ octaveFinger: v });
+            GT.go(scalesView.link(Object.assign({}, state, { pos: null })), true);
+          }), 'ctl-plain') : null,
           positions.length ? ctl(oneString ? 'String' : 'Position', GT.segmented(oneString ? 'String' : 'Position', posOptions, pos ? pos.index : 0, v => {
             GT.go(scalesView.link(Object.assign({}, state, { pos: v || null })), true);
             const next = positions.find(p => p.index === v);
@@ -659,18 +681,19 @@
           fretsCtl(rerender)),
         neckSlot, cap,
         formula,
-        h('p', { class: 'small muted lib-note' }, pos && oneString ? `The scale along the ${stringName(6 - pos.index)} string. On one string you see the steps of the scale: 2 frets for a whole step, 1 fret for a half step. `
+        h('p', { class: 'small muted lib-note' }, pos && oneString ? `The scale along the ${stringName(GT.strings() - pos.index)} string. On one string you see the steps of the scale: 2 frets for a whole step, 1 fret for a half step. `
+          : pos && octave ? `One octave from the root on the ${stringName(pos.string)} string, fret ${pos.fret + capo()}, with the ${FINGER_NAMES[pos.finger]} finger on the root. The shape is the same on every root: move it along the neck or to the next string. `
           : pos ? (pos.partial ? `Position ${pos.index} does not fit the frets shown, so it stops at the ${pos.low === 0 ? (capo() ? 'capo' : 'nut') : 'last fret'}. `
-          : `Position ${pos.index} starts on the ${pos.startLabel} on the 6th string, frets ${pos.low + capo()}–${pos.high + capo()}${!threeEach && tonic && shapeOfPosition(pos.index) ? `, around the ${shapeOfPosition(pos.index)} shape of ${tonicName}` : ''}. `)
+          : `Position ${pos.index} starts on the ${pos.startLabel} on the ${stringOrdinal(0)} string, frets ${pos.low + capo()}–${pos.high + capo()}${!threeEach && tonic && shapeOfPosition(pos.index) ? `, around the ${shapeOfPosition(pos.index)} shape of ${tonicName}` : ''}. `)
           : positions.length ? `Pick a ${oneString ? 'string' : 'position'} to practice it at a tempo, with tab. ` : '',
-          pos && twoKinds && lib.scaleShapes !== 'nps' && !oneString ? 'A position is a pentatonic box with the other notes of the scale added. A note one fret outside it takes a stretch. ' : '', 'Tap a tone to light it on the neck.',
+          pos && twoKinds && lib.scaleShapes !== 'nps' && !oneString && !octave ? 'A position is a pentatonic box with the other notes of the scale added. A note one fret outside it takes a stretch. ' : '', 'Tap a tone to light it on the neck.',
           caged ? ` The faint outlines are the CAGED shapes of ${tonicName}, the chord on the root.` : null,
           pos && lib.scaleFingers && !oneString ? (fingers ? ' The numbers are fingers: 1 is the index finger and 4 the little finger. On some strings the hand moves one fret.' : ' This position has no sure fingering, so it shows no finger numbers.') : null,
           cmp ? ` Compared with ${r} ${lowerName(cmp.name)}: ${onlyThere.length ? `the dashed notes (${onlyThere.map(t => t.name).join(' ')}) are only in ${r} ${lowerName(cmp.name)}` : `it has no other notes`}${onlyHere.length ? `, and the ringed notes (${onlyHere.map(t => t.name).join(' ')}) are only in ${r} ${lowerName(scale.name)}` : ''}.` : null),
         pos ? sequenceSection(`${scale.id}:${r}:${lib.scaleShapes || 'boxes'}`, pos) : null,
         practice('scales'),
         playAlong(r, scale, follow),
-        pianoBox('scales', tones.concat(Object.assign({}, tones[0], { semi: 12 })), r, 'On a keyboard, a half step (H) is the very next key and a whole step (W) skips one. On the guitar that is 1 fret and 2 frets.')
+        pianoBox('scales', tones.concat(Object.assign({}, tones[0], { semi: 12 })), r, `On a keyboard, a half step (H) is the very next key and a whole step (W) skips one. On the ${GT.instrument} that is 1 fret and 2 frets.`)
       ];
       const steps = stepNames(scale);
       out.push(section('Steps', 'W is a whole step (2 frets), H is a half step (1 fret).', h('div', { class: 'grid-chips', style: `--n:${steps.length};--cols:${steps.length <= 7 ? steps.length : Math.ceil(steps.length / 2)}` }, steps.map(s => h('span', { class: 'chip' }, s)))));
@@ -709,14 +732,22 @@
   }
   // Positions: pentatonic boxes, and boxes or 3-notes-per-string shapes for seven-note scales.
   // Blues scales use the pentatonic boxes plus the added note.
+  // One octave from the root, the first shape of a bass player, with the finger on the root that you chose. The shapes
+  // have numbers up the neck.
+  const FINGER_NAMES = { 1: 'index', 2: 'middle', 4: 'little' };
+  const octaveKind = () => onBass && lib.scaleShapes === 'octave';
+  const octaveFinger = () => [1, 2, 4].includes(lib.octaveFinger) ? lib.octaveFinger : 2;
+  const octavePositions = (r, tones) => T.octaveShapes(r, tones, openStrings(), lastFret()).filter(x => x.finger === octaveFinger())
+    .map((x, i) => Object.assign(x, { index: i + 1, startLabel: x.notes[0].label, partial: false }));
   function scalePositions(r, scale) {
+    if (octaveKind()) return octavePositions(r, scale.toneList);
     // One string: the notes of the scale along it, up to the 15th fret. Number 1 is the highest string.
     if (lib.scaleShapes === 'string') {
       const tones = T.tonesOn(r, scale), top = Math.min(lastFret(), 15);
       return openStrings().map((open, s) => {
         const notes = [];
         for (let f = 0; f <= top; f++) { const t = tones.find(x => x.pc === T.mod(open + f)); if (t) notes.push({ string: s, fret: f, midi: open + f, label: t.label }); }
-        return { index: 6 - s, notes, low: notes[0].fret, high: notes[notes.length - 1].fret, startLabel: notes[0].label, partial: false };
+        return { index: GT.strings() - s, notes, low: notes[0].fret, high: notes[notes.length - 1].fret, startLabel: notes[0].label, partial: false };
       });
     }
     const nps = scale.toneList.length === 7 && lib.scaleShapes === 'nps';
@@ -742,7 +773,7 @@
     // The key on the circle: a mode of the major scale points to its parent key, any other scale to the key that its third names.
     const keyRoot = parent && scale.id !== 'minor' ? parent : r;
     const keyMode = keyRoot === parent || scale.toneList.some(t => t.label === '3') ? 'major' : 'minor';
-    out.push({ href: `library/keys/${rootSlug(rootForLink(keyRoot))}/${keyMode}`, text: `${keyRoot} ${keyMode} on the circle of fifths` });
+    if (VIEWS.keys) out.push({ href: `library/keys/${rootSlug(rootForLink(keyRoot))}/${keyMode}`, text: `${keyRoot} ${keyMode} on the circle of fifths` });
     return out;
   }
 
@@ -847,7 +878,7 @@
       const atShape = shape && map.findIndex(sh => sh.frets.every((f, k) => f === shape.frets[k]));
       const mapNote = showMap ? 'Five shapes cover the neck, and each one overlaps the next. A ringed note belongs to two shapes: that is where they join. Pick a shape to see it alone.'
         : shape && caged && atShape >= 0 ? `Lines join the notes of the ${shape.name}. The outlines beside it are the ${[map[atShape - 1], map[atShape + 1]].filter(Boolean).map(n => n.shape + ' shape').join(' and the ')}, and the ringed notes are the ones they share.`
-        : shape && shape.drop ? `Lines join the four notes of the ${shape.name.toLowerCase()}, on strings ${shape.drop.strings.map(st => 6 - st).join('–')}.`
+        : shape && shape.drop ? `Lines join the four notes of the ${shape.name.toLowerCase()}, on strings ${shape.drop.strings.map(st => GT.stringNumber(st)).join('–')}.`
         : arp ? `Arpeggio position ${arp.index}: the notes of ${chordsView.title(state)} inside one box of 4 or 5 frets. Play them up and down; the faint notes are the same chord in other places.`
         : bass ? `${bass} in the bass: play it on the lowest string you use. The ringed notes are the places of ${bass}.` : null;
       const fingerNote = lib.fingers && shape ? (fingerOf(shape).some(Boolean) ? 'The numbers are fingers: 1 is the index finger, and a 1 on several strings is a barre.' : 'This shape has more than one way to finger it, so it shows no finger numbers.') : null;
@@ -973,20 +1004,22 @@
   const OTHER_NAMES = { 1: 'an augmented unison (♯1)', 3: 'an augmented 2nd (♯2)', 4: 'a diminished 4th (♭4)', 6: 'an augmented 4th (♯4) or a diminished 5th (♭5)',
     8: 'an augmented 5th (♯5)', 9: 'a diminished 7th', 10: 'an augmented 6th (♯6)' };
   function intervalShapes(semi) {
-    const t = T.STANDARD, rows = [];
+    // The shapes are those of the standard tuning. third: the lower of the two strings that are a third apart (G and
+    // B on a guitar), where a shape changes. A bass has no such strings, and one shape for each distance.
+    const t = GT.standard(), rows = [], third = t.findIndex((m, i) => t[i + 1] - m === 4);
     const seen = new Set();
-    for (let d = 0; d <= 3; d++) for (let s = 0; s + d <= 5; s++) {
+    for (let d = 0; d <= 3; d++) for (let s = 0; s + d < t.length; s++) {
       const offset = semi - (t[s + d] - t[s]);
       if (offset < -4 || offset > 5) continue;
-      const crosses = s < 4 && s + d >= 4;
+      const crosses = third >= 0 && s <= third && s + d > third;
       const key = `${d}:${offset}`;
       if (seen.has(key)) continue;
       seen.add(key);
       const where = d === 0 ? 'Same string' : `${d} string${d > 1 ? 's' : ''} higher`;
       const move = offset === 0 ? 'same fret' : offset > 0 ? `${offset} fret${offset > 1 ? 's' : ''} up` : `${-offset} fret${offset < -1 ? 's' : ''} down`;
-      rows.push(h('tr', null, h('td', null, where), h('td', null, move), h('td', { class: 'muted' }, d === 0 ? '' : crosses ? 'when the shape crosses the B string' : 'when it does not cross the B string')));
+      rows.push(h('tr', null, h('td', null, where), h('td', null, move), third < 0 ? null : h('td', { class: 'muted' }, d === 0 ? '' : crosses ? 'when the shape crosses the B string' : 'when it does not cross the B string')));
     }
-    return h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Upper note'), h('th', null, 'Move'), h('th', null, 'Applies'))), h('tbody', null, rows));
+    return h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Upper note'), h('th', null, 'Move'), third < 0 ? null : h('th', null, 'Applies'))), h('tbody', null, rows));
   }
 
   // ---------- scales for chords ----------
@@ -1088,7 +1121,7 @@
         changes.length ? h('div', { class: 'fit-changes' }, h('p', null, changes.length > 1 ? 'These chords are not in the key. Over each one, change a note:' : 'One chord is not in the key. Over it, change a note:'),
           h('ul', null, changes.map(c => h('li', null, h('b', null, c.chord), `: play ${c.notes.join(' and ')}.`)))) : null,
         h('p', { class: 'small muted' }, 'Key: ', h('b', null, keyName(key)), keys[1] && !blues && key.score - keys[1].score <= 2.5 ? ` (or ${keyName(keys[1])})` : null, '. ',
-          blues ? 'Dominant chords on I, IV and V are the chords of a blues.' : h('a', { href: '#/' + keysView.link({ key: key.key, mode: key.mode }) }, 'See it on the circle of fifths')));
+          blues ? 'Dominant chords on I, IV and V are the chords of a blues.' : VIEWS.keys ? h('a', { href: '#/' + keysView.link({ key: key.key, mode: key.mode }) }, 'See it on the circle of fifths') : null));
       // A capo can turn the chords into open shapes: the lowest fret, up to the 7th, where every chord is one.
       const distinct = chords.filter((c, i) => chords.findIndex(x => name(x) === name(c)) === i);
       const openOnes = new Set(T.OPEN_CHORDS.map(o => `${T.pcOf(o.root)}:${o.chord}`));
@@ -1168,7 +1201,8 @@
             return sc ? row(scalesView.link({ scale: sc, root: rootForLink(c.root) }), name(c), `${c.root} ${lowerName(sc.name)}`,
               blues || own ? null : 'Outside the key') : null;
           }))) : null,
-        section('Related', null, h('div', { class: 'chips' }, h('a', { class: 'chip', href: '#/' + changesView.link({ chords: chords.slice(0, CHANGE_MAX).map(c => ({ root: c.root, chord: triadOf(c.chord) })), set: '123' }) }, 'These chords as triads, chord to chord'))));
+        !VIEWS.changes ? null : section('Related', null, h('div', { class: 'chips' }, onBass ? h('a', { class: 'chip', href: '#/' + lineView.link({ chords: chords.slice(0, CHANGE_MAX) }) }, 'A bass line through these chords')
+          : h('a', { class: 'chip', href: '#/' + changesView.link({ chords: chords.slice(0, CHANGE_MAX).map(c => ({ root: c.root, chord: triadOf(c.chord) })), set: '123' }) }, 'These chords as triads, chord to chord'))));
       return out;
     }
   };
@@ -1218,7 +1252,7 @@
     render() {
       const strings = GT.tuning();
       const name = m => `${T.PC_PLAIN[T.mod(m)]}${Math.floor(m / 12) - 1}`;
-      const ordinal = s => `${6 - s}${['th', 'th', 'th', 'rd', 'nd', 'st'][s]}`;
+      const ordinal = s => FB.ordinal(GT.stringNumber(s));
       const NS = 'http://www.w3.org/2000/svg';
       const gauge = document.createElementNS(NS, 'svg');
       gauge.setAttribute('viewBox', '-120 -112 240 140');
@@ -1243,15 +1277,15 @@
       const level = h('i'), meter = h('div', { class: 'tuner-level', title: 'What the microphone hears' }, level);
       // The strings of your tuning. The string you play lights up, and a tuned string gets a check mark.
       // A tap plays the note of a string, to tune by ear.
-      const chips = h('div', { class: 'tuner-strings', role: 'group', 'aria-label': 'Strings of your tuning. Tap one to hear it.' },
+      const chips = h('div', { class: 'tuner-strings', role: 'group', 'aria-label': 'Strings of your tuning. Tap one to hear it.', style: `--strings:${strings.length}` },
         strings.map((m, s) => h('button', { type: 'button', class: 'tuner-string', dataset: { s }, 'aria-label': `${ordinal(s)} string, ${name(m)}. Play it.`, onclick: () => A.note(m, 0, 2.5) },
-          h('small', null, String(6 - s)), h('b', null, T.PC_PLAIN[T.mod(m)]), h('span', { class: 'tuner-check', 'aria-hidden': 'true' }, '✓'))));
+          h('small', null, String(GT.stringNumber(s))), h('b', null, T.PC_PLAIN[T.mod(m)]), h('span', { class: 'tuner-check', 'aria-hidden': 'true' }, '✓'))));
       // Another input restarts the listening with the same reader.
       let frameNow = null;
       const input = micPicker(async () => {
         const me = tuner;
         if (!me || !frameNow) return;
-        try { if (await A.listen(frameNow) && tuner === me) { say('Listening. Play one string and let it ring.'); input.fill(); } }
+        try { if (await A.listen(frameNow, GT.hearing().samples) && tuner === me) { say('Listening. Play one string and let it ring.'); input.fill(); } }
         catch (e) { if (tuner === me) start.click(); say(micError(e)); }
       });
       // What the tuner shows, and what you tap. They sit side by side on a wide screen and on a phone held sideways.
@@ -1282,7 +1316,7 @@
           // it stands well above the room: an electric guitar that is not plugged in does, a hum of the room does not.
           // The level never goes under the noise of a microphone: a frame of zeros at the start would hold it at zero.
           room = Math.max(0.0005, Math.min(room * 1.005, rms));
-          const f = rms >= 0.008 || rms > room * 2 ? T.pitchOf(buf, rate) : null;
+          const f = rms >= 0.008 || rms > room * 2 ? T.pitchOf(buf, rate, GT.hearing().lowest) : null;
           if (!f) {
             quiet++;
             if (quiet === 30 && peak > 0) say('No clear note. Play one string and let it ring, or hold the phone nearer.');
@@ -1312,7 +1346,7 @@
         };
         try {
           frameNow = frame;
-          if (!await A.listen(frame) || tuner !== me) return;
+          if (!await A.listen(frame, GT.hearing().samples) || tuner !== me) return;
           box.classList.add('is-on');
           input.fill();
           say('Listening. Play one string and let it ring.');
@@ -1337,7 +1371,7 @@
   const triadsView = {
     parse(p) {
       const inv = /^inversion-[0-2]$/.test(p[3] || '') ? Number(p[3].slice(10)) : null;
-      return { quality: TRIAD_QUALITIES.includes(p[0]) ? p[0] : 'major', root: rootFromSlug(p[1]) || 'C', set: T.TRIAD_SETS.some(s => s.id === p[2]) ? p[2] : '123', inv };
+      return { quality: TRIAD_QUALITIES.includes(p[0]) ? p[0] : 'major', root: rootFromSlug(p[1]) || 'C', set: T.triadSets(GT.tuning()).some(s => s.id === p[2]) ? p[2] : '123', inv };
     },
     // inv: one inversion picked from the cards. Its shapes stay bright on the neck, the others go faint.
     link: s => `library/triads/${s.quality}/${rootSlug(s.root)}/${s.set}${s.inv !== null && s.inv !== undefined ? '/inversion-' + s.inv : ''}`,
@@ -1345,7 +1379,7 @@
     render(state) {
       const chord = T.chordById(state.quality), r = state.root;
       const tones = T.tonesOn(r, chord);
-      const set = T.TRIAD_SETS.find(s => s.id === state.set);
+      const set = T.triadSets(GT.tuning()).find(s => s.id === state.set);
       const voicings = T.triadVoicings(r, state.quality, state.set, openStrings(), lastFret());
       const cap = caption();
       const onSet = (s) => set.strings.includes(s);
@@ -1362,13 +1396,13 @@
       const cagedOk = !!T.CAGED[state.quality] && cagedTuning();
       const caged = cagedOk && lib.triadCaged;
       const out = [
-        head(triadsView.title(state), `${tones.map(t => t.name).join(' ')} on ${set.name.replace('Strings', 'strings')}`, playButton('Play', () => A.notes(chordMidis(r, chord), 'strum')), true),
+        head(triadsView.title(state), `${tones.map(t => t.name).join(' ')} on ${set.name.replace('Strings', 'strings')}`, playButton('Play', () => onBass ? A.notes(tones.map(t => 28 + T.mod(T.pcOf(r) - 28) + t.semi), 'up', 0.3, 0.7) : A.notes(chordMidis(r, chord), 'strum')), true),
         controls(
           rootCtl(state, triadsView),
           labelsCtl(rerender),
           // The same chips as the chord types on the Chords page.
           ctl('Quality', typePick('Quality', TRIAD_QUALITIES.map(q => [q, setName(T.chordName(r, T.chordById(q)))]), [], state.quality, v => GT.go(triadsView.link(Object.assign({}, state, { quality: v })), true)), 'ctl-wide ctl-plain'),
-          ctl('Strings', GT.segmented('String set', T.TRIAD_SETS.map((s, i) => [s.id, [i ? null : h('span', { class: 'seg-word' }, 'Strings '), s.id.split('').reverse().join('–')]]), state.set, v => GT.go(triadsView.link(Object.assign({}, state, { set: v })), true)), 'ctl-plain'),
+          ctl('Strings', GT.segmented('String set', T.triadSets(GT.tuning()).map((s, i) => [s.id, [i ? null : h('span', { class: 'seg-word' }, 'Strings '), s.id.split('').reverse().join('–')]]), state.set, v => GT.go(triadsView.link(Object.assign({}, state, { set: v })), true)), 'ctl-plain'),
           fretsCtl(rerender)),
         neck(toneMarkers(tones, { only: s => onSet(s) }).map(m => picked !== null && !lit.has(`${m.string}:${m.fret}`) ? Object.assign(m, { dim: true }) : m).concat(around), { links, regions: caged ? cagedBehind(r, state.quality) : null,
           tools: [layerChip('triadNotes', 'Scale notes', 'Scale notes', `Show the other notes of ${r} ${lowerName(scale.name)}`),
@@ -1379,7 +1413,8 @@
         h('p', { class: 'small muted lib-note' }, 'A line joins the three notes of one shape. ', lib.triadNotes ? `The faint notes are the other notes of ${r} ${lowerName(scale.name)} on the same strings. ` : null,
           caged ? `The faint outlines are the CAGED shapes of ${T.chordName(r, chord)}. ${state.set === '456' ? 'Only the E and G shapes use the 6th string, so on these strings a triad is part of one of those two.' : 'Each triad is part of one of them.'}` : null),
         practice('triads'),
-        section('Inversions', 'The same three notes with a different note in the bass. Tap a card to see its shapes on the neck and hear it. Up the neck the order repeats: root position, first inversion, second inversion.',
+        section('Inversions', 'The same three notes with a different note in the bass. Tap a card to see its shapes on the neck and hear it. Up the neck the order repeats: root position, first inversion, second inversion.'
+          + (onBass ? ` On a bass you play the three notes one after the other, and the inversion says which one is the lowest. A chord written with a slash names that note: for ${T.chordName(r, chord)}/${tones[1].name} the bass plays ${tones[1].name}, the first inversion.` : ''),
           h('div', { class: 'cards' }, voicings.map((list, inversion) => {
             const v = list[0];
             if (!v) return null;
@@ -1392,14 +1427,15 @@
             // A card shows its inversion on the neck and plays it. A second tap shows every inversion again.
             return h('button', { type: 'button', class: 'card', 'aria-pressed': String(picked === inversion), onclick: () => {
               GT.go(triadsView.link(Object.assign({}, state, { inv: picked === inversion ? null : inversion })), true);
-              FB.sound(mainNeck, v.frets.map((f, i) => ({ string: v.strings[i], fret: f, midi: midis[i] })));
+              // A bass plays the three notes one after the other.
+              FB.sound(mainNeck, v.frets.map((f, i) => ({ string: v.strings[i], fret: f, midi: midis[i] })), ...(onBass ? ['up', 0.3, 0.7] : []));
             } },
               h('h3', null, T.INVERSIONS[inversion]), h('p', null, `${v.tones[0]} in the bass, frets ${low + capo()}–${high + capo()}`),
               miniNeck(markers, low, high, `${T.INVERSIONS[inversion]}`, null, { links: [{ points: markers.map(m => ({ string: m.string, fret: m.fret })), cls: 'is-shape' }] }));
           }))),
         section('Related', null, h('div', { class: 'chips' },
-          h('a', { class: 'chip', href: '#/' + chordsView.link({ chord, root: r }) }, `All ${T.chordName(r, chord)} chord shapes`),
-          h('a', { class: 'chip', href: '#/' + arpeggiosView.link({ chord, root: r }) }, `${T.chordName(r, chord)} arpeggio in five positions`)))
+          VIEWS.chords ? h('a', { class: 'chip', href: '#/' + chordsView.link({ chord, root: r }) }, `All ${T.chordName(r, chord)} chord shapes`) : null,
+          h('a', { class: 'chip', href: '#/' + arpeggiosView.link({ chord, root: r }) }, onBass ? `${T.chordName(r, chord)} chord tones` : `${T.chordName(r, chord)} arpeggio in five positions`)))
       ];
       return out;
     }
@@ -1412,17 +1448,23 @@
       return { chord: T.chordById(p[0]) || T.chordById('major'), root: rootFromSlug(p[1]) || 'C', pos: /^position-\d$/.test(p[2] || '') ? Number(p[2].slice(9)) : null };
     },
     link: s => `library/arpeggios/${s.chord.id}/${rootSlug(s.root)}${s.pos ? '/position-' + s.pos : ''}`,
-    title: s => `${T.chordName(s.root, s.chord)} arpeggio`,
+    title: s => `${T.chordName(s.root, s.chord)} ${onBass ? 'chord tones' : 'arpeggio'}`,
     render(state) {
       const { chord, root: r } = state;
       const tones = T.tonesOn(r, chord), name = T.chordName(r, chord), title = arpeggiosView.title(state);
-      const boxes = T.arpeggioBoxes(r, chord.id, openStrings(), lastFret()).sort((a, b) => a.index - b.index);
+      // The bass site calls this page Chord tones and has three kinds of shapes. Root, fifth, octave: the three notes
+      // that most bass lines start from. One octave: every note of the chord from the root to its octave. Both come
+      // with the finger on the root that you chose. Boxes: the five positions of the guitar site.
+      const toneKind = !onBass ? 'boxes' : ['skeleton', 'octave', 'boxes'].includes(lib.toneShapes) ? lib.toneShapes : 'skeleton';
+      const fifth = chord.toneList.find(t => t.label.endsWith('5') && t.semi < 12);
+      const boxes = toneKind === 'boxes' ? T.arpeggioBoxes(r, chord.id, openStrings(), lastFret()).sort((a, b) => a.index - b.index)
+        : octavePositions(r, toneKind === 'skeleton' ? chord.toneList.filter(t => t.semi === 0 || t === fifth) : chord.toneList);
       const pos = boxes.find(p => p.index === state.pos) || null;
       const cap = caption();
       const upOf = p => p.notes.slice().sort((a, b) => a.midi - b.midi);
       const upDown = p => { const up = upOf(p); return up.concat(up.slice(0, -1).reverse()); };
       // The fingers of the chosen position. A position cut at the nut or the last fret has none.
-      const fingers = pos && lib.arpFingers && !pos.partial ? T.scaleFingers(pos.notes) : null;
+      const fingers = pos && lib.arpFingers && !pos.partial ? pos.fingers || T.scaleFingers(pos.notes) : null;
       const inPos = new Set(pos ? pos.notes.map(n => `${n.string}:${n.fret}`) : []);
       let markers = toneMarkers(tones).map(m => !pos ? m : !inPos.has(`${m.string}:${m.fret}`) ? Object.assign(m, { kind: 'ghost' })
         : fingers ? Object.assign(m, { label: String(fingers.get(`${m.string}:${m.fret}`) || '') }) : m);
@@ -1445,16 +1487,18 @@
       const arpChord = T.chordName(r, T.chordById(chord.toneList.some(t => t.label === '3') ? 'major' : 'minor'));
       const arpShape = p => chord.toneList.some(t => t.label === '3' || t.label === '♭3') ? shapeOfPosition(p.index) : null;
       const loop = `arpeggios:${r}:${chord.id}`;
-      const related = [h('a', { class: 'chip', href: '#/' + chordsView.link({ chord, root: r }) }, `All ${name} chord shapes`)];
-      if (TRIAD_QUALITIES.includes(chord.id)) related.push(h('a', { class: 'chip', href: '#/' + triadsView.link({ quality: chord.id, root: r, set: '123' }) }, `${name} triads on three strings`));
+      const related = VIEWS.chords ? [h('a', { class: 'chip', href: '#/' + chordsView.link({ chord, root: r }) }, `All ${name} chord shapes`)] : [];
+      if (VIEWS.triads && TRIAD_QUALITIES.includes(chord.id)) related.push(h('a', { class: 'chip', href: '#/' + triadsView.link({ quality: chord.id, root: r, set: '123' }) }, `${name} triads on three strings`));
       if (scale) related.push(h('a', { class: 'chip', href: '#/' + scalesView.link({ scale, root: r }) }, `${r} ${lowerName(scale.name)}, the usual scale over ${name}`));
       related.push(h('a', { class: 'chip', href: '#/' + fitView.link({ chords: [{ root: r, chord }] }) }, `Scales that fit ${name}`));
       return [
-        head(title, `${tones.map(t => t.name).join(' ')}: the notes of ${name}, one at a time`, playButton('Play', play), 'name'),
+        head(title, `${tones.map(t => t.name).join(' ')}: the notes of ${name}, one at a time`, onBass ? [playButton('Play', play), playButton('Chord', () => A.notes(chordMidis(r, chord), 'strum'))] : playButton('Play', play), 'name'),
         controls(
           rootCtl(state, arpeggiosView),
           labelsCtl(rerender),
           ctl('Chord', typePick('Chord', CHORD_QUICK.map(id => [id, setName(T.chordName(r, T.chordById(id)))]), groups, chord.id, v => go({ chord: T.chordById(v) })), 'ctl-wide ctl-plain'),
+          onBass ? ctl('Shapes', GT.segmented('Shapes', [['skeleton', 'Root, fifth, octave'], ['octave', 'One octave'], ['boxes', 'Boxes']], toneKind, v => { saveLib({ toneShapes: v }); go({ pos: null }); }), 'ctl-plain') : null,
+          toneKind !== 'boxes' ? ctl('Root finger', GT.segmented('The finger on the root', [[1, 'Index'], [2, 'Middle'], [4, 'Little']], octaveFinger(), v => { saveLib({ octaveFinger: v }); go({ pos: null }); }), 'ctl-plain') : null,
           boxes.length ? ctl('Position', GT.segmented('Position', [[0, 'All']].concat(boxes.map(p => [p.index, String(p.index)])), pos ? pos.index : 0, v => {
             go({ pos: v || null });
             const next = boxes.find(p => p.index === v);
@@ -1468,13 +1512,15 @@
         toneRow(tones, t => h('div', { class: 'tone is-still' }, toneInside(t))),
         h('p', { class: 'small muted lib-note' },
           !pos ? `Every place of the notes of ${name}. Pick a position to play them in one place of the neck, 4 or 5 frets wide, and to practice it at a tempo, with tab.`
+            : toneKind === 'skeleton' ? `The root, ${fifth ? `the fifth (${tones.find(t => t.label === fifth.label).name})` : 'no fifth'} and the octave of ${name}, with the ${FINGER_NAMES[pos.finger]} finger on the root at fret ${pos.fret + capo()} of the ${GT.stringNames()[pos.string]} string. The octave is two strings up and two frets up from every root. The fifth is also on the same fret one string down, under the root.`
+            : toneKind === 'octave' ? `Every note of ${name} from the root to its octave, with the ${FINGER_NAMES[pos.finger]} finger on the root at fret ${pos.fret + capo()} of the ${GT.stringNames()[pos.string]} string. The shape is the same on every root.`
             : pos.partial ? `Position ${pos.index} does not fit the frets shown, so it stops at the ${pos.low === 0 ? (capo() ? 'capo' : 'nut') : 'last fret'}.`
             : `Position ${pos.index}, frets ${pos.low + capo()}–${pos.high + capo()}${arpShape(pos) ? `, around the ${arpShape(pos)} shape of ${arpChord}` : ''}: each note of ${name} once, from the lowest string to the highest. The faint notes are the same chord in other places.`,
           pos && lib.arpFingers ? (fingers ? ' The numbers are fingers: 1 is the index finger and 4 the little finger. One finger on two strings at the same fret rolls from one string to the next.' : ' This position has no sure fingering, so it shows no finger numbers.') : null,
           withScale ? ` The small faint notes are the other notes of ${r} ${lowerName(scale.name)}, the usual scale over ${name}.` : null),
         pos ? sequenceSection(`arp:${chord.id}:${r}`, pos, true) : null,
         practice('arpeggios'),
-        boxes.length ? section(boxes.length === 5 ? 'The five positions' : 'Positions', `${boxes.length === 5 ? 'Five positions cover the neck, and after the last one the first comes again, 12 frets higher. ' : ''}Tap a card to see the position on the neck and hear it.`,
+        boxes.length ? section(toneKind !== 'boxes' ? 'The shape along the neck' : boxes.length === 5 ? 'The five positions' : 'Positions', `${toneKind === 'boxes' && boxes.length === 5 ? 'Five positions cover the neck, and after the last one the first comes again, 12 frets higher. ' : ''}Tap a card to see the position on the neck and hear it.`,
           h('div', { class: 'cards' }, boxes.map(p => {
             const m = p.notes.map(n => { const t = tones.find(x => x.pc === T.mod(n.midi)); return { string: n.string, fret: n.fret, label: lib.labels === 'degrees' ? t.label : t.name, kind: FB.degreeKind(t.label) }; });
             const href = '#/' + arpeggiosView.link(Object.assign({}, state, { pos: p.index }));
@@ -1482,7 +1528,7 @@
               onclick: e => { e.preventDefault(); GT.go(href, true); FB.sound(mainNeck, upOf(p), 'up', 0.24, 0.4); requestAnimationFrame(() => bringIntoView(document.querySelector('#main .neck'))); } },
               h('h3', null, `Position ${p.index}`), h('p', null, where(p), arpShape(p) ? `, ${arpShape(p)} shape` : null), miniNeck(m, p.low, p.high, `Position ${p.index} of the ${title}`));
           }))) : null,
-        section('Play along', `Start the chord and play its arpeggio over it. The backing goes on while you change the position.`,
+        section('Play along', onBass ? 'Start the chord and play its notes under it. The backing goes on while you change the position.' : `Start the chord and play its arpeggio over it. The backing goes on while you change the position.`,
           h('div', { class: 'row backing-row' }, tempoCtl()),
           backingList(loop, [{ id: loop, name: 'One chord', chords: [{ name, pcs: pcsOf(r, chord) }] }], null, 'prog-stack')),
         section('Related', null, h('div', { class: 'chips' }, related))
@@ -1493,18 +1539,23 @@
   // ---------- thirds and sixths ----------
   // A scale in pairs of notes along two strings: library/thirds/<thirds or sixths>/<scale>/<root>/<strings>.
   // The strings of a pair are named as on the Triads page: "12" is the B and the high e string.
-  const PAIR_SETS = { thirds: ['12', '23', '34', '45', '56'], sixths: ['13', '24', '35', '46'] };
+  // The string pairs of the tuning, by their usual numbers: "12" is the two highest strings.
+  const pairSets = kind => T.pairSets(GT.tuning(), kind);
+  // The pairs of the guitar site, and those of the bass site: two low notes a third apart sound unclear, so a bass
+  // plays the octave and the tenth.
+  const PAIR_KINDS = onBass ? [['octaves', 'Octaves', 'octave'], ['tenths', 'Tenths', 'tenth']] : [['thirds', 'Thirds', 'third'], ['sixths', 'Sixths', 'sixth']];
   const thirdsView = {
     parse(p) {
-      const kind = p[0] === 'sixths' ? 'sixths' : 'thirds', scale = T.scaleById(p[1]);
-      return { kind, scale: scale && scale.toneList.length === 7 ? scale : T.scaleById('major'), root: rootFromSlug(p[2]) || 'C', set: PAIR_SETS[kind].includes(p[3]) ? p[3] : PAIR_SETS[kind][0] };
+      const kind = (PAIR_KINDS.find(k => k[0] === p[0]) || PAIR_KINDS[0])[0], scale = T.scaleById(p[1]);
+      return { kind, scale: scale && scale.toneList.length === 7 ? scale : T.scaleById('major'), root: rootFromSlug(p[2]) || 'C', set: pairSets(kind).includes(p[3]) ? p[3] : pairSets(kind)[0] };
     },
-    link: s => `library/thirds/${s.kind}/${s.scale.id}/${rootSlug(s.root)}/${PAIR_SETS[s.kind].includes(s.set) ? s.set : PAIR_SETS[s.kind][0]}`,
+    link: s => `library/thirds/${s.kind}/${s.scale.id}/${rootSlug(s.root)}/${pairSets(s.kind).includes(s.set) ? s.set : pairSets(s.kind)[0]}`,
     title: s => `${s.root} ${lowerName(s.scale.name).replace(/ \(.*\)$/, '')} in ${s.kind}`,
     render(state) {
       const { kind, scale, root: r, set } = state;
-      const tones = T.tonesOn(r, scale), one = kind === 'thirds' ? 'third' : 'sixth';
-      const list = T.pairs(r, scale, kind, 6 - Number(set[1]), openStrings(), lastFret());
+      const tones = T.tonesOn(r, scale), one = PAIR_KINDS.find(k => k[0] === kind)[2], aOne = one === 'octave' ? 'an octave' : `a ${one}`;
+      const otherKind = PAIR_KINDS.find(k => k[0] !== kind)[0];
+      const list = T.pairs(r, scale, kind, GT.strings() - Number(set[1]), openStrings(), lastFret());
       const cap = caption();
       const at = n => `${n.string}:${n.fret}`, inPair = new Set(list.flatMap(p => [at(p.low), at(p.high)]));
       const strings = new Set(list.flatMap(p => [p.low.string, p.high.string]));
@@ -1527,33 +1578,38 @@
       };
       const go = patch => GT.go(thirdsView.link(Object.assign({}, state, patch)), true);
       const groups = T.SCALE_GROUPS.map(g => ({ name: g.name, items: g.items.filter(i => i.toneList.length === 7).map(i => [i.id, i.name]) })).filter(g => g.items.length);
-      const stringName = s => { const n = T.PC_PLAIN[T.mod(openStrings()[s] - capo())]; return s === 5 && n === 'E' ? 'e' : n; };
+      const stringName = s => { const n = T.PC_PLAIN[T.mod(openStrings()[s] - capo())]; return s === openStrings().length - 1 && n === 'E' ? 'e' : n; };
       // One pair for each note of the scale, from the root: its two notes, and whether it is major or minor.
       const byDegree = tones.map((t, i) => list.find(p => p.degree === i + 1)).filter(Boolean);
-      const kindOfPair = p => p.semis === 4 || p.semis === 9 ? 'major' : p.semis === 3 || p.semis === 8 ? 'minor' : p.semis < 3 || p.semis === 7 ? 'small' : 'wide';
+      // A tenth is major or minor as its third is. An octave is one size.
+      const kindOfPair = p => { const x = p.semis % 12; return p.semis === 12 ? 'perfect' : x === 4 || x === 9 ? 'major' : x === 3 || x === 8 ? 'minor' : x < 3 || x === 7 ? 'small' : 'wide'; };
       const nameAt = n => tones.find(t => t.pc === T.mod(n.midi)).name;
       const major = T.INTERVALS.find(i => i.id === (kind === 'thirds' ? 'M3' : 'M6')), minor = T.INTERVALS.find(i => i.id === (kind === 'thirds' ? 'm3' : 'm6'));
       return [
-        head(thirdsView.title(state), `Two notes at a time: each note of the scale with the note a ${one} above it`, list.length ? playButton('Play', () => sound(list.concat(list.slice(0, -1).reverse()))) : null, 'name'),
+        head(thirdsView.title(state), `Two notes at a time: each note of the scale with the note ${aOne} above it`, list.length ? playButton('Play', () => sound(list.concat(list.slice(0, -1).reverse()))) : null, 'name'),
         controls(
           rootCtl(state, thirdsView),
           labelsCtl(rerender),
           ctl('Scale', typePick('Scale', [['major', 'Major'], ['minor', 'Minor']], groups, scale.id, v => go({ scale: T.scaleById(v) })), 'ctl-wide ctl-plain'),
-          ctl('Interval', GT.segmented('Interval', [['thirds', 'Thirds'], ['sixths', 'Sixths']], kind, v => go({ kind: v, set: PAIR_SETS[v][0] })), 'ctl-plain'),
-          ctl('Strings', GT.segmented('Strings', PAIR_SETS[kind].map((id, i) => [id, [i ? null : h('span', { class: 'seg-word' }, 'Strings '), id.split('').reverse().join('–')]]), set, v => go({ set: v })), 'ctl-plain'),
+          ctl('Interval', GT.segmented('Interval', PAIR_KINDS.map(k => k.slice(0, 2)), kind, v => go({ kind: v, set: pairSets(v)[0] })), 'ctl-plain'),
+          ctl('Strings', GT.segmented('Strings', pairSets(kind).map((id, i) => [id, [i ? null : h('span', { class: 'seg-word' }, 'Strings '), id.split('').reverse().join('–')]]), set, v => go({ set: v })), 'ctl-plain'),
           fretsCtl(rerender)),
         neckSlot, cap,
-        byDegree.length ? toneRow(byDegree, p => h('button', { type: 'button', class: 'tone', 'aria-label': `${nameAt(p.low)} and ${nameAt(p.high)}, a ${kindOfPair(p)} ${one}`, onclick: () => sound([p]) },
-          h('b', null, `${nameAt(p.low)} ${nameAt(p.high)}`), h('span', null, kindOfPair(p))), `The ${kind} of the scale. Select one to hear it.`) : null,
-        h('p', { class: 'small muted lib-note' }, list.length ? `A line joins the two notes of a pair, on the ${stringName(6 - Number(set[1]))} and the ${stringName(6 - Number(set[0]))} string. A major ${one} and a minor ${one} have two shapes, and a scale uses them in a fixed order. Learn the order along the neck, and you can play a melody in two notes.`
-          : 'No pair fits the frets shown.', kind === 'sixths' ? ' Mute the string between the two with the side of a finger, or pick the two strings with the pick and a finger.' : null),
+        byDegree.length ? toneRow(byDegree, p => h('button', { type: 'button', class: 'tone', 'aria-label': `${nameAt(p.low)} and ${nameAt(p.high)}, a ${kindOfPair(p)} ${one}`.replace('a perfect octave', 'an octave'), onclick: () => sound([p]) },
+          h('b', null, `${nameAt(p.low)} ${nameAt(p.high)}`), h('span', null, kind === 'octaves' ? 'octave' : kindOfPair(p))), `The ${kind} of the scale. Select one to hear it.`) : null,
+        h('p', { class: 'small muted lib-note' }, !list.length ? 'No pair fits the frets shown.'
+          : `A line joins the two notes of a pair, on the ${stringName(GT.strings() - Number(set[1]))} and the ${stringName(GT.strings() - Number(set[0]))} string. ` + (
+            kind === 'octaves' ? 'The octave is the same note, two strings up and two frets up. A bass line jumps to it to make a note stronger, or plays the two in turn.'
+            : kind === 'tenths' ? 'A tenth is a third, one octave higher. A major tenth is one fret up from the low note, and a minor tenth is on the same fret. Low on the neck a third sounds unclear, and a tenth sounds clear.'
+            : `A major ${one} and a minor ${one} have two shapes, and a scale uses them in a fixed order. Learn the order along the neck, and you can play a melody in two notes.`),
+          kind === 'sixths' ? ' Mute the string between the two with the side of a finger, or pick the two strings with the pick and a finger.' : onBass ? ' Pluck the low string with the thumb and the high string with a finger, or play the two notes one after the other.' : null),
         practice('thirds'),
         playAlong(r, scale, (item, i) => { now = i === null ? null : new Set(item.chords[i].pcs); drawNeck(); }),
         section('How to use it', `Play the pairs up and down with a backing. A pair with both notes in the chord that sounds stays bright: end a phrase on one of those. Then slide into a pair from one fret below, or pick its two notes one after the other.`),
         section('Related', null, h('div', { class: 'chips' },
           h('a', { class: 'chip', href: '#/' + scalesView.link({ scale, root: r }) }, `${r} ${lowerName(scale.name)}, all notes`),
-          h('a', { class: 'chip', href: '#/' + intervalsView.link({ interval: major, root: r, cmp: minor }) }, `A major and a minor ${one}, side by side`),
-          h('a', { class: 'chip', href: '#/' + thirdsView.link(Object.assign({}, state, { kind: kind === 'thirds' ? 'sixths' : 'thirds', set: null })) }, `The same scale in ${kind === 'thirds' ? 'sixths' : 'thirds'}`)))
+          onBass ? null : h('a', { class: 'chip', href: '#/' + intervalsView.link({ interval: major, root: r, cmp: minor }) }, `A major and a minor ${one}, side by side`),
+          h('a', { class: 'chip', href: '#/' + thirdsView.link(Object.assign({}, state, { kind: otherKind, set: null })) }, `The same scale in ${otherKind}`)))
       ];
     }
   };
@@ -1582,7 +1638,7 @@
       }).filter(Boolean).slice(0, CHANGE_MAX) : [['C', 'major'], ['G', 'major'], ['A', 'minor'], ['F', 'major']].map(([root, id]) => ({ root, chord: T.chordById(id) }));
       const key = T.keyOf(given)[0];
       // root and mode: the key of the chords, so the other tabs open on it.
-      return { chords: given, set: p[1] === 'all' || T.TRIAD_SETS.some(s => s.id === p[1]) ? p[1] : '123', start: /^[012]$/.test(p[2] || '') ? Number(p[2]) : null,
+      return { chords: given, set: p[1] === 'all' || T.triadSets(GT.tuning()).some(s => s.id === p[1]) ? p[1] : '123', start: /^[012]$/.test(p[2] || '') ? Number(p[2]) : null,
         root: key ? rootForLink(key.key) : null, mode: key && key.mode === 'minor' ? 'minor' : 'major' };
     },
     link: s => `tools/changes/${s.chords.length ? s.chords.map(c => `${rootSlug(c.root)}.${c.chord.id}`).join('_') : 'none'}/${s.set}${s.start === null || s.start === undefined ? '' : '/' + s.start}`,
@@ -1618,7 +1674,7 @@
       const cap = caption();
       const neckSlot = h('div'), stepLine = h('p', { class: 'changes-step', 'aria-live': 'polite' });
       const placesOfStep = v => v.frets.map((f, k) => ({ string: v.strings[k], fret: f, midi: openStrings()[v.strings[k]] + f }));
-      const stringName = s => { const n = T.PC_PLAIN[T.mod(openStrings()[s] - capo())]; return s === 5 && n === 'E' ? 'e' : n; };
+      const stringName = s => { const n = T.PC_PLAIN[T.mod(openStrings()[s] - capo())]; return s === openStrings().length - 1 && n === 'E' ? 'e' : n; };
       const setLabel = id => id.split('').reverse().join('–');
       // The way from shape a to shape b in words. On one string set: how far each string moves, in frets.
       const moveText = (a, b) => a.set === b.set ? b.frets.map((f, k) => `${stringName(b.strings[k])} ${f === a.frets[k] ? 'stays' : `${f > a.frets[k] ? 'up' : 'down'} ${Math.abs(f - a.frets[k])}`}`).join(', ')
@@ -1682,7 +1738,7 @@
       return [
         top,
         controls(
-          ctl('Strings', GT.segmented('String set', T.TRIAD_SETS.map((s, i) => [s.id, [i ? null : h('span', { class: 'seg-word' }, 'Strings '), setLabel(s.id)]]).concat([['all', 'All']]), set, v => go({ set: v })), 'ctl-plain'),
+          ctl('Strings', GT.segmented('String set', T.triadSets(GT.tuning()).map((s, i) => [s.id, [i ? null : h('span', { class: 'seg-word' }, 'Strings '), setLabel(s.id)]]).concat([['all', 'All']]), set, v => go({ set: v })), 'ctl-plain'),
           ctl('Start', GT.segmented('Where the first chord starts', [[0, 'Low'], [1, 'Middle'], [2, 'High']], start, v => go({ start: v })), 'ctl-plain ctl-named'),
           labelsCtl(rerender),
           ctl('Key', h('span', { class: 'stepper' }, h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret lower', onclick: () => shift(-1) }, '−'), h('output', null, key ? keyName(key) : ''),
@@ -1704,6 +1760,115 @@
     }
   };
 
+  // ---------- bass line through chords ----------
+  // The page of the bass site for chords in a row: library/changes/<root>.<chord>_.../<kind of line>/<start>.
+  // Four beats for each chord. The neck shows one bar: its notes with a line through them, and an arrow into the
+  // root of the next bar.
+  const LINE_NAMES = { roots: 'Roots', fifth: 'Root and fifth', chord: 'Chord notes', walking: 'Walking' };
+  const lineView = {
+    parse(p) {
+      const given = (p[0] || '').includes('.') || p[0] === 'none' ? p[0].split('_').map(tok => {
+        const [rs, id] = tok.split('.'), root = rootFromSlug(rs), chord = T.chordById(id);
+        return root && chord ? { root, chord } : null;
+      }).filter(Boolean).slice(0, CHANGE_MAX) : [['C', 'major'], ['G', 'major'], ['A', 'minor'], ['F', 'major']].map(([root, id]) => ({ root, chord: T.chordById(id) }));
+      const key = T.keyOf(given)[0];
+      return { chords: given, kind: T.LINE_KINDS.includes(p[1]) ? p[1] : 'fifth', start: /^[012]$/.test(p[2] || '') ? Number(p[2]) : 0,
+        root: key ? rootForLink(key.key) : null, mode: key && key.mode === 'minor' ? 'minor' : 'major' };
+    },
+    link: s => `library/changes/${s.chords.length ? s.chords.map(c => `${rootSlug(c.root)}.${c.chord.id}`).join('_') : 'none'}/${T.LINE_KINDS.includes(s.kind) ? s.kind : 'fifth'}/${s.start || 0}`,
+    title: s => s.chords.length ? `${s.chords.map(c => T.chordName(c.root, c.chord)).join(' ')}, bass line` : 'Bass line through chords',
+    render(state) {
+      const { chords, kind, start } = state, name = c => T.chordName(c.root, c.chord);
+      const go = patch => GT.go(lineView.link(Object.assign({}, state, patch)), true);
+      const keys = T.keyOf(chords), key = keys[0], keyName = k => k.mode === 'blues' ? `${k.key} blues` : `${k.key} ${k.mode}`;
+      const addBox = chordInput(chords, { max: CHANGE_MAX, types: FIT_TYPES, key, keyName, placeholder: 'Type chords: C G Am F', clear: () => go({ chords: [] }), set: list => go({ chords: list }) });
+      const home = key && key.mode !== 'blues' ? { root: rootForLink(key.key), mode: key.mode } : { root: 'C', mode: 'major' };
+      const twin = home.mode === 'major' ? { root: rootForLink(T.spell(home.root, '6')), mode: 'minor' } : { root: rootForLink(T.spell(home.root, '♭3')), mode: 'major' };
+      const ready = h('details', { class: 'fit-ready', open: !chords.length }, h('summary', null, 'Ready progressions'), [home, twin].map(k => {
+        const all = T.diatonic(k.root, k.mode);
+        return h('div', { class: 'ctl' }, h('span', { class: 'ctl-label' }, `${k.root} ${k.mode}`), h('div', { class: 'types' }, CHANGES[k.mode].map(id => {
+          const cs = id.split('-').map(d => all[Number(d) - 1]);
+          return h('button', { type: 'button', class: 'chip', title: cs.map(c => c.name).join(' '), onclick: () => go({ chords: cs.map(c => ({ root: rootForLink(c.root), chord: c.chord })) }) }, cs.map(c => c.roman).join('–'));
+        })));
+      }));
+      const top = head('Bass line through chords', chords.length ? `${chords.map(name).join(' – ')}: four beats for each chord, with the hand in one place` : 'Give some chords. The page makes a bass line through them, four beats for each chord.', null);
+      if (!chords.length) return [top, addBox, ready];
+      const line = T.bassLine(chords, kind, openStrings(), lastFret(), start);
+      const cap = caption();
+      const neckSlot = h('div'), stepLine = h('p', { class: 'changes-step', 'aria-live': 'polite' });
+      const id = n => `${n.string}:${n.fret}`, noteName = n => T.PC_PLAIN[T.mod(n.midi)];
+      const text = n => lib.labels === 'none' ? '' : lib.labels === 'degrees' ? n.label : noteName(n);
+      let at = 0;
+      const picks = [];
+      const drawNeck = () => {
+        const bar = line[at], next = line.length > 1 ? line[(at + 1) % line.length] : null, seen = new Set();
+        // Each place once, with the beats that play it in its title.
+        const markers = bar.notes.filter(n => !seen.has(id(n)) && seen.add(id(n))).map(n => ({ string: n.string, fret: n.fret, label: text(n), kind: n.label === '→' ? 'other' : FB.degreeKind(n.label),
+          title: `${noteName(n)}, ${n.label === '→' ? `leads into ${next ? name(next) : name(bar)}` : `${n.label} of ${name(bar)}`}, beat ${bar.notes.map((x, k) => id(x) === id(n) ? k + 1 : 0).filter(Boolean).join(' and ')}` }));
+        const target = next && !seen.has(id(next.notes[0])) ? next.notes[0] : null;
+        if (target) markers.push({ string: target.string, fret: target.fret, label: text(target), kind: 'ghost', title: `${noteName(target)}, the root of ${name(next)}, the next chord` });
+        // A line through the notes in the order of the beats, and an arrow from beat 4 to the next root.
+        const way = bar.notes.filter((n, k) => !k || id(n) !== id(bar.notes[k - 1])).map(n => ({ string: n.string, fret: n.fret }));
+        const links = (way.length > 1 ? [{ points: way, cls: 'is-shape' }] : []).concat(target && id(target) !== id(bar.notes[3]) ? [{ points: [bar.notes[3], target].map(n => ({ string: n.string, fret: n.fret })), cls: 'is-move', arrow: true }] : []);
+        neckSlot.replaceChildren(neck(markers, { onPress: pressPlayer(cap, describeNote(null)), label: `The bar of ${name(bar)}${next ? `, and the root of ${name(next)} after it` : ''}`, links }));
+        stepLine.replaceChildren(h('b', null, name(bar)), `: ${bar.notes.map(noteName).join('  ')}.`, ...(next ? [' Then ', h('b', null, name(next)), '.'] : []));
+        picks.forEach((b, i) => b.parentElement.setAttribute('aria-current', String(i === at)));
+      };
+      const beat = () => 60 / tempo();
+      // One bar: its four notes at the tempo of the page, each with a light on the neck.
+      const playBar = (i, delay = 0) => {
+        line[i].notes.forEach((n, k) => A.note(n.midi, delay + k * beat(), beat() * 0.92, 0.5));
+        A.later(() => { at = i; drawNeck(); FB.light(() => neckSlot, line[i].notes.map((n, k) => ({ string: n.string, fret: n.fret, at: k * beat() })), Math.min(0.4, beat())); }, delay * 1000);
+      };
+      const show = i => { A.silence(); playBar(i); };
+      const playAll = () => { A.silence(); stopBacking(); line.forEach((bar, i) => playBar(i, i * 4 * beat())); };
+      top.append(h('div', { class: 'row lib-play' }, playButton('Play', playAll)));
+      const strip = h('div', { class: 'chips fit-chords changes-strip', role: 'list', 'aria-label': 'Your chords', style: `--cols:${chords.length <= 4 ? chords.length : Math.ceil(chords.length / Math.ceil(chords.length / 4))}` }, chords.map((c, i) => {
+        const b = h('button', { type: 'button', class: 'fit-chord-name changes-pick', 'aria-label': `Show the bar of ${name(c)}, chord ${i + 1}`, onclick: () => show(i) }, key ? h('small', null, key.numerals[i]) : null, h('span', null, name(c)));
+        picks.push(b);
+        return h('span', { class: 'chip fit-chord', role: 'listitem' }, b, h('button', { type: 'button', class: 'fit-remove', 'aria-label': `Remove ${name(c)}`, onclick: () => go({ chords: chords.filter((_, k) => k !== i) }) }, '×'));
+      }));
+      const steps = line.length > 1 ? h('div', { class: 'row changes-steps' },
+        h('button', { type: 'button', class: 'btn', onclick: () => show((at + line.length - 1) % line.length) }, '◀ Back'),
+        h('button', { type: 'button', class: 'btn', onclick: () => show((at + 1) % line.length) }, 'Next ▶')) : null;
+      drawNeck();
+      const loopId = `changes:${chords.map(name).join(' ')}`;
+      const loop = backingList(loopId, [{ id: loopId, name: 'Your chords', chords: chords.map(c => ({ name: name(c), pcs: pcsOf(c.root, c.chord) })) }], (item, i) => { if (i !== null) { at = i; drawNeck(); } }, 'prog-stack');
+      const shift = by => {
+        const moved = chords.map(c => ({ root: T.PC_PLAIN[T.mod(T.pcOf(c.root) + by)], chord: c.chord })), k = T.keyOf(moved)[0];
+        const names = T.namesIn(k && k.mode !== 'blues' ? { root: T.pcOf(k.key), minor: k.mode === 'minor' } : null);
+        go({ chords: moved.map(c => ({ root: rootForLink(names[T.pcOf(c.root)]), chord: c.chord })) });
+      };
+      const KIND_TEXT = {
+        roots: 'The root of each chord on every beat: the simplest line, and the base of all the others.',
+        fifth: 'The root on beats 1 and 3, and the fifth on beats 2 and 4. Most country, folk and rock lines are this.',
+        chord: 'The notes of each chord, from the root up: root, third, fifth, then the seventh, or the third again.',
+        walking: 'A walking line: root, third and fifth, and on beat 4 a note one fret from the next root, which leads into it.'
+      };
+      return [
+        top,
+        controls(
+          ctl('Line', GT.segmented('Kind of line', T.LINE_KINDS.map(k => [k, LINE_NAMES[k]]), kind, v => go({ kind: v })), 'ctl-plain'),
+          ctl('Place', GT.segmented('Where the first root is', [[0, 'Low'], [1, 'Middle'], [2, 'High']], start, v => go({ start: v })), 'ctl-plain ctl-named'),
+          labelsCtl(rerender),
+          ctl('Key', h('span', { class: 'stepper' }, h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret lower', onclick: () => shift(-1) }, '−'), h('output', null, key ? keyName(key) : ''),
+            h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret higher', onclick: () => shift(1) }, '+')), 'ctl-plain ctl-named'),
+          fretsCtl(rerender)),
+        h('div', { class: 'changes-stage' }, strip, neckSlot, stepLine, steps),
+        cap,
+        h('p', { class: 'small muted lib-note' }, `${KIND_TEXT[kind]} A line joins the notes of the bar in the order of the beats. The faint note is the root of the next chord, and the arrow shows the way to it. The hand stays in one place of the neck for the whole line.`),
+        section('The whole line', 'Four beats in each bar, one note on each beat. Read it from left to right.', h('pre', { class: 'tab', 'aria-label': 'The bass line as tab' }, tabOf(null, line.flatMap(bar => bar.notes), 16))),
+        section('Change the chords', 'Type or paste a line of chords, or tap a root and a type.', addBox, ready),
+        section('Play along', 'Loop the chords, one bar each, and play the line under them. The neck steps to the bar that sounds.', h('div', { class: 'row backing-row' }, tempoCtl()), loop),
+        practice('changes'),
+        section('Related', null, h('div', { class: 'chips' },
+          h('a', { class: 'chip', href: '#/' + arpeggiosView.link({ chord: chords[0].chord, root: chords[0].root }) }, `${name(chords[0])} chord tones`),
+          key && key.mode !== 'blues' ? h('a', { class: 'chip', href: '#/' + keysView.link({ key: key.key, mode: key.mode }) }, `The chords of ${keyName(key)}`) : null,
+          h('a', { class: 'chip', href: '#/' + fitView.link({ chords }) }, 'Scales for these chords')))
+      ];
+    }
+  };
+
   // ---------- how to read the pictures ----------
   // One page without choices: what the lines, dots, colors and numbers of the site mean.
   const readView = {
@@ -1716,22 +1881,25 @@
       const nine = T.chordById('9'), tones = T.tonesOn('C', nine), cap = caption();
       const upright = FB.isUpright(settings.orientation) && !FB.sideways();
       // A chord diagram: the open C chord, with its fingers.
-      const open = T.OPEN_CHORDS.find(c => c.root === 'C' && c.chord === 'major'), cTones = T.tonesOn('C', T.chordById('major')), fingers = T.fingers(open.frets);
+      // The pictures of this page are in standard tuning. A seventh string is not part of the chord.
+      const std = GT.standard(), extra = GT.extraStrings(), lowName = GT.stringNames()[0], count = GT.stringsWord();
+      const highName = GT.stringNames()[GT.strings() - 1];
+      const open = { frets: onBass ? [] : GT.sixFrets(T.OPEN_CHORDS.find(c => c.root === 'C' && c.chord === 'major').frets) }, cTones = T.tonesOn('C', T.chordById('major')), fingers = T.fingers(open.frets);
       const diagram = (withFingers) => miniNeck(open.frets.map((f, s) => f === null ? null : (() => {
-        const t = cTones.find(x => x.pc === T.mod(T.STANDARD[s] + f));
+        const t = cTones.find(x => x.pc === T.mod(std[s] + f));
         return { string: s, fret: f, label: withFingers && fingers[s] ? String(fingers[s]) : t.name, kind: FB.degreeKind(t.label) };
       })()).filter(Boolean), 0, 3, withFingers ? 'Open C chord with finger numbers' : 'Open C chord with note names', open.frets.map((f, s) => f === null ? s : null).filter(s => s !== null),
-        { tuning: T.STANDARD, capo: 0, links: [{ points: open.frets.map((f, s) => f === null ? null : { string: s, fret: f }).filter(Boolean), cls: 'is-shape' }] });
-      // Tab: the C major scale from the A string.
-      const run = [[1, 3], [2, 0], [2, 2], [2, 3], [3, 0], [3, 2], [4, 0], [4, 1]].map(([string, fret]) => ({ string, fret, midi: T.STANDARD[string] + fret }));
-      const tabText = ['e', 'B', 'G', 'D', 'A', 'E'].map((n, row) => `${n} |-` + run.map(x => (x.string === 5 - row ? String(x.fret) : '-') + '-').join('') + '|').join('\n');
+        { tuning: std, capo: 0, links: [{ points: open.frets.map((f, s) => f === null ? null : { string: s, fret: f }).filter(Boolean), cls: 'is-shape' }] });
+      // Tab: the C major scale from the A string. A bass has it on three strings.
+      const run = (onBass ? [[1, 3], [2, 0], [2, 2], [2, 3], [3, 0], [3, 2], [3, 4], [3, 5]] : [[1, 3], [2, 0], [2, 2], [2, 3], [3, 0], [3, 2], [4, 0], [4, 1]]).map(([s, fret]) => ({ string: s + extra, fret, midi: std[s + extra] + fret }));
+      const tabText = T.stringNames(std).reverse().map((n, row) => `${n} |-` + run.map(x => (x.string === std.length - 1 - row ? String(x.fret) : '-') + '-').join('') + '|').join('\n');
       return [
-        head(readView.title(), 'The neck, a chord diagram and tab: what each line, dot and number means'),
-        section('The neck', 'This is the picture on most pages: the neck of the guitar, seen from the front.',
+        head(readView.title(), onBass ? 'The neck and tab: what each line, dot and number means' : 'The neck, a chord diagram and tab: what each line, dot and number means'),
+        section('The neck', `This is the picture on most pages: the neck of the ${GT.instrument}, seen from the front.`,
           neck(toneMarkers(tones, { to: 5 }), { to: 5, onPress: pressPlayer(cap, describeNote(tones)), label: 'The notes of C9 in the first five frets' }), cap,
           toneRow(tones, t => h('div', { class: 'tone is-still' }, toneInside(t))),
           points(
-            upright ? 'The six lines from top to bottom are the strings. The thick low E string is on the left, as in a chord diagram.' : 'The six lines are the strings. The thick low E string is at the bottom, as you see it when you look down at your guitar. The letters at the end name the open strings.',
+            upright ? `The ${count} lines from top to bottom are the strings. The thick low ${lowName} string is on the left, as in a chord diagram.` : `The ${count} lines are the strings. The thick low ${lowName} string is at the bottom, as you see it when you look down at your ${GT.instrument}. The letters at the end name the open strings.`,
             'The numbers along the neck are the frets. A dot before the first fret is an open string.',
             'A dot is a note to play. Tap it to hear it.',
             'The color of a dot says what the note is in the chord or scale. The row under the neck is the key to the colors. The square dot is the root: the note that gives the chord or scale its name.',
@@ -1747,31 +1915,33 @@
             h('dt', null, '♭7, 7'), h('dd', null, 'The seventh of a seventh chord.'),
             h('dt', null, '2, 4, 6'), h('dd', null, 'The other notes of the scale. In a chord they are also written 9, 11 and 13.'),
             h('dt', null, 'I, ii, V7'), h('dd', null, 'Roman numerals name the chords of a key by the degree they stand on. A capital is a major chord, a small letter a minor chord.'))),
-        section('A chord diagram', 'A small upright neck with one shape of a chord. Most chord books use this picture.',
+        onBass ? null : section('A chord diagram', 'A small upright neck with one shape of a chord. Most chord books use this picture.',
           h('div', { class: 'cards read-cards' },
             h('div', { class: 'card' }, h('h3', null, 'Notes'), h('p', null, 'The open C chord'), diagram(false)),
             h('div', { class: 'card' }, h('h3', null, 'Fingers'), h('p', null, 'The same chord'), diagram(true))),
           points(
-            'The strings run from the low E on the left to the high e on the right. The frets go down the picture.',
+            `The strings run from the low ${lowName} on the left to the high e on the right. The frets go down the picture.`,
             'A × above a string means: do not play this string. A dot above the first fret is an open string.',
             'A line joins the notes of one shape.',
             'With the switch "Fingers" the dots show fingers: 1 is the index finger, 2 the middle finger, 3 the ring finger and 4 the little finger. A 1 on several strings is a barre: one finger lies flat over them.')),
-        section('Tab', 'Tab (tablature) writes music as fret numbers on six lines.',
+        section('Tab', `Tab (tablature) writes music as fret numbers on ${count} lines.`,
           h('div', { class: 'row read-tab' }, h('pre', { class: 'tab', 'aria-label': 'The C major scale as tab' }, tabText),
             playButton('Play', () => { A.silence(); A.notes(run.map(n => n.midi), 'up', 0.4, 0.5); })),
           points(
-            'The six lines are the strings, with the thin high e on top. This is upside down from the guitar in your hands.',
+            `The ${count} lines are the strings, with the thin high ${highName} on top. This is upside down from the ${GT.instrument} in your hands.`,
             'A number is the fret to press on that string. A 0 is the open string.',
             'Read from left to right, one number after the other. Numbers above each other sound together.',
             'Tab does not say how long a note is. Listen to the song, or use the sound of the page.')),
-        section('Positions, boxes and CAGED', null,
+        section(onBass ? 'Positions and shapes' : 'Positions, boxes and CAGED', null,
           points(
-            'A position, also named a box, is the part of a scale that the hand reaches from one place: 4 or 5 frets. The positions have the numbers 1 to 5 up the neck, and position 1 starts on the root on the low E string.',
-            'CAGED is the name for five chord shapes: C, A, G, E and D. Each one is an open chord moved up the neck, and together they cover it.',
+            `A position, also named a box, is the part of a scale that the hand reaches from one place: 4 or 5 frets. The positions have the numbers 1 to 5 up the neck, and position 1 starts on the root on the low ${lowName} string.`,
+            onBass ? 'A one-octave shape is a scale or a chord from a root up to its octave, under one place of the hand. The finger on the root gives it its name. The same shape works on every root.'
+              : 'CAGED is the name for five chord shapes: C, A, G, E and D. Each one is an open chord moved up the neck, and together they cover it.',
             'A triad is a chord of three notes. An inversion is the same chord with another of its notes as the lowest one.')),
         section('Go on', null, h('div', { class: 'chips' },
           h('a', { class: 'chip', href: '#/library/notes' }, 'Notes on the neck: start here'),
-          h('a', { class: 'chip', href: '#/' + chordsView.link({ chord: T.chordById('major'), root: 'C' }) }, 'The C chord and its five shapes'),
+          onBass ? h('a', { class: 'chip', href: '#/' + arpeggiosView.link({ chord: T.chordById('major'), root: 'C' }) }, 'The notes of the C chord')
+            : h('a', { class: 'chip', href: '#/' + chordsView.link({ chord: T.chordById('major'), root: 'C' }) }, 'The C chord and its five shapes'),
           h('a', { class: 'chip', href: '#/' + scalesView.link({ scale: T.scaleById('minor-pentatonic'), root: 'A', pos: 1 }) }, 'A minor pentatonic, position 1')))
       ];
     }
@@ -1860,11 +2030,25 @@
             h('p', null, `${chordTones.map(t => t.name).join(' ')}.`, c7 ? ` With a seventh it is ${c7.name}.` : ` ${outsideText(c)}`),
             h('div', { class: 'row' }, playButton(c.name, () => playChord(c)), c7 ? playButton(c7.name, () => playChord(c7)) : null),
             // A link, not a third button: three buttons break into two rows beside the small neck.
-            h('p', { class: 'small' }, h('a', { href: `#/library/chords/${c.chord.id}/${rootSlug(rootForLink(c.root))}` }, `All ${c.name} shapes`))),
+            h('p', { class: 'small' }, onBass ? h('a', { href: '#/' + arpeggiosView.link({ chord: c.chord, root: rootForLink(c.root) }) }, `${c.name} chord tones`)
+              : h('a', { href: `#/library/chords/${c.chord.id}/${rootSlug(rootForLink(c.root))}` }, `All ${c.name} shapes`))),
           shape ? miniNeck(dots, shape.low, shape.high, `${c.name}, ${shape.name}`, shape.frets.map((f, s) => f === null ? s : null).filter(s => s !== null)) : null);
       }
       choose(triads[0]);
       circle.hot(null);
+      // The bass site: the roots of the seven chords in one place of the neck, each with the numeral of its chord. It is
+      // the scale of the key in one octave from the root, with the middle finger on the root in a major key and the
+      // index finger in a minor key. A tap on a root plays its chord.
+      const rootsNeck = () => {
+        const shape = T.octaveShapes(key, scale.toneList, openStrings(), lastFret()).find(x => x.finger === (mode === 'major' ? 2 : 1) && x.low >= 1);
+        if (!shape) return null;
+        const chordAt = n => n.midi - shape.notes[0].midi === 12 ? triads[0] : triads[shape.notes.indexOf(n)];
+        const markers = shape.notes.map(n => ({ string: n.string, fret: n.fret, label: chordAt(n).roman, kind: chordAt(n) === triads[0] ? 'root' : chordAt(n).chord.id === 'major' ? 'fifth' : chordAt(n).chord.id === 'minor' ? 'third' : 'other' }));
+        return h('div', { class: 'lib-section' }, h('h2', null, 'The roots on the neck'),
+          neck(markers, { from: Math.max(0, shape.low - 1), to: Math.min(lastFret(), Math.max(shape.high + 1, shape.low + 5)), label: `The roots of the chords of ${key} ${mode}`,
+            onPress: (st, f) => { const n = shape.notes.find(x => x.string === st && x.fret === f); if (n) { choose(chordAt(n)); playChord(chordAt(n)); } } }),
+          h('p', { class: 'small muted lib-note' }, `Each dot is the root of one chord of ${key} ${mode}, with the numeral of the chord. From a root, the root a fourth higher is on the same fret, one string up: ${mode === 'major' ? 'I to IV, and V to I' : 'i to iv, and v to i'}. The root a fifth higher is two frets above that. The shape is the same in every key: move it to another root. Tap a dot to hear its chord.`));
+      };
       // A progression loops, one bar for each chord. The chord that sounds lights up on the circle and in the row.
       const loops = backingList(`keys:${key}:${mode}`, progressions.map(([name, steps], i) => ({
         id: `keys:${key}:${mode}:${i}`, name, steps,
@@ -1890,12 +2074,13 @@
               : 'Tap a key to turn the circle to it, and hold it to hear its chord. The colored cells are the seven chords of the key.')),
           h('div', { class: 'keys-main' },
             h('div', { class: 'lib-section' }, h('h2', null, 'Chords in the key'), strip, panel),
+            onBass ? rootsNeck() : null,
             h('div', { class: 'lib-section' }, h('div', { class: 'section-head' }, h('h2', null, 'Common progressions'), tempoCtl()),
               h('p', null, 'Tap one to loop it, one bar for each chord. Tap it again to stop.'), loops,
               h('p', { class: 'small muted', style: 'margin:12px 0 6px' }, 'Which scale fits? Open a progression in Scales for chords:'),
               h('div', { class: 'chips' }, progressions.map(([text, steps]) => h('a', { class: 'chip', href: '#/' + fitView.link({ chords: steps.map(chordOf).map(c => ({ root: rootForLink(c.root), chord: c.chord })) }) }, text))),
-              h('p', { class: 'small muted', style: 'margin:12px 0 6px' }, 'Or play one as triads, chord to chord:'),
-              h('div', { class: 'chips' }, progressions.map(([text, steps]) => h('a', { class: 'chip', href: '#/' + changesView.link({ chords: steps.map(chordOf).map(c => ({ root: rootForLink(c.root), chord: triadOf(c.chord) })), set: '123' }) }, text)))),
+              !VIEWS.changes ? null : h('p', { class: 'small muted', style: 'margin:12px 0 6px' }, onBass ? 'Or get a bass line through one:' : 'Or play one as triads, chord to chord:'),
+              !VIEWS.changes ? null : h('div', { class: 'chips' }, progressions.map(([text, steps]) => h('a', { class: 'chip', href: '#/' + (onBass ? lineView.link({ chords: steps.map(chordOf).map(c => ({ root: rootForLink(c.root), chord: c.chord })) }) : changesView.link({ chords: steps.map(chordOf).map(c => ({ root: rootForLink(c.root), chord: triadOf(c.chord) })), set: '123' })) }, text)))),
             h('div', { class: 'lib-section' }, h('h2', null, 'Outside the key'),
               h('p', null, mode === 'minor'
                 ? `Most songs in a minor key make v a major chord: V (${T.spell(key, '5')}) from the harmonic minor, often with its seventh. A secondary dominant leads into the chord after the slash.`
@@ -2114,7 +2299,7 @@
       const cap = caption();
       const tuning = openStrings();
       const markers = [];
-      for (let s = 0; s < 6; s++) for (let f = 0; f <= lastFret(); f++) {
+      for (let s = 0; s < tuning.length; s++) for (let f = 0; f <= lastFret(); f++) {
         const pc = T.mod(tuning[s] + f), name = T.PC_PLAIN[pc];
         if (state.mode === 'naturals' && name.length > 1) continue;
         if (state.mode === 'one' && pc !== T.pcOf(state.note)) continue;
@@ -2134,11 +2319,11 @@
         neck(markers, { onPress: pressPlayer(cap, describeNote(null)), label: notesView.title(state) }),
         cap,
         practice('notes'),
-        pianoBox('notes', keys, 'C', 'B to C and E to F have no black key between them. On the guitar they are one fret apart, and all other natural notes are two frets apart.'),
+        pianoBox('notes', keys, 'C', `B to C and E to F have no black key between them. On the ${GT.instrument} they are one fret apart, and all other natural notes are two frets apart.`),
         section('Ways to remember', null, h('dl', { class: 'facts' },
-          h('dt', null, 'Octave shape'), h('dd', null, 'Two strings higher and two frets up. Across the B string it is three frets up.'),
+          h('dt', null, 'Octave shape'), h('dd', null, thirdGap() ? 'Two strings higher and two frets up. Across the B string it is three frets up.' : 'Two strings higher and two frets up, from every string.'),
           h('dt', null, 'Fret 12'), h('dd', null, 'Every string starts again: the notes repeat 12 frets higher.'),
-          h('dt', null, 'Fret 5'), h('dd', null, 'Fret 5 of one string is the next open string. On the G string it is fret 4.'),
+          h('dt', null, 'Fret 5'), h('dd', null, thirdGap() ? 'Fret 5 of one string is the next open string. On the G string it is fret 4.' : 'Fret 5 of one string is the next open string.'),
           h('dt', null, 'Half steps'), h('dd', null, 'B to C and E to F are one fret apart. All other natural notes are two frets apart.')))
       ];
     }
@@ -2147,14 +2332,17 @@
   // ---------- name these notes ----------
   // The other way round: you tap notes on the neck and the page names the chord and the scales that hold them.
   // The places are in the link, so a set of notes can be shared: "1.3-2.2-3.0" is string.fret, and the low E string is 0.
+  // The extra low string of a guitar with seven strings or a bass with five is "x": a link then shows the same
+  // notes with and without that string.
   // A place beyond the frets on screen is dropped: a note you cannot see must not change the name.
   const nameView = {
     parse(p) {
-      const places = (p[0] || '').split('-').map(x => x.split('.').map(Number))
-        .filter(([s, f]) => Number.isInteger(s) && Number.isInteger(f) && s >= 0 && s < 6 && f >= 0 && f <= lastFret());
+      const extra = GT.extraStrings();
+      const places = (p[0] || '').split('-').map(x => x.split('.')).map(([s, f]) => [s === 'x' ? extra - 1 : Number(s) + extra, Number(f)])
+        .filter(([s, f]) => Number.isInteger(s) && Number.isInteger(f) && s >= 0 && s < GT.strings() && f >= 0 && f <= lastFret());
       return { places };
     },
-    link: s => 'library/name' + (s.places.length ? '/' + s.places.map(p => p.join('.')).join('-') : ''),
+    link: s => 'library/name' + (s.places.length ? '/' + s.places.map(([string, fret]) => `${string < GT.extraStrings() ? 'x' : string - GT.extraStrings()}.${fret}`).join('-') : ''),
     title: () => LOOKUP.title,
     render(state) {
       let places = state.places.slice(), showAll = false;
@@ -2277,18 +2465,22 @@
   const strumList = () => (lib.strumChords || ['G', 'C']).slice(0, 4).map(n => strumChord(n).name);
   const strumBars = () => lib.strumBars === 2 ? 2 : 1;
   const chordAt = bar => Math.floor(bar / strumBars()) % strumList().length;
-  const strumSound = () => ['guitar', 'both', 'drums'].includes(lib.strumSound) ? lib.strumSound : 'guitar';
+  // The bass site starts with the drums on: a bass line is played with a drummer.
+  const strumSound = () => ['guitar', 'both', 'drums'].includes(lib.strumSound) ? lib.strumSound : onBass ? 'both' : 'guitar';
+  // The patterns of the site: strumming patterns, or the rhythms of a bass.
+  const PATTERN_LIST = onBass ? R.BASS_PATTERNS : R.PATTERNS, FIRST_PATTERN = onBass ? R.BASS_PATTERNS[0] : R.PATTERNS[2];
   // Common progressions in open chords.
   const STRUM_PROGRESSIONS = [['G', 'C'], ['G', 'D', 'Em', 'C'], ['C', 'G', 'Am', 'F'], ['Am', 'F', 'C', 'G'], ['G', 'Em', 'C', 'D'], ['C', 'Am', 'Dm', 'G'], ['Em', 'C', 'G', 'D'], ['E', 'A', 'B7', 'A'], ['Am', 'Dm', 'E', 'Am'], ['D', 'G', 'A', 'G']];
   // Open chords sound as they are played: the frets of the shape on the strings of standard tuning.
   const openMidis = o => o.frets.map((f, s) => f === null ? null : T.STANDARD[s] + f).filter(m => m !== null);
   const LESSON_SHORT = { beats: 'Beats', eighths: 'Eighths', rests: 'Rests', dots: 'Dots, ties', sixteenths: 'Sixteenths', triplets: 'Triplets', signatures: 'Meters', swing: 'Swing' };
-  const STRUM_QUICK = [['quarters', 'Quarters'], ['eighths', 'Eighths'], ['d-du-udu', 'D – DU – UDU'], ['custom', 'Your patterns']];
+  const STRUM_QUICK = onBass ? [['bass-quarters', 'Quarters'], ['bass-eighths', 'Eighths'], ['bass-root-fifth', 'Root and fifth'], ['custom', 'Your patterns']]
+    : [['quarters', 'Quarters'], ['eighths', 'Eighths'], ['d-du-udu', 'D – DU – UDU'], ['custom', 'Your patterns']];
   const STRUM_GROUPS = [
-    { name: 'Eighths in 4/4', items: R.PATTERNS.filter(p => p.sub === 2 && p.sig[0] === 4).map(p => [p.id, p.name]) },
-    { name: 'Sixteenths', items: R.PATTERNS.filter(p => p.sub === 4).map(p => [p.id, p.name]) },
-    { name: 'Triplets', items: R.PATTERNS.filter(p => p.sub === 3 && p.sig[0] === 4).map(p => [p.id, p.name]) },
-    { name: '3/4 and 6/8', items: R.PATTERNS.filter(p => p.sig[0] !== 4).map(p => [p.id, p.name]) }
+    { name: 'Eighths in 4/4', items: PATTERN_LIST.filter(p => p.sub === 2 && p.sig[0] === 4).map(p => [p.id, p.name]) },
+    { name: 'Sixteenths', items: PATTERN_LIST.filter(p => p.sub === 4).map(p => [p.id, p.name]) },
+    { name: 'Triplets', items: PATTERN_LIST.filter(p => p.sub === 3 && p.sig[0] === 4).map(p => [p.id, p.name]) },
+    { name: onBass ? '6/8' : '3/4 and 6/8', items: PATTERN_LIST.filter(p => p.sig[0] !== 4).map(p => [p.id, p.name]) }
   ];
   // The strum that plays. resume: a new pattern was picked while it played, so the new page starts it again.
   // now: the pattern on the page. The loop reads it each bar, so an edit is heard from the next bar on.
@@ -2322,12 +2514,17 @@
       get barSeconds() { return R.barSeconds(tempo(), first.sig); },
       events: n => {
         const p = now(), st = R.strokes(p);
-        const bpm = tempo(), midis = openMidis(strumChord(strumList()[chordAt(n)]).o), slot = R.barSeconds(bpm, p.sig) / st.length;
+        const chord = strumChord(strumList()[chordAt(n)]).o;
+        const bpm = tempo(), midis = openMidis(chord), slot = R.barSeconds(bpm, p.sig) / st.length;
+        // On the bass site a stroke is one note: the root in the low octave of the bass, its fifth or its octave.
+        const low = 28 + T.mod(T.pcOf(chord.root) - 28), bassNote = s => [low + (s.kind === 'fifth' ? 7 : s.kind === 'octave' ? 12 : 0)];
         const sound = strumSound();
         // With Drums only the strokes stay silent: they only light the grid, and you play them.
         const strokes = st.map((s, i) => {
           // A strum rings until the next stroke that sounds.
           const next = st.findIndex((x, k) => k > i && x.kind !== 'ghost'), ring = (next < 0 ? st.length : next) - i;
+          if (onBass) return { t: R.seconds(s.tick, bpm, p.sig, swingOf(p)), step: i, bar: n, dir: s.dir, accent: s.accent, midis: bassNote(s),
+            sound: s.kind === 'ghost' || sound === 'drums' ? 'none' : 'bass', dur: s.kind === 'chuck' ? 0.05 : p.short ? 0.14 : Math.max(0.15, slot * ring * 0.95) };
           return { t: R.seconds(s.tick, bpm, p.sig, swingOf(p)), step: i, bar: n, dir: s.dir, accent: s.accent, midis,
             sound: s.kind === 'ghost' || sound === 'drums' ? 'none' : s.kind === 'hit' ? 'strum' : s.kind,
             dur: p.short ? 0.12 : s.kind === 'bass' ? slot * 2 : Math.max(0.15, slot * ring * 0.95) };
@@ -2366,12 +2563,12 @@
     parse(p) {
       if (p[0] === 'count') return { part: 'count', lesson: R.LESSONS.find(l => l.id === p[1]) || R.LESSONS[0] };
       if (p[1] === 'custom' || /^mine-/.test(p[1] || '')) return { part: 'strum', pattern: customOf((p[1] || '').slice(5)) };
-      return { part: 'strum', pattern: R.patternById(p[1]) || R.PATTERNS[2] };
+      return { part: 'strum', pattern: PATTERN_LIST.find(x => x.id === p[1]) || FIRST_PATTERN };
     },
     link: s => s.part === 'count' ? `tools/rhythm/count/${s.lesson.id}` : `tools/rhythm/strum/${s.pattern.mine ? 'mine-' + s.pattern.mine : s.pattern.id}`,
     title: s => s.part === 'count' ? s.lesson.name : s.pattern.name,
     render(state) {
-      const partCtl = ctl('Show', GT.segmented('Rhythm page', [['strum', 'Strumming'], ['count', 'Counting']], state.part, v => GT.go(rhythmView.link(rhythmView.parse([v])), true)), 'ctl-plain');
+      const partCtl = ctl('Show', GT.segmented('Rhythm page', [['strum', onBass ? 'Grooves' : 'Strumming'], ['count', 'Counting']], state.part, v => GT.go(rhythmView.link(rhythmView.parse([v])), true)), 'ctl-plain');
       // The switch between the two parts sits above the title, so it stays in its place when the title changes height.
       const parts = h('div', { class: 'rhythm-parts' }, partCtl);
       // A tempo for both parts. It is the tempo of the play-along loops too.
@@ -2394,7 +2591,7 @@
               const btn = h('button', { type: 'button', class: 'btn', onclick: () => loopBar(svg, btn, sig, events, swing) }, '▶ Play');
               return h('div', { class: 'card rhythm-card' }, h('div', { class: 'rhythm-card-head' }, h('b', null, label), btn), svg);
             }))),
-          h('p', { class: 'small muted lib-note' }, `Play repeats a bar until you press Stop${settings.countIn === false ? '' : ', after one bar of clicks'}. Count out loud with the clicks, then clap or strum the notes with them.`),
+          h('p', { class: 'small muted lib-note' }, `Play repeats a bar until you press Stop${settings.countIn === false ? '' : ', after one bar of clicks'}. Count out loud with the clicks, then clap or ${onBass ? 'pluck' : 'strum'} the notes with them.`),
           practice('rhythm')
         ];
       }
@@ -2440,10 +2637,11 @@
         h('button', { type: 'button', class: 'btn btn-text', onclick: () => {
           if (!root.confirm(`Delete ${p.name}?`)) return;
           saveLib({ strumMine: mineList().filter(m => m.id !== p.mine), strumMineAt: null });
-          open(mineList().length ? customOf() : R.patternById('d-du-udu'));
+          open(mineList().length ? customOf() : FIRST_PATTERN);
         } }, 'Delete')), 'ctl-plain') : null;
-      const STROKE_TOOLS = [['strum', '↓↑', 'Strum'], ['accent', '>', 'Accent'], ['chuck', '×', 'Chuck'], ['bass', 'B', 'Bass'], ['miss', '–', 'Miss']];
-      const toolRow = h('div', { class: 'stroke-tools', role: 'group', 'aria-label': 'Stroke for a tap on the grid' }, STROKE_TOOLS.map(([id, sym, name]) =>
+      const STROKE_TOOLS = onBass ? [['strum', 'R', 'Root'], ['accent', '>', 'Accent'], ['fifth', '5', 'Fifth'], ['octave', '8', 'Octave'], ['chuck', '×', 'Dead'], ['miss', '–', 'Rest']]
+        : [['strum', '↓↑', 'Strum'], ['accent', '>', 'Accent'], ['chuck', '×', 'Chuck'], ['bass', 'B', 'Bass'], ['miss', '–', 'Miss']];
+      const toolRow = h('div', { class: 'stroke-tools' + (STROKE_TOOLS.length > 5 ? ' is-many' : ''), role: 'group', 'aria-label': onBass ? 'Note for a tap on the grid' : 'Stroke for a tap on the grid', style: `--tools:${STROKE_TOOLS.length}` }, STROKE_TOOLS.map(([id, sym, name]) =>
         h('button', { type: 'button', class: `stroke-tool is-${id}`, 'aria-pressed': String(strum.tool === id), onclick: e => {
           strum.tool = id;
           toolRow.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
@@ -2461,14 +2659,14 @@
         STRUM_PROGRESSIONS.map(x => h('option', { value: x.join(' ') }, x.join(' – '))));
       const canSwing = p.sub === 2 && !R.compound(p.sig) && (p.mine || !p.swing);
       const swingOn = p.mine ? p.swing : !!lib.strumSwing;
-      const grid = R.grid(p, h, edit);
+      const grid = R.grid(p, h, edit, onBass);
       // The same bar in notes. A ghost stroke keeps the last note lit: it still rings.
       const asBar = R.patternBar(p);
       const notes = R.notation(R.parse(asBar.bar), p.sig, { sig: true, count: true, label: `${p.name} in notes: ${asBar.bar}` });
       notes.lightSlot = i => { let k = i; while (k >= 0 && asBar.at[k] === undefined) k--; notes.light(k >= 0 ? asBar.at[k] : -1); };
       return [
         parts,
-        head(p.name, `Strumming in ${p.sig.join('/')}, ${p.sub === 4 ? 'sixteenths' : p.sub === 3 && R.compound(p.sig) ? 'eighths in two groups of three' : p.sub === 3 ? 'triplets' : 'eighths'}`, toggle),
+        head(p.name, `${onBass ? 'A bass rhythm' : 'Strumming'} in ${p.sig.join('/')}, ${p.sub === 4 ? 'sixteenths' : p.sub === 3 && R.compound(p.sig) ? 'eighths in two groups of three' : p.sub === 3 ? 'triplets' : 'eighths'}`, toggle),
         controls(
           ctl('Pattern', typePick('Pattern', STRUM_QUICK, STRUM_GROUPS, p.id, pick), 'ctl-wide ctl-plain'),
           mineCtl,
@@ -2476,8 +2674,8 @@
             h('select', { class: 'more is-on strum-select', 'aria-label': 'Grid of your pattern', onchange: e => regrid(e.target.value) }, R.GRIDS.map(g => h('option', { value: g.id, selected: g.id === p.grid }, g.name))),
             h('button', { type: 'button', class: 'btn btn-text', disabled: !/[^.]/.test(p.slots), onclick: () => { saveMine(p.mine, { slots: '.'.repeat(p.slots.length) }); rerender(); } }, 'Clear')), 'ctl-plain') : null),
         // How to change the pattern, above the grid that you change.
-        h('p', { class: 'small muted lib-note strum-howto' }, p.mine ? 'Pick a stroke, then tap a cell to put it there. Tap it again to take it out.'
-          : 'To change this pattern, pick a stroke and tap a cell. The change becomes a new pattern of yours, and this one stays as it is.'),
+        h('p', { class: 'small muted lib-note strum-howto' }, p.mine ? `Pick a ${onBass ? 'note' : 'stroke'}, then tap a cell to put it there. Tap it again to take it out.`
+          : `To change this pattern, pick a ${onBass ? 'note' : 'stroke'} and tap a cell. The change becomes a new pattern of yours, and this one stays as it is.`),
         h('div', { class: 'strum-stage' }, toolRow, grid, h('div', { class: 'strum-notes' }, notes),
           h('div', { class: 'strum-chords' }, list.map(name => h('b', { class: 'strum-chord' }, name)))),
         // The loop: chords, tempo and sound, under the grid.
@@ -2488,19 +2686,29 @@
           ctl('Tempo', tempoRow([
             canSwing ? h('button', { type: 'button', class: 'chip chip-toggle', 'aria-pressed': String(swingOn), title: 'Play the eighths long-short', onclick: () => { if (p.mine) saveMine(p.mine, { swing: !swingOn }); else saveLib({ strumSwing: !swingOn }); rerender(); } }, 'Swing') : null,
             h('button', { type: 'button', class: 'chip chip-toggle', 'aria-pressed': String(lib.strumClick !== false), title: 'A click on each beat', onclick: () => { saveLib({ strumClick: lib.strumClick === false }); rerender(); } }, 'Click')]), 'ctl-plain'),
-          ctl('Sound', GT.segmented('Sound of the loop', [['guitar', 'Guitar'], ['both', 'Guitar + drums'], ['drums', 'Drums only']], strumSound(), v => { saveLib({ strumSound: v }); rerender(); }), 'ctl-plain'))),
+          ctl('Sound', GT.segmented('Sound of the loop', onBass ? [['guitar', 'Bass'], ['both', 'Bass + drums'], ['drums', 'Drums only']] : [['guitar', 'Guitar'], ['both', 'Guitar + drums'], ['drums', 'Drums only']], strumSound(), v => { saveLib({ strumSound: v }); rerender(); }), 'ctl-plain'))),
         h('p', { class: 'lib-note' }, p.line),
-        h('p', { class: 'small muted lib-note' }, `Keep the hand moving down and up in ${p.sub === 4 ? 'sixteenths' : p.sub === 3 && !R.compound(p.sig) ? 'triplets' : 'eighths'} the whole time. A faint arrow is a ghost stroke: the hand moves but misses the strings. × is a muted strum, B the bass note, > an accent.${settings.countIn === false ? '' : ' One bar of clicks counts you in.'}`),
-        section('The chords', `${strumBars() === 2 ? 'Two bars' : 'One bar'} each, then again from the first.`, h('div', { class: 'strum-shapes', style: `--n:${list.length}` }, list.map(name => {
-          const o = strumChord(name).o, dots = o.frets.map((f, s) => f === null ? null : { string: s, fret: f, kind: 'other' }).filter(Boolean);
-          return h('div', { class: 'card' }, h('b', null, name), miniNeck(dots, 1, 4, name, o.frets.map((f, s) => f === null ? s : null).filter(s => s !== null), { tuning: T.STANDARD, capo: 0 }));
+        onBass ? h('p', { class: 'small muted lib-note' }, `R is the root of the chord, 5 its fifth and 8 its octave. × is a dead note: the left hand stops the string. A dot is a rest, or the note before rings on. Pluck with the index and the middle finger in turn. > is an accent.${settings.countIn === false ? '' : ' One bar of clicks counts you in.'}`)
+        : h('p', { class: 'small muted lib-note' }, `Keep the hand moving down and up in ${p.sub === 4 ? 'sixteenths' : p.sub === 3 && !R.compound(p.sig) ? 'triplets' : 'eighths'} the whole time. A faint arrow is a ghost stroke: the hand moves but misses the strings. × is a muted strum, B the bass note, > an accent.${settings.countIn === false ? '' : ' One bar of clicks counts you in.'}`),
+        onBass ? null : section('The chords', `${strumBars() === 2 ? 'Two bars' : 'One bar'} each, then again from the first.`, h('div', { class: 'strum-shapes', style: `--n:${list.length}` }, list.map(name => {
+          const frets = GT.sixFrets(strumChord(name).o.frets), dots = frets.map((f, s) => f === null ? null : { string: s, fret: f, kind: 'other' }).filter(Boolean);
+          return h('div', { class: 'card' }, h('b', null, name), miniNeck(dots, 1, 4, name, frets.map((f, s) => f === null ? s : null).filter(s => s !== null), { tuning: GT.standard(), capo: 0 }));
         }))),
         practice('rhythm')
       ];
     }
   };
 
-  const VIEWS = { rhythm: rhythmView, notes: notesView, intervals: intervalsView, scales: scalesView, chords: chordsView, triads: triadsView, arpeggios: arpeggiosView, thirds: thirdsView, changes: changesView, read: readView, keys: keysView, name: nameView, fit: fitView };
+  const VIEWS = { rhythm: rhythmView, notes: notesView, intervals: intervalsView, scales: scalesView, chords: chordsView, triads: triadsView, arpeggios: arpeggiosView, thirds: thirdsView, changes: onBass ? lineView : changesView, read: readView, keys: keysView, name: nameView, fit: fitView };
+  if (onBass) for (const id of Object.keys(VIEWS)) if (!BASS_PAGES.includes(id)) delete VIEWS[id];
+  // A link to a page that the bass site does not have opens the nearest page it has: a chord opens its notes, and
+  // chords in a row open the scales for them. null: no such page, and the link opens the start page.
+  function bassPlace(parts) {
+    if (parts[0] === 'chords' && VIEWS.arpeggios && parts[2]) return `library/arpeggios/${parts[1]}/${parts[2]}`;
+    // A link of the guitar site to chords as triads opens the bass line through the same chords.
+    if (parts[0] === 'changes' && (parts[1] || '').includes('.')) return `library/changes/${parts[1]}`;
+    return null;
+  }
   // The Tuner and Slow down live in Tools now. Old links to them go there.
   GT.tuner = { view: tuneView, stop: () => stopTuner() };
   let rerender = () => {};
@@ -2517,12 +2725,12 @@
     // so "pentatonic" lists each pentatonic scale once and not one scale in eight roots.
     const add = (title, kind, href, type, more = '', rank = title.length, words = plain(`${title} ${more}`).split(' ')) => index.push({ title, kind, href, type, rank, words });
     TOPICS.forEach((t, i) => add(t.title, 'Topic', 'library/' + t.id, 'topic:' + t.id, t.find, i - 30));
-    add(READ.title, 'Help', 'library/read', 'topic:read', READ.find, -25);
+    if (VIEWS.read) add(READ.title, 'Help', 'library/read', 'topic:read', READ.find, -25);
     add(LOOKUP.title, 'Topic', 'library/name', 'topic:name', LOOKUP.find, -24.5);
     Object.values(TOOL_PAGES).forEach((t, i) => add(t.title, 'Tool', 'tools/' + t.id, 'topic:' + t.id, t.find, i - 24));
     add(TUNE.title, 'Tool', 'tools/tune', 'topic:tune', TUNE.find, -22);
     add(PLAYER.title, 'Tool', 'tools/play', 'topic:play', PLAYER.find, -21);
-    add('One-minute changes', 'Tool', 'tools/minute', 'topic:minute', 'chord changes one minute fast switch between two chords', -19);
+    if (!onBass) add('One-minute changes', 'Tool', 'tools/minute', 'topic:minute', 'chord changes one minute fast switch between two chords', -19);
     add('Metronome', 'Tool', 'tools/metronome', 'topic:metronome', 'metronome click tempo bpm beat time silent bars', -20);
     for (const d of Object.values(GT.drills.byId || {})) add(d.title, 'Drill', 'train/' + d.id, 'drill:' + d.id, `drill train practice ${d.track} ${d.blurb || ''}`, 40);
     for (const r of T.ROOTS) {
@@ -2530,22 +2738,23 @@
       const short = plain(r) + 'm';
       T.SCALES.forEach((s, i) => add(`${r} ${lowerName(s.name)}`, 'Scale', scalesView.link({ scale: s, root: r }), 'scale:' + s.id, 'scale' + (s.id === 'minor' ? ' ' + short : ''), i));
       // A chord symbol is one word, also with brackets in it: "Am(maj7)" is found as "ammaj7" and as "am maj7".
-      T.CHORDS.forEach((c, i) => add(T.chordName(r, c), 'Chord', chordsView.link({ chord: c, root: r }), 'chord:' + c.id, '', i,
+      // On the bass site a chord is its notes: the page of the chord is Chord tones.
+      T.CHORDS.forEach((c, i) => add(T.chordName(r, c), 'Chord', (VIEWS.chords ? chordsView : arpeggiosView).link({ chord: c, root: r }), 'chord:' + c.id, '', i,
         [plain(T.chordName(r, c)).replace(/ /g, '')].concat(plain(`${r} ${c.name} chord ${(c.symbol.match(/\(([^)]+)\)/) || [])[1] || ''}${['major', 'minor'].includes(c.id) ? ' caged' : ''}`).split(' '))));
       // An arpeggio comes just after its chord.
       // The symbol is a word of its own too, so "Bb maj7 arpeggio" finds B♭maj7.
-      T.CHORDS.forEach((c, i) => add(`${T.chordName(r, c)} arpeggio`, 'Arpeggio', arpeggiosView.link({ chord: c, root: r }), 'arpeggio:' + c.id, '', i + 0.5,
+      if (VIEWS.chords) T.CHORDS.forEach((c, i) => add(`${T.chordName(r, c)} arpeggio`, 'Arpeggio', arpeggiosView.link({ chord: c, root: r }), 'arpeggio:' + c.id, '', i + 0.5,
         [plain(T.chordName(r, c)).replace(/ /g, '')].concat(plain(`arpeggio ${r} ${c.name} ${c.symbol}`).split(' '))));
-      for (const q of TRIAD_QUALITIES) add(`${T.chordName(r, T.chordById(q))} triads`, 'Triads', triadsView.link({ quality: q, root: r, set: '123' }), 'triads:' + q, `${r} ${T.chordById(q).name} triad`);
+      if (VIEWS.triads) for (const q of TRIAD_QUALITIES) add(`${T.chordName(r, T.chordById(q))} triads`, 'Triads', triadsView.link({ quality: q, root: r, set: '123' }), 'triads:' + q, `${r} ${T.chordById(q).name} triad`);
       add(`Every ${r} on the neck`, 'Notes', notesView.link({ mode: 'one', note: r }), 'note', `${r} note`);
     }
-    for (const k of KEY_NAMES) for (const m of ['major', 'minor']) {
+    if (VIEWS.keys) for (const k of KEY_NAMES) for (const m of ['major', 'minor']) {
       const name = m === 'major' ? k.major : k.minor;
       add(`${name} ${m}`, 'Key', keysView.link({ key: name, mode: m }), 'key:' + m, 'key circle of fifths' + (m === 'minor' ? ` ${plain(name)}m` : ''));
     }
     // "Perfect 5th" is also found as "perfect fifth".
-    R.PATTERNS.forEach((p, i) => add(p.name, 'Strumming', rhythmView.link({ part: 'strum', pattern: p }), 'strum:' + p.id, `strumming pattern strum ${p.sig.join('/')} ${p.line}`, i));
-    R.LESSONS.forEach((l, i) => add(l.name, 'Rhythm', rhythmView.link({ part: 'count', lesson: l }), 'rhythm:' + l.id, 'rhythm counting count', i));
+    if (VIEWS.rhythm) PATTERN_LIST.forEach((p, i) => add(p.name, onBass ? 'Groove' : 'Strumming', rhythmView.link({ part: 'strum', pattern: p }), 'strum:' + p.id, `${onBass ? 'groove bass rhythm pattern' : 'strumming pattern strum'} ${p.sig.join('/')} ${p.line}`, i));
+    if (VIEWS.rhythm) R.LESSONS.forEach((l, i) => add(l.name, 'Rhythm', rhythmView.link({ part: 'count', lesson: l }), 'rhythm:' + l.id, 'rhythm counting count', i));
     const WORDS = { '2nd': 'second', '3rd': 'third', '4th': 'fourth', '5th': 'fifth', '6th': 'sixth', '7th': 'seventh' };
     for (const i of T.INTERVALS) add(i.name, 'Interval', intervalsView.link({ interval: i, root: 'C' }), 'interval:' + i.id, `${i.short} interval ${i.name.replace(/\d(st|nd|rd|th)/, n => WORDS[n] || n)}`);
     return index;
@@ -2574,15 +2783,17 @@
       const chord = T.CHORDS.find(c => c.symbol.replace(/[()]/g, '') === sym.replace(/[()]/g, '')) || (sym === '' ? T.chordById('major') : null);
       if (chord && T.ROOTS.includes(root) && T.ROOTS.includes(bassName)) {
         const title = `${T.chordName(root, chord)}/${bassName}`;
-        return [{ title, kind: 'Chord', href: chordsView.link({ chord, root, bass: bassName }), type: 'chord:slash', rank: 0 }];
+        // The bass site has no chord shapes: a slash chord opens the notes of the chord.
+        return [{ title, kind: 'Chord', href: VIEWS.chords ? chordsView.link({ chord, root, bass: bassName }) : TRIAD_QUALITIES.includes(chord.id) ? triadsView.link({ quality: chord.id, root, set: '123' }) : arpeggiosView.link({ chord, root }), type: 'chord:slash', rank: 0 }];
       }
     }
     // A line of two or more chords, such as "Em C G D", opens the two pages that take chords.
     const line = T.parseChords(query);
     if (line.chords.length >= 2 && !line.unread.length) {
       const names = line.chords.map(c => T.chordName(c.root, c.chord)).join(' ');
-      return [{ title: `Scales for ${names}`, kind: 'Scales for chords', href: fitView.link({ chords: line.chords.slice(0, FIT_MAX) }), type: 'line:fit', rank: 0 },
-        { title: `${names} as triads`, kind: 'Chord to chord', href: changesView.link({ chords: line.chords.slice(0, CHANGE_MAX).map(c => ({ root: c.root, chord: triadOf(c.chord) })), set: '123' }), type: 'line:changes', rank: 0 }];
+      return [{ title: `Scales for ${names}`, kind: 'Scales for chords', href: fitView.link({ chords: line.chords.slice(0, FIT_MAX) }), type: 'line:fit', rank: 0 }].concat(!VIEWS.changes ? [] :
+        onBass ? { title: `A bass line through ${names}`, kind: 'Bass line', href: lineView.link({ chords: line.chords.slice(0, CHANGE_MAX) }), type: 'line:changes', rank: 0 }
+          : { title: `${names} as triads`, kind: 'Chord to chord', href: changesView.link({ chords: line.chords.slice(0, CHANGE_MAX).map(c => ({ root: c.root, chord: triadOf(c.chord) })), set: '123' }), type: 'line:changes', rank: 0 });
     }
     const tokens = plain(query.replace(/\s*sharp\b/gi, '#').replace(/\s*flat\b/gi, 'b')).split(' ').filter(Boolean);
     if (!tokens.length) return [];
@@ -2674,6 +2885,14 @@
       return box;
     }
     // Rhythm: the strokes of D – D U – U D U, down strokes bright, ghost strokes faint.
+    if (id === 'rhythm' && onBass) {
+      // A bar of eighths: a long note, a short one, and the fifth and the octave above the line of the roots.
+      const el = FB.el, svg = el('svg', { viewBox: '0 0 120 64', class: 'thumb-strum' });
+      el('line', { x1: 8, x2: 112, y1: 46, y2: 46, class: 'is-ghost' }, svg);
+      [...'x..xf.o.'].forEach((c, i) => { if (c !== '.') el('circle', { cx: 12 + i * 13.7, cy: c === 'x' ? 46 : c === 'f' ? 32 : 18, r: 6, class: 'is-dot is-down' }, svg); });
+      box.append(svg);
+      return box;
+    }
     if (id === 'rhythm') {
       const el = FB.el, svg = el('svg', { viewBox: '0 0 120 64', class: 'thumb-strum' });
       [...'D-DU-UDU'].forEach((s, i) => {
@@ -2707,7 +2926,22 @@
       // A scale under a chord: the chord notes bright, the other notes of the scale faint.
       fit: { from: 0, to: 4, markers: [dot(1, 3, 'root'), dot(2, 2, 'third'), dot(3, 0, 'fifth'), dot(4, 1, 'root'), dot(1, 0, 'ghost'), dot(2, 0, 'ghost'), dot(3, 2, 'ghost'), dot(4, 3, 'ghost'), dot(5, 1, 'ghost'), dot(5, 3, 'ghost')] }
     };
-    FB.render(box, Object.assign({ tuning: T.STANDARD, bare: true, orientation: 'horizontal' }, pictures[id]));
+    // The bass site draws its pictures on four strings.
+    const line = (places, cls = 'is-shape') => ({ points: places.map(([string, fret]) => ({ string, fret })), cls });
+    if (onBass) Object.assign(pictures, {
+      notes: { from: 0, to: 5, markers: [dot(1, 3, 'root'), dot(3, 5, 'root'), dot(0, 3, 'other'), dot(2, 2, 'other'), dot(3, 2, 'other'), dot(2, 5, 'other'), dot(0, 5, 'other')] },
+      scales: { from: 4, to: 9, markers: [[0, 5, 'root'], [0, 8], [1, 5], [1, 7], [2, 5], [2, 7, 'root'], [3, 5], [3, 7]].map(([s, f, k]) => dot(s, f, k || 'other')) },
+      // Chord tones: A minor from its root to the octave and the third above it.
+      arpeggios: { from: 4, to: 9, markers: [[0, 5, 'root'], [0, 8, 'third'], [1, 7, 'fifth'], [2, 7, 'root'], [3, 5, 'third']].map(([s, f, k]) => dot(s, f, k)), links: [line([[0, 5], [0, 8], [1, 7], [2, 7], [3, 5]])] },
+      name: { from: 0, to: 4, markers: [[1, 3], [2, 2], [3, 0]].map(([string, fret]) => ({ string, fret, kind: 'target', label: '?' })) },
+      changes: { from: 1, to: 6, markers: [dot(1, 3, 'root'), dot(2, 2, 'third'), dot(2, 5, 'fifth'), dot(0, 2, 'other'), dot(0, 3, 'ghost')], links: [line([[1, 3], [2, 2], [2, 5], [0, 2]]), Object.assign(line([[0, 2], [0, 3]], 'is-move'), { arrow: true })] },
+      read: { from: 0, to: 4, markers: [[1, 3, 'root', '1'], [2, 2, 'third', '3'], [3, 0, 'fifth', '5'], [0, 3, 'fifth', '5']].map(([string, fret, kind, label]) => ({ string, fret, kind, label })) },
+      triads: { from: 1, to: 7, markers: [dot(1, 3, 'root'), dot(2, 2, 'third'), dot(3, 0, 'fifth'), dot(1, 7, 'third'), dot(2, 5, 'fifth'), dot(3, 5, 'root')].filter(m => m.fret >= 1), links: [line([[1, 7], [2, 5], [3, 5]])] },
+      // Octaves and tenths: two octaves, and one tenth from the lowest string to the highest.
+      thirds: { from: 2, to: 8, markers: [dot(0, 3, 'other'), dot(2, 5, 'other'), dot(1, 3, 'root'), dot(3, 5, 'root'), dot(0, 7, 'other'), dot(3, 8, 'third')], links: [line([[0, 3], [2, 5]]), line([[1, 3], [3, 5]]), line([[0, 7], [3, 8]])] },
+      fit: { from: 0, to: 4, markers: [dot(1, 3, 'root'), dot(2, 2, 'third'), dot(3, 0, 'fifth'), dot(0, 3, 'fifth'), dot(0, 1, 'ghost'), dot(1, 0, 'ghost'), dot(1, 2, 'ghost'), dot(2, 0, 'ghost'), dot(2, 3, 'ghost'), dot(3, 2, 'ghost')] }
+    });
+    FB.render(box, Object.assign({ tuning: onBass ? T.INSTRUMENTS.bass.tunings[4][0].midi : T.STANDARD, bare: true, orientation: 'horizontal' }, pictures[id]));
     return box;
   }
   function home(main) {
@@ -2723,7 +2957,7 @@
     const last = lib.last || {};
     main.append(h('div', { class: 'lib-home' },
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Library'), h('p', null, 'Every note, scale, chord and key, shown on the neck.', h('span', { class: 'lede-more' }, ' Choose a topic, then change the root and the type with one tap.')))),
-      h('div', { class: 'search-box' }, input, h('p', { class: 'small muted search-hint' }, 'For example: Am7, D dorian, F# minor, E major triads. ', h('a', { href: '#/library/read' }, 'New here? How to read the pictures')), results),
+      h('div', { class: 'search-box' }, input, h('p', { class: 'small muted search-hint' }, onBass ? 'For example: Am7, D dorian, F# minor. ' : 'For example: Am7, D dorian, F# minor, E major triads. ', VIEWS.read ? h('a', { href: '#/library/read' }, 'New here? How to read the pictures') : null), results),
       // A shelf is a name and its pages. A page opens where you left it. The two tools of the last shelf keep
       // their own name, so they show no "You looked at".
       h('div', { class: 'shelves', style: `--shelves:${SHELVES.length}` }, SHELVES.map(sh => h('section', { class: 'shelf', 'aria-label': sh.name, style: `--n:${sh.items.length}` }, h('h2', { class: 'shelf-name' }, sh.name),
@@ -2743,6 +2977,7 @@
   // inTools: the page was opened from Tools. A page of Tools under its old Library link goes to its new place.
   function render(main, parts, inTools) {
     if (parts[0] === 'tune' || parts[0] === 'play' || (!inTools && TOOL_PAGES[parts[0]])) { history.replaceState(history.state, '', `#/tools/${parts.join('/')}`); GT.render(); return; }
+    if (onBass && parts[0] && !VIEWS[parts[0]] && bassPlace(parts)) { history.replaceState(history.state, '', '#/' + bassPlace(parts)); GT.render(); return; }
     main.replaceChildren();
     // The microphone is on only while the tuner is on the screen.
     stopTuner();
@@ -2815,5 +3050,5 @@
     resize() { if (!tuner && lastRender) lastRender(); }
   };
   GT.route('library', { render: (main, parts) => page.render(main, parts, false), leave: page.leave, resize: page.resize });
-  GT.library = { lowerName, page, thumb, toolPages: TOOL_PAGES, last: () => lib.last || {} };
+  GT.library = { lowerName, page, thumb, toolPages: TOOL_PAGES, bassPlace, last: () => lib.last || {} };
 })(window);

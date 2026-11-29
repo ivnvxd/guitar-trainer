@@ -29,7 +29,7 @@
   function guitarPlace(midi, near) {
     const t = GT.openStrings();
     let best = null;
-    for (let s = 0; s < 6; s++) {
+    for (let s = 0; s < t.length; s++) {
       const f = midi - t[s];
       if (f < 0 || f > 15) continue;
       const cost = near ? Math.abs(f - near.fret) * 1.2 + Math.abs(s - near.string) : f;
@@ -37,7 +37,7 @@
     }
     return best;
   }
-  const where = p => `${FB.ordinal(6 - p.string)} string, ${p.fret === 0 ? (GT.capo() ? 'at the capo' : 'open') : 'fret ' + (p.fret + GT.capo())}`;
+  const where = p => `${FB.ordinal(GT.stringNumber(p.string))} string, ${p.fret === 0 ? (GT.capo() ? 'at the capo' : 'open') : 'fret ' + (p.fret + GT.capo())}`;
   const songFor = (semi, dir) => dir === 'harmonic' ? null : (T.INTERVAL_SONGS[semi] || {})[dir] || null;
   // After the answer, the notes of the interval light up on the answer neck while they sound. q.lit is set with
   // the answer, so no note lights while the question is open. second: the places of the second note, or none
@@ -65,7 +65,7 @@
     blurb: 'Hear two notes and name the distance. Start with four intervals, the site adds the next ones when you are ready.',
     hint: 'Listen, then choose.',
     help: [
-      'Name it: you hear two notes and choose the interval. Sing it: you see an interval, hear the first note, and sing the second before you check. On the neck: you hear the interval and tap the second note on the guitar.',
+      `Name it: you hear two notes and choose the interval. Sing it: you see an interval, hear the first note, and sing the second before you check. On the neck: you hear the interval and tap the second note on the ${GT.instrument}.`,
       'Choose the intervals you practice in Options. Any set works as a start. With "Add intervals for me" on, the next group joins your set when you answer about 85 percent right. The order is: perfect 5th, major 3rd, octave and perfect 4th, then minor 3rd, major 2nd and minor 2nd, then the 6ths and the tritone, then the 7ths.',
       'Practice ascending first, then descending, then together. A right answer that takes more than 3 seconds still counts as not learned yet, so it comes back sooner. After a miss you hear your answer and the right one on the same note, and both intervals come back a few questions later.',
       'Hear all plays every interval of your set from the same first note, and lights each answer while it sounds. Use it when new intervals come in. After each answer, a song that starts with the interval helps you recall it.',
@@ -89,21 +89,30 @@
       const semi = Number(s);
       // First note "Stays": one note for the whole session, from the range that fits up and down.
       const kept = c.root === 'same';
+      // On the neck of a bass the notes are one octave lower. The other modes keep their pitch on both sites: there
+      // two notes are easy to tell apart and to sing.
+      const low = c.mode === 'guitar' && GT.instrument === 'bass' ? 12 : 0;
       if (kept && (session.count === 0 || session.rootMidi === undefined)) session.rootMidi = randInt(55, 62);
-      const rootMidi = kept ? session.rootMidi : dir === 'down' ? randInt(55, 69) : randInt(47, 62);
+      const rootMidi = kept ? session.rootMidi - low : dir === 'down' ? randInt(55, 69) - low : randInt(47, 62) - low;
       const q = { semi, dir, root: rootMidi, target: dir === 'down' ? rootMidi - semi : rootMidi + semi, mode: c.mode };
       if (c.mode === 'guitar') {
         // Place the first note so that the second one is on the same part of the neck.
         const t = GT.openStrings();
         // A kept first note tries its other strings first. It changes only if no string fits, in an unusual tuning.
-        const reroll = tries => { if (kept && tries < 30) return; q.root = dir === 'down' ? randInt(55, 69) : randInt(45, 60); q.target = dir === 'down' ? q.root - semi : q.root + semi; };
+        const reroll = tries => { if (kept && tries < 30) return; q.root = (dir === 'down' ? randInt(55, 69) : randInt(45, 60)) - low; q.target = dir === 'down' ? q.root - semi : q.root + semi; };
         for (let tries = 0; tries < 40; tries++) {
-          const string = randInt(0, 4), fret = q.root - t[string];
+          const string = randInt(0, t.length - 2), fret = q.root - t[string];
           if (fret < 0 || fret > 12) { reroll(tries); continue; }
           const from = Math.max(0, fret - 5), to = Math.min(15, fret + 6);
           const fits = t.some((m, k) => q.target - m >= from && q.target - m <= to && !(k === string && q.target - m === fret));
           if (fits || semi === 0) { Object.assign(q, { place: { string, fret }, from, to }); break; }
           reroll(tries);
+        }
+        // No place after all tries, as in an unusual tuning: the first note takes its lowest place on the neck.
+        if (!q.place) {
+          const p = guitarPlace(q.root) || { string: 0, fret: dir === 'down' ? 12 : 0 };
+          q.root = t[p.string] + p.fret; q.target = dir === 'down' ? q.root - semi : q.root + semi;
+          Object.assign(q, { place: { string: p.string, fret: p.fret }, from: Math.max(0, p.fret - 5), to: Math.min(15, p.fret + 6) });
         }
       }
       return q;
@@ -171,7 +180,7 @@
       if (q.mode === 'guitar') {
         const t = GT.openStrings();
         if (!correct) {
-          for (let s = 0; s < 6; s++) { const f = q.target - t[s]; if (f >= q.from && f <= q.to && !(s === place1.string && f === place1.fret)) markers.push({ string: s, fret: f, kind: 'correct', label: b }); }
+          for (let s = 0; s < t.length; s++) { const f = q.target - t[s]; if (f >= q.from && f <= q.to && !(s === place1.string && f === place1.fret)) markers.push({ string: s, fret: f, kind: 'correct', label: b }); }
           const given = Number(v);
           if (q.tapped) markers.push({ string: q.tapped.string, fret: q.tapped.fret, kind: 'wrong', label: name(given) });
           ui.board.replaceChildren(ui.neck(markers, { from: q.from, to: q.to, label: 'Answer', links: markers.filter(m => m.kind === 'correct').map(m => ({ points: [place1, m], cls: 'is-answer' })) }));

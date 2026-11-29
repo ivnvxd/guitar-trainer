@@ -759,7 +759,7 @@
     const main = songChords();
     const list = main.map(c => `${GT.rootSlug(names()[T.mod(c.root + P.semis)])}.${c.minor ? 'minor' : 'major'}`).join('_');
     u.fitLink.hidden = u.triadLink.hidden = main.length < 2;
-    if (main.length >= 2) { u.fitLink.href = `#/tools/fit/${list}`; u.triadLink.href = `#/tools/changes/${list}/123`; }
+    if (main.length >= 2) { u.fitLink.href = `#/tools/fit/${list}`; u.triadLink.href = GT.instrument === 'bass' ? `#/library/changes/${list}` : `#/tools/changes/${list}/123`; }
     u.fineChip.setAttribute('aria-pressed', String(!!P.fine));
   }
   // The main chords of the song, in the order they first come: each one fills 5% or more of the chord time,
@@ -780,7 +780,7 @@
     u.neck.hidden = !saved.neck;
     if (!saved.neck) return;
     const open = GT.openStrings(), markers = [];
-    for (let s = 0; s < 6; s++) for (let f = 0; f <= 12; f++) {
+    for (let s = 0; s < open.length; s++) for (let f = 0; f <= 12; f++) {
       const pc = T.mod(open[s] + f);
       if (pcs.includes(pc)) markers.push({ string: s, fret: f, kind: pc === bass ? 'root' : 'other', label: names()[pc] });
     }
@@ -1443,7 +1443,7 @@
       u.offText = h('span');
       u.fineChip = chip('Tune to 440', P.fine, () => { set({ fine: !P.fine }); u.liveKey = u.livePos = null; liveNotes(); }, 'Move the pitch of the song to the usual pitch, where the note A is 440 Hz. A guitar in tune then fits the song.');
       u.fitLink = h('a', { class: 'player-scales', hidden: true }, 'Scales for this song');
-      u.triadLink = h('a', { class: 'player-scales', hidden: true }, 'Its chords as triads');
+      u.triadLink = h('a', { class: 'player-scales', hidden: true }, GT.instrument === 'bass' ? 'A bass line for this song' : 'Its chords as triads');
       // The link stands on the line of the key, so it takes no row of its own on a phone.
       u.about = h('p', { class: 'small muted player-about' }, h('span', { class: 'player-about-key' }, u.aboutText, ' ', u.fitLink, ' ', u.triadLink), u.offText, u.fineChip);
       u.live = h('div', { class: 'player-live', role: 'group', 'aria-label': 'The notes at the playhead, as a guess' },
@@ -1461,7 +1461,7 @@
   }
   // The words for the buttons above the tabs and on the open tab.
   const helpLines = tab => [
-    isFile() ? ['Hold', 'The song stands still and the sound of that moment goes on, so you can find its notes on the guitar.'] : null,
+    isFile() ? ['Hold', `The song stands still and the sound of that moment goes on, so you can find its notes on the ${GT.instrument}.`] : null,
     isFile() ? ['The note row', 'The notes that sound now, and a chord after "Maybe". Both are a guess, and a full band often confuses it.'] : null,
     tab === 'loop' ? ['− and +', 'Move that end of the loop by a tenth of a second.'] : null,
     tab === 'loop' ? ['Repeat', 'The song goes back to A each time it gets to B.'] : null,

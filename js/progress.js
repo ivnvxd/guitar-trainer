@@ -22,7 +22,7 @@
     data[item] = s;
     saveStats(drillId, data);
     logAnswer();
-    store.set('lastDrill', drillId.split(':')[0]);
+    store.set('lastDrill', GT.theory.drillOf(drillId));
     return s;
   }
   // The day log: practice time and the number of answers. The time is real practice time: a drill counts the time
