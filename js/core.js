@@ -97,7 +97,8 @@
   // One set of files is two sites, for the guitar and for the bass. The start file of the bass site says
   // data-instrument="bass" on its html tag: tools/bass-site.js writes that when the bass site is built.
   const instrument = document.documentElement.dataset.instrument === 'bass' ? 'bass' : 'guitar';
-  // The two sites name each other: on the start page of the Library, under the string count in Settings, and in About.
+  // The two sites name each other: in the menu of the site name in the top bar, on the start page of the Library, under the
+  // string count in Settings, and in About.
   const SITES = { guitar: { name: 'Guitar Trainer', href: 'https://guitar.ivnv.io/' }, bass: { name: 'Bass Trainer', href: 'https://bass.ivnv.io/' } };
   const otherSite = SITES[instrument === 'bass' ? 'guitar' : 'bass'];
   // The string count is a setting: 6 or 7 on a guitar, 4 or 5 on a bass. Each count has its own list of tunings and
@@ -287,6 +288,36 @@
   }
   const rows = root.ResizeObserver ? new ResizeObserver(list => { for (const e of list) evenRows(e.target); }) : null;
 
+  // The logo of each site, as its top bar shows it. A copy on a page gets its own gradient name, because the page
+  // has the logo of this site under the name of the file.
+  const MARKS = {
+    guitar: '<svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fab387"/><stop offset="1" stop-color="#fe640b"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#bm)"/><g stroke="#11111b" stroke-linecap="round"><path d="M104 132H408" stroke-width="24"/><path d="M108 226H404M108 320H404M108 414H404" stroke-width="8" opacity=".45"/><path d="M116 132V414M172 132V414M228 132V414M284 132V414M340 132V414M396 132V414" stroke-width="9" opacity=".65"/></g><g fill="#11111b"><rect x="138" y="333" width="68" height="68" rx="19"/><circle cx="228" cy="273" r="35"/><rect x="306" y="145" width="68" height="68" rx="19"/></g></svg>',
+    bass: '<svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cba6f7"/><stop offset="1" stop-color="#8839ef"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#bm)"/><g stroke="#11111b" stroke-linecap="round"><path d="M112 132H400" stroke-width="24"/><path d="M116 226H396M116 320H396M116 414H396" stroke-width="8" opacity=".45"/><path d="M130 132V414M214 132V414M298 132V414M382 132V414" stroke-width="12" opacity=".65"/></g><g fill="#11111b"><rect x="94" y="143" width="72" height="72" rx="20"/><circle cx="214" cy="367" r="37"/><rect x="262" y="331" width="72" height="72" rx="20"/></g></svg>',
+  };
+  function siteMark(which, id) {
+    const box = h('span', { class: 'site-mark' });
+    box.innerHTML = MARKS[which].replace(/\bbm\b/g, id);
+    return box;
+  }
+  // The other site at the page that is open here. A page that it does not have opens its nearest page or its start page.
+  const otherHref = () => otherSite.href + location.hash;
+  // The site name in the top bar is a small menu with both sites: this one goes to the Library, the other one to its
+  // copy of the open page.
+  const brand = document.querySelector('.brand');
+  if (brand) {
+    const arrow = h('span', { class: 'brand-arrow' });
+    arrow.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const top = h('summary', { class: 'brand', title: 'Guitar site or bass site' });
+    top.append(...brand.childNodes, arrow);
+    const here = h('a', { class: 'site-row', href: '#/library', 'aria-current': 'true', onclick: () => { menu.open = false; } }, siteMark(instrument, 'bm-here'), SITES[instrument].name, h('span', { class: 'site-row-on', 'aria-hidden': 'true' }, '✓'));
+    const there = h('a', { class: 'site-row', href: otherSite.href }, siteMark(instrument === 'bass' ? 'guitar' : 'bass', 'bm-there'), otherSite.name);
+    const menu = h('details', { class: 'brand-menu' }, top, h('div', { class: 'brand-list' }, here, there));
+    menu.addEventListener('toggle', () => { if (menu.open) there.href = otherHref(); });
+    document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && menu.open) { menu.open = false; top.focus(); } });
+    root.addEventListener('hashchange', () => { menu.open = false; });
+    brand.replaceWith(menu);
+  }
   GT.siteName = instrument === 'bass' ? 'Bass Trainer' : 'Guitar Trainer';
   // The version of the files in use. It must match VERSION in sw.js, which a new upload changes.
   // The version of the site: major.minor.patch. The first number goes up for a redesign, the middle one for new
@@ -343,5 +374,5 @@
     requestAnimationFrame(mark);
   }
 
-  Object.assign(GT, { h, store, settings, saveSettings, applyTheme, applySound, setMuted, instrument, otherSite, voice, strings, tunings, standard, extraStrings, sixFrets, stringsWord, stringNames, stringNumber, progressId, hearing, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, held, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
+  Object.assign(GT, { h, store, settings, saveSettings, applyTheme, applySound, setMuted, instrument, otherSite, otherHref, siteMark, voice, strings, tunings, standard, extraStrings, sixFrets, stringsWord, stringNames, stringNumber, progressId, hearing, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, held, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
 })(window);

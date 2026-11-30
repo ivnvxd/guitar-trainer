@@ -208,7 +208,8 @@
         h('p', { class: 'small muted' }, 'One bar of clicks before a strumming pattern or a rhythm starts. Read mode of Tap in time always counts in: you need the tempo before the first note.')),
       block('About',
         h('p', { class: 'muted' }, 'Everything runs in your browser. Nothing is sent anywhere, except that YouTube sees which video you open in Slow down. The sound is made by the browser, so the site works offline after the first visit.'),
-        h('p', { class: 'muted' }, OTHER.text, h('a', { href: OTHER.href }, OTHER.name), '.'),
+        h('p', { class: 'muted' }, OTHER.text),
+        h('div', null, h('a', { class: 'btn site-btn', href: GT.otherHref() }, GT.siteMark(GT.instrument === 'bass' ? 'guitar' : 'bass', 'bm-other'), OTHER.name)),
         h('p', { class: 'muted' }, 'Found a wrong note or a bug, or have an idea? Report it on GitHub. The code of the site is there too.'),
         h('div', { class: 'row about-links' },
           h('a', { class: 'btn', href: `${REPO}/issues/new`, target: '_blank', rel: 'noopener' }, 'Report a problem'),
@@ -217,8 +218,8 @@
   }
   const REPO = 'https://github.com/ivnvxd/guitar-trainer';
   // The two sites name each other on this page: in About, and under the string count.
-  const OTHER = Object.assign({}, GT.otherSite, GT.instrument === 'bass' ? { text: 'This is the bass site. The same pages for the guitar, with chords and CAGED: ', strings: 'For a guitar with 6 or 7 strings, open ' }
-    : { text: 'There is a site like this one for the bass, with 4 or 5 strings: ', strings: 'For a bass with 4 or 5 strings, open ' });
+  const OTHER = Object.assign({}, GT.otherSite, GT.instrument === 'bass' ? { text: 'This is the bass site. There is a site like this one for the guitar, with chords and CAGED.', strings: 'For a guitar with 6 or 7 strings, open ' }
+    : { text: 'There is a site like this one for the bass, with 4 or 5 strings.', strings: 'For a bass with 4 or 5 strings, open ' });
 
   GT.route('progress', { render: progressPage });
   GT.route('settings', { render: settingsPage });

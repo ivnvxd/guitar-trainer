@@ -228,6 +228,22 @@ p { margin: 0; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; font-size: 16px; letter-spacing: -.02em; }
 .brand-mark { width: 28px; height: 28px; flex: none; }
 .topbar nav { display: flex; gap: 2px; padding: 3px; border-radius: var(--radius); background: var(--surface); }
+/* The site name is a small menu with both sites. */
+.brand-menu { position: relative; }
+.brand-menu > summary { list-style: none; cursor: pointer; padding: 6px 8px; margin-left: -8px; border-radius: var(--radius-sm); white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+.brand-menu > summary::-webkit-details-marker { display: none; }
+.brand-menu[open] > summary { background: var(--surface-2); }
+@media (hover: hover) { .brand-menu > summary:hover { background: var(--surface-2); } }
+/* The smallest phones: the name stays on one line beside three buttons. */
+@media (max-width: 350px) { .topbar-inner { gap: 8px; } .brand-menu > summary { gap: 7px; padding-right: 4px; font-size: 14px; } }
+.brand-arrow { display: flex; margin-left: -4px; color: var(--faint); transition: transform .15s; }
+.brand-arrow svg { width: 12px; height: 12px; }
+.brand-menu[open] .brand-arrow { transform: rotate(180deg); }
+.brand-list { position: absolute; left: -8px; top: calc(100% + 8px); z-index: 40; display: grid; gap: 4px; padding: 6px; min-width: 220px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow); }
+.site-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px 6px 8px; border-radius: var(--radius-sm); color: var(--text); text-decoration: none; font-weight: 600; font-size: 15px; letter-spacing: 0; white-space: nowrap; }
+.site-row[aria-current="true"] { background: var(--surface-2); }
+.site-row-on { margin-left: auto; padding-left: 14px; color: var(--accent-text); }
+@media (hover: hover) { .site-row:hover { background: var(--surface-3); } }
 .topbar nav a { display: flex; align-items: center; gap: 7px; color: var(--muted); text-decoration: none; padding: 6px 14px; border-radius: var(--radius-sm); font-size: 14px; font-weight: 600; transition: color .15s, background-color .15s; }
 @media (hover: hover) { .topbar nav a:hover { color: var(--text); } }
 .topbar nav a[aria-current="true"] { color: var(--text); background: var(--surface-3); }
@@ -1248,6 +1264,10 @@ input.bpm:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px;
 }
 /* Settings: the version of the files in use, small and dim. */
 .about-links { gap: 8px; }
+/* About: the way to the other site, a button with its logo. */
+.site-btn { min-height: 52px; padding: 8px 18px 8px 10px; gap: 11px; font-size: 16px; }
+.site-mark { display: flex; flex: none; }
+.site-btn .brand-mark { width: 34px; height: 34px; }
 .site-version { color: var(--faint); font-size: 13px; margin-top: 14px; }
 .site-version a { color: inherit; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
 /* Progress: a bar for each of the last 14 days, with its minutes on top. */

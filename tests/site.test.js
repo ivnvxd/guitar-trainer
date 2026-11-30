@@ -52,6 +52,10 @@ assert.ok(!/--cookies(-from-browser)?[ '=]/.test(player.replace(/--no-cookies(-f
     assert.strictEqual((page.match(/<svg class="brand-mark"/g) || []).length, 1, 'one brand mark in the bass start file'); checks++;
     assert.ok(page.includes(fs.readFileSync(path.join(root, 'tools', 'bass', 'brand-mark.svg'), 'utf8').trim()), 'the top bar of the bass site has the bass mark'); checks++;
     assert.ok(!read('index.html').includes('M130 132V414'), 'the top bar of the repo has the guitar mark'); checks++;
+    // The menu of the top bar and the button in About draw the same two logos.
+    for (const mark of [read('index.html').match(/<svg class="brand-mark"[\s\S]*?<\/svg>/)[0], fs.readFileSync(path.join(root, 'tools', 'bass', 'brand-mark.svg'), 'utf8').trim()]) {
+      assert.ok(read('js/core.js').includes(`'${mark}'`), 'the scripts have the logo of each site as its top bar shows it'); checks++;
+    }
     // The bass site has the mauve accent, the guitar site peach: in the icon, in the top bar and in the style sheet.
     for (const f of ['icon.svg', 'brand-mark.svg']) {
       const mark = fs.readFileSync(path.join(root, 'tools', 'bass', f), 'utf8');
