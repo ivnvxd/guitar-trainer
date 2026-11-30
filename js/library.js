@@ -1828,7 +1828,7 @@
       line.forEach((bar, b) => bar.parts.forEach(() => barOf.push(b)));
       const cap = caption();
       const neckSlot = h('div'), stepLine = h('p', { class: 'changes-step', 'aria-live': 'polite' });
-      const id = n => `${n.string}:${n.fret}`, noteName = n => T.PC_PLAIN[T.mod(n.midi)], barName = bar => bar.parts.map(name).join(' and ');
+      const id = n => `${n.string}:${n.fret}`, noteName = n => n.name || T.PC_PLAIN[T.mod(n.midi)], barName = bar => bar.parts.map(name).join(' and ');
       const text = n => lib.labels === 'none' ? '' : lib.labels === 'degrees' ? n.label : noteName(n);
       // at: the bar on the neck. chosen: the chord that the two buttons under the neck change.
       let at = 0, chosen = 0;
@@ -1909,7 +1909,7 @@
         chord: 'The notes of each chord, from the root up: root, third, fifth, then the seventh, or the third again.',
         boogie: 'The boogie line: root, 3, 5 and 6. A second bar of the same chord goes on with the flat 7 and comes back down. It is the line of blues and early rock and roll.',
         box: 'The box: root, fifth, flat 7 and octave, four notes under one hand. A major chord with no seventh takes the 6 in place of the flat 7.',
-        walking: `A walking line: the root, two notes of the chord, and on the last beat a note that leads into the next root: ${approach === 'fifth' ? 'the fifth of that root' : approach === 'key' ? 'the note of the key under it' : 'the note one fret from it'}.`
+        walking: `A walking line: the root, two notes of the chord or of the scale, and on the last beat a note that leads into the next root: ${approach === 'fifth' ? 'the fifth of that root' : approach === 'key' ? 'the note of the key under it' : 'the note one fret from it'}. Each bar takes another shape, so the line does not repeat. Before a bar with the same root, the last beat stays in the chord.`
       };
       return [
         top,

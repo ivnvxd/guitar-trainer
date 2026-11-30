@@ -179,7 +179,7 @@ eq(R.drumBeat([6, 8], 3).filter(x => x.kind === 'snare').map(x => x.tick), [18],
     }
   };
   // The high click of a round that listens, as a microphone hears it from a speaker.
-  const click = (b, t0, amp) => { const i0 = Math.round(t0 * RATE), n = Math.round(0.04 * RATE); for (let i = 0; i < n && i0 + i < b.length; i++) b[i0 + i] += amp * Math.sin(2 * Math.PI * 5200 * i / RATE) * Math.sin(Math.PI * i / n) ** 2; };
+  const click = (b, t0, amp) => { const i0 = Math.round(t0 * RATE), n = Math.round(0.022 * RATE), rise = n * 9 / 63; for (let i = 0; i < n && i0 + i < b.length; i++) b[i0 + i] += amp * Math.sin(2 * Math.PI * 5200 * i / RATE) * (i < rise ? (1 - Math.cos(Math.PI * i / rise)) / 2 : ((1 + Math.cos(Math.PI * (i - rise) / (n - 1 - rise))) / 2) ** 2); };
   const hear = (b, lowest = 60, block = 1024) => { const reader = R.noteStarts(RATE, lowest), out = []; for (let i = 0; i < b.length; i += block) out.push(...reader.push(b.subarray(i, Math.min(b.length, i + block)))); return out; };
   // Every wanted time has one start not earlier than it and at most `late` seconds after it, and there is no other start.
   const found = (got, want, late, msg) => { eq(got.length, want.length, `${msg}: the number of starts`); want.forEach((t, i) => ok(got[i] && got[i].t - t > -0.001 && got[i].t - t <= late, `${msg}: start ${i + 1} at ${got[i] && got[i].t.toFixed(4)}, wanted ${t}`)); };

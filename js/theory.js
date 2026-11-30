@@ -698,16 +698,21 @@
   //   chord    root, third, fifth, then the seventh, or the third again when the chord has none
   //   boogie   root, 3, 5, 6, and in a second bar of the same chord flat 7, 6, 5, 3
   //   box      root, 5, flat 7 and octave: the box of blues and rock. A major chord with no seventh takes the 6
-  //   walking  root, two chord notes, and on the last beat a note that leads into the next root
-  // more.approach, for a walking line: "fret": the note one fret under the next root, or above it when there is no
-  // fret under it or that note is the note before. "fifth": the fifth of the next root. "key": the note of the key
-  // (more.scale, pitch classes) just under the next root.
+  //   walking  root, two notes of the chord or of the scale, and on the last beat a note that leads into the next
+  //            root. Each bar takes the next of four shapes, so the line does not repeat itself: up the chord, up
+  //            the scale, down from the fifth, and down from the octave. When the next bar has the same root, the
+  //            last beat does not lead on: it is one more note of the chord or the scale.
+  // more.approach, for a walking line: "fret": the note one fret from the next root, from above when the line
+  // comes down to it and from under it when the line goes up. "fifth": the fifth of the next root. "key": the note
+  // of the key (more.scale, pitch classes) just under the next root.
   // more.variant: 0 is the plain line. Another number takes other orders of the same notes, bar by bar, so one
-  // set of chords gives several lines.
+  // set of chords gives several lines. A walking line changes from bar to bar in every variant.
+  // Each note has a name, spelled from its chord. A note that leads on is spelled from the root it leads into: the
+  // note one fret under A is G♯, and the note one fret above it is B♭.
   // The hand stays in one place: five frets, from one fret under the first root. Every note is on a string there, so
   // a line never jumps. start picks the place of the first root: low, middle or high on the neck (0, 1, 2).
   // The line is a loop: the last bar leads back into the first root.
-  // Each bar: { parts: [{ root, chord, beat }], root, chord, notes: [{ string, fret, midi, label, beat, len }] }.
+  // Each bar: { parts: [{ root, chord, beat }], root, chord, notes: [{ string, fret, midi, label, name, beat, len }] }.
   // beat counts from 0, len is in beats. The label is the degree in the chord, and "→" for a note that leads on.
   const LINE_KINDS = ['roots', 'fifth', 'two', 'chord', 'boogie', 'box', 'walking'];
   const LINE_APPROACHES = ['fret', 'fifth', 'key'];
@@ -716,8 +721,12 @@
   const LINE_PATTERNS = {
     roots: ['R R R R', 'R R 8 R'], fifth: ['R 5 R 5', 'R R 5 5', 'R 5 8 5'], two: ['R - v5 -', 'R - 8 -'],
     chord: ['R 3 5 7', 'R 5 3 5', 'R 3 5 3'], boogie: ['R 3 5 6'], box: ['R 5 b7 8', 'R 8 b7 5'],
-    walking: ['R 3 5 A', 'R 5 3 A', 'R 8 5 A', 'R 3 R A']
+    walking: ['R 3 5 A', 'R 2 3 A', 'R 5 3 A', 'R 8 b7 A']
   };
+  // A bar of a walking line before a bar with the same root: its last beat stays in the chord and the scale.
+  const LINE_STAY = { 'R 3 5 A': 'R 3 5 6', 'R 2 3 A': 'R 2 3 5', 'R 5 3 A': 'R 5 3 2', 'R 8 b7 A': 'R 8 b7 5' };
+  // A name that players read with ease: no double sharp or flat, and no C♭, F♭, E♯ or B♯.
+  const plainName = (name, midi) => /^(C♭|F♭|E♯|B♯)$/.test(name) || name.length > 2 ? PC_PLAIN[mod(midi)] : name;
   function bassLine(chords, kind = 'roots', tuning = INSTRUMENTS.bass.tunings[4][0].midi, maxFret = 15, start = 0, more = {}) {
     if (!chords.length) return [];
     if (!LINE_PATTERNS[kind]) kind = 'roots';
@@ -748,34 +757,41 @@
         const third = tone(l => /3$/.test(l)) || tone(l => l === '4' || l === '2'), fifth = tone(l => /5$/.test(l)), seventh = tone(l => /7$/.test(l));
         const sixth = tone(l => l === '6') || { semi: 9, label: '6' };
         // The seventh of the box and of the boogie: the one of the chord, else the 6 over a major chord with a plain 3, else a flat 7.
-        const blue = seventh || (kind === 'box' && third && third.label === '3' ? sixth : { semi: 10, label: '♭7' });
+        const blue = seventh || ((kind === 'box' || kind === 'walking') && third && third.label === '3' ? sixth : { semi: 10, label: '♭7' });
+        // The 6 of a walking line. A chord with a flat fifth takes its seventh there.
+        const walk6 = fifth && fifth.label === '♭5' ? seventh || third : sixth;
         const next = parts[(parts.indexOf(part) + 1) % parts.length], target = rootOf(next.c, next.at);
         const at = (t, from) => t ? Object.assign({ label: t.label }, near(places(rootPc + t.semi, lo, hi), from)) : null;
         const one = Object.assign({ label: '1' }, root);
         // A second bar of the same chord goes on with the second half of the boogie.
         const again = kind === 'boogie' && part.len === 4 && boogieHalf === `${c.root}:${c.chord.id}`;
         boogieHalf = kind === 'boogie' && part.len === 4 && !again ? `${c.root}:${c.chord.id}` : null;
-        const list = LINE_PATTERNS[kind], full = again ? 'b7 6 5 3' : list[variant ? (variant + b) % list.length : 0];
+        const list = LINE_PATTERNS[kind], pick = list[variant || kind === 'walking' ? (variant + b) % list.length : 0];
+        const stay = kind === 'walking' && pcOf(next.c.root) === rootPc;
+        const full = again ? 'b7 6 5 3' : stay ? LINE_STAY[pick] : pick;
         const steps = full.split(' '), plan = part.len === 4 ? steps : [steps[0], steps.includes('A') ? 'A' : steps[0] === 'R' && steps[1] === '-' ? '-' : steps[1]];
         let last = root;
         plan.forEach((step, k) => {
           if (step === '-') { notes[notes.length - 1].len += 1; return; }
           let note;
           if (step === 'R') note = one;
-          else if (step === '8') note = Object.assign({ label: '8' }, places(rootPc, lo, hi).filter(p => p.midi !== root.midi).sort((x, y) => x.midi - y.midi)[0] || root);
+          else if (step === '8') { const octave = places(rootPc, lo, hi).filter(p => p.midi !== root.midi).sort((x, y) => x.midi - y.midi)[0]; note = octave ? Object.assign({ label: '8' }, octave) : one; }
           else if (step === 'v5') { const under = fifth && places(rootPc + fifth.semi, lo, hi).filter(p => p.midi < root.midi).sort((x, y) => y.midi - x.midi)[0]; note = under ? Object.assign({ label: fifth.label }, under) : at(fifth, root) || one; }
           else if (step === 'A') {
             let fret;
-            if (approach === 'fifth') { const p = near(places(pcOf(next.c.root) + 7, lo, hi), target); note = { label: '→', string: p.string, fret: p.fret, midi: p.midi }; }
+            if (approach === 'fifth') { const p = near(places(pcOf(next.c.root) + 7, lo, hi), target); note = { label: '→', string: p.string, fret: p.fret, midi: p.midi, name: spell(next.c.root, '5') }; }
             else {
-              // One fret under the root, or the note of the key under it: one or two frets down.
+              // One fret from the root: from above when the line comes down to it, else from under it. The note
+              // of the key under it is one or two frets down.
               const down = approach === 'key' && more.scale && !more.scale.includes(mod(target.midi - 1)) && more.scale.includes(mod(target.midi - 2)) ? 2 : 1;
-              fret = target.fret - down >= 0 ? target.fret - down : target.fret + 1;
-              if (tuning[target.string] + fret === last.midi && target.fret < maxFret) fret = target.fret + 1;
-              note = { label: '→', string: target.string, fret, midi: tuning[target.string] + fret };
+              const above = approach === 'fret' && last.midi > target.midi && target.fret < maxFret;
+              fret = above ? target.fret + 1 : target.fret - down >= 0 ? target.fret - down : target.fret + 1;
+              // Not the note before again: the other side of the root.
+              if (approach === 'fret' && tuning[target.string] + fret === last.midi) fret = fret > target.fret && target.fret > 0 ? target.fret - 1 : target.fret < maxFret ? target.fret + 1 : fret;
+              note = { label: '→', string: target.string, fret, midi: tuning[target.string] + fret, name: spell(next.c.root, fret > target.fret ? '♭2' : target.fret - fret === 2 ? '♭7' : '7') };
             }
-          } else note = at(step === '3' ? third : step === '5' ? fifth : step === '7' ? seventh || third : step === '6' ? sixth : blue, last) || one;
-          notes.push({ string: note.string, fret: note.fret, midi: note.midi, label: note.label, beat: part.beat + k, len: 1 });
+          } else note = at(step === '3' ? third : step === '5' ? fifth : step === '7' ? seventh || third : step === '6' ? (kind === 'walking' ? walk6 : sixth) : step === '2' ? { semi: 2, label: '2' } : blue, last) || one;
+          notes.push({ string: note.string, fret: note.fret, midi: note.midi, label: note.label, name: plainName(note.name || spell(c.root, note.label === '8' ? '1' : note.label), note.midi), beat: part.beat + k, len: 1 });
           last = note;
         });
         prev = last;

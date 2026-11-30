@@ -1388,10 +1388,12 @@ button.strum-cell:hover { background: var(--surface-2); }
 .tap-pad { width: min(100%, 360px); height: 132px; border-radius: var(--radius); border: 2px solid var(--line-strong); background: var(--surface-2); color: var(--muted); font-size: 22px; font-weight: 800; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: pointer; }
 .tap-pad.is-hit { animation: tap-hit .16s ease-out; }
 /* With the input Play the pad is no button: it lights for each note that the page hears. */
-.tap-pad.is-ear { display: grid; place-items: center; height: 72px; border-style: dashed; background: transparent; font-size: 17px; font-weight: 700; cursor: default; }
+.tap-input { display: flex; justify-content: center; max-width: 100%; }
+.tap-pad.is-ear { display: grid; place-items: center; height: 72px; border-style: dashed; background: transparent; padding: 0 12px; text-align: center; font-size: 16px; font-weight: 700; cursor: default; }
 .tap-ear { display: grid; gap: 10px; justify-items: center; width: min(100%, 360px); }
 .tap-ear .listen-level { width: 160px; }
 .tap-warn { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--bad-soft); color: var(--text); font-size: 14px; text-align: center; }
+.tap-warn.is-note { background: var(--surface-2); color: var(--muted); }
 @keyframes tap-hit { from { background: var(--accent-soft-2); border-color: var(--accent); } }
 .rh-mark.is-good { fill: var(--ok); }
 .rh-mark.is-loose { fill: var(--slow); }

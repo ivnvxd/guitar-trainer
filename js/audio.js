@@ -548,12 +548,13 @@
   // ramp ({ step, every, max }: a tempo that rises) and onBar(bar, bpm).
   const metronome = { running: false, bpm: 80, base: 80, beats: 4, sub: 1, bar: 0, idx: 0, plan: null, opts: {}, nextTime: 0, timer: null, onBeat: null };
   // A click: high on beat 1, middle on the other beats, low and soft between the beats.
-  // high: a click far above the notes of a guitar or a bass, for a round that listens to your playing. The page
-  // takes all above about 2000 Hz out of what it hears, so this click does not count as a note. It rises and falls
+  // high: a click far above the notes of a guitar or a bass, for a round that listens to your playing through a
+  // microphone that also hears the speaker. The page takes all above about 2000 Hz out of what it hears, so this
+  // click does not count as a note. It is short, so it sounds like a tick and not like a tone. It rises and falls
   // smoothly: a click that starts at once has sound at every pitch, low ones too.
   const HIGH_CLICK = (() => {
-    const curve = new Float32Array(64), rise = 8;
-    for (let i = 0; i < curve.length; i++) curve[i] = i < rise ? (1 - Math.cos(Math.PI * i / rise)) / 2 : (1 + Math.cos(Math.PI * (i - rise) / (curve.length - 1 - rise))) / 2;
+    const curve = new Float32Array(64), rise = 9;
+    for (let i = 0; i < curve.length; i++) curve[i] = i < rise ? (1 - Math.cos(Math.PI * i / rise)) / 2 : ((1 + Math.cos(Math.PI * (i - rise) / (curve.length - 1 - rise))) / 2) ** 2;
     return curve;
   })();
   function click(at, accent, soft, bag, high) {
@@ -563,7 +564,7 @@
       // The filter at the end of the sounds takes a part of a high click away: it starts louder than the others.
       const peak = accent ? 0.7 : soft ? 0.32 : 0.5;
       g.gain.setValueAtTime(0, Math.max(0, at - 0.001));
-      g.gain.setValueCurveAtTime(HIGH_CLICK.map(v => v * peak), at, 0.04);
+      g.gain.setValueCurveAtTime(HIGH_CLICK.map(v => v * peak), at, 0.022);
     } else {
       g.gain.setValueAtTime(0.0001, at);
       g.gain.exponentialRampToValueAtTime(accent ? 0.5 : soft ? 0.14 : 0.3, at + 0.002);

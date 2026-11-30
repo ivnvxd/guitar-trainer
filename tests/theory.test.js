@@ -646,8 +646,14 @@ eq(T.pitchOf(new Float32Array(4096), 48000), null, 'silence has no pitch');
   // C, F and G from the low place: the C is on the A string at fret 3, and the hand stays at frets 2 to 6.
   eq(show(T.bassLine(ch('C F G'), 'roots', bass4, 15, 0)), '1:3 1:3 1:3 1:3 | 2:3 2:3 2:3 2:3 | 0:3 0:3 0:3 0:3', 'roots');
   eq(show(T.bassLine(ch('C F G'), 'fifth', bass4, 15, 0)), '1:3 0:3 1:3 0:3 | 2:3 1:3 2:3 1:3 | 0:3 1:5 0:3 1:5', 'root and fifth');
-  eq(show(T.bassLine(ch('C F G'), 'walking', bass4, 15, 0)), '1:3 2:2 2:5 2:2 | 2:3 3:2 3:5 0:2 | 0:3 1:2 1:5 1:2', 'a walking line: E leads into F, F♯ into G, B into C');
-  eq(labels(T.bassLine(ch('C F G'), 'walking', bass4, 15, 0)), ['1 3 5 →', '1 3 5 →', '1 3 5 →'], 'the labels of a walking line');
+  eq(show(T.bassLine(ch('C F G'), 'walking', bass4, 15, 0)), '1:3 2:2 2:5 2:4 | 2:3 2:5 3:2 0:4 | 0:3 1:5 1:2 1:4', 'a walking line: G♭ leads down into F, A♭ down into G, D♭ into C');
+  eq(labels(T.bassLine(ch('C F G'), 'walking', bass4, 15, 0)), ['1 3 5 →', '1 2 3 →', '1 5 3 →'], 'each bar of a walking line takes the next shape');
+  // Bars of one chord: four shapes in turn, and only the bar before another root leads on.
+  eq(labels(T.bassLine(ch('A7 A7 A7 A7 D7 D7 A7 A7 E7 D7 A7 A7'), 'walking', bass4, 15, 0)).slice(0, 6), ['1 3 5 6', '1 2 3 5', '1 5 3 2', '1 8 ♭7 →', '1 3 5 6', '1 2 3 →'], 'a walking line over a blues');
+  eq(labels(T.bassLine(ch('C'), 'walking', bass4, 15, 0)), ['1 3 5 6'], 'one chord alone: no note leads on');
+  // The names: a chord note from its chord, a note that leads on from the root it leads into.
+  eq(T.bassLine(ch('A D'), 'walking', bass4, 15, 0).map(b => b.notes.map(n => n.name).join(' ')), ['A C♯ E E♭', 'D E F♯ G♯'], 'E♭ comes down into D, G♯ goes up into A');
+  eq(T.bassLine(ch('F B♭'), 'walking', bass4, 15, 0)[0].notes[3].name, 'B', 'no C♭: the plain name');
   eq(labels(T.bassLine(ch('Am7 D7 Gmaj7'), 'chord', bass4, 15, 1)), ['1 ♭3 5 ♭7', '1 3 5 ♭7', '1 3 5 7'], 'chord notes with the seventh');
   // The two-beat: the root for two beats, then the fifth under it.
   const two = T.bassLine(ch('C F'), 'two', bass4, 15, 0);
@@ -663,8 +669,8 @@ eq(T.pitchOf(new Float32Array(4096), 48000), null, 'silence has no pitch');
   eq(halfLine[0].parts.map(p => `${p.root}@${p.beat}`), ['C@0', 'A@2']); eq(labels(halfLine)[0], '1 → 1 →', 'each half: its root, and a note into the next root');
   eq(T.bassLine([Object.assign(ch('C')[0], { beats: 2 })], 'roots', bass4).map(b => b.notes.length), [4], 'a half-bar chord alone has the whole bar');
   // Three ways into the next root.
-  const cMajor = [0, 2, 4, 5, 7, 9, 11], into = a => T.bassLine(ch('C F G'), 'walking', bass4, 15, 0, { approach: a, scale: cMajor }).map(b => T.PC_PLAIN[T.mod(b.notes[3].midi)]).join(' ');
-  eq(into('fret'), 'E F♯ B', 'one fret under F, G and C'); eq(into('fifth'), 'C D G', 'the fifth of F, G and C'); eq(into('key'), 'E F B', 'the note of C major under F, G and C');
+  const cMajor = [0, 2, 4, 5, 7, 9, 11], into = a => T.bassLine(ch('C F G'), 'walking', bass4, 15, 0, { approach: a, scale: cMajor }).map(b => b.notes[3].name).join(' ');
+  eq(into('fret'), 'G♭ A♭ D♭', 'one fret above F, G and C, because the line comes down to them'); eq(into('fifth'), 'C D G', 'the fifth of F, G and C'); eq(into('key'), 'E F B', 'the note of C major under F, G and C');
   // Another variant is another line through the same chords, with the same roots.
   const plain = T.bassLine(ch('C F G Am'), 'walking', bass4, 15, 0), other = T.bassLine(ch('C F G Am'), 'walking', bass4, 15, 0, { variant: 1 });
   ok(show(plain) !== show(other), 'a new line differs'); eq(other.map(b => b.notes[0].midi), plain.map(b => b.notes[0].midi), 'and keeps the roots');
@@ -688,14 +694,18 @@ eq(T.pitchOf(new Float32Array(4096), 48000), null, 'silence has no pitch');
       ok(b.notes.every((n, k) => n.beat === b.notes.slice(0, k).reduce((sum, x) => sum + x.len, 0)), `${what}: the notes follow each other`);
       b.parts.forEach((p, k) => {
         const end = b.parts[k + 1] ? b.parts[k + 1].beat : 4, mine = b.notes.filter(n => n.beat >= p.beat && n.beat < end);
-        const rootPc = T.pcOf(p.root), pcs = new Set(p.chord.toneList.map(t => T.mod(rootPc + t.semi)).concat(kind === 'boogie' || kind === 'box' ? [T.mod(rootPc + 9), T.mod(rootPc + 10)] : []));
+        // A walking line also takes the 2, the 6 and the flat 7 of the scale between the notes of the chord.
+        const rootPc = T.pcOf(p.root), pcs = new Set(p.chord.toneList.map(t => T.mod(rootPc + t.semi)).concat(kind === 'boogie' || kind === 'box' ? [T.mod(rootPc + 9), T.mod(rootPc + 10)] : kind === 'walking' ? [T.mod(rootPc + 2), T.mod(rootPc + 9), T.mod(rootPc + 10)] : []));
         const first = k === 0 && kind === 'boogie' && mine[0].label !== '1' ? null : mine[0];
         if (first) { eq(T.mod(first.midi), rootPc, `${what}: the first note of a chord is its root`); eq(first.label, '1', `${what}: its label`); }
         for (const n of mine) ok(n.label === '→' || pcs.has(T.mod(n.midi)), `${what}: ${n.label} belongs to the chord`);
         if (kind === 'roots' && !variant) ok(mine.every(n => n.midi === mine[0].midi), `${what}: the root on each beat`);
         if (kind === 'walking') {
           const lead = mine[mine.length - 1], next = parts[(parts.findIndex(x => x.bar === b && x.beat === p.beat) + 1) % parts.length], target = next.bar.notes.find(n => n.beat === next.beat);
-          eq(lead.label, '→', `${what}: the last beat leads on`);
+          const same = T.pcOf(next.root) === rootPc;
+          eq(lead.label === '→', !same, `${what}: the last beat leads on, but not into the same root`);
+          ok(all.every(n => typeof n.name === 'string' && /^[A-G][♯♭]?$/.test(n.name) && T.pcOf(n.name) === T.mod(n.midi)), `${what}: every note has a plain name of its pitch`);
+          if (same) return;
           if (approach === 'fret') { eq(lead.string, target.string, `${what}: the last beat is on the string of the next root`); eq(Math.abs(lead.fret - target.fret), 1, `${what}: and one fret from it`); }
           if (approach === 'fifth') eq(T.mod(lead.midi), T.mod(T.pcOf(next.root) + 7), `${what}: the fifth of the next root`);
           if (approach === 'key') ok(lead.string === target.string && Math.abs(lead.fret - target.fret) <= 2 && lead.fret !== target.fret, `${what}: a note beside the next root`);

@@ -112,7 +112,9 @@
   // as notes. Before the first round the page plays two of them in silence: if it hears them all the same, it
   // tells you to use headphones.
   const TAP_MODES = [['read', 'Read and tap'], ['echo', 'Hear and tap back'], ['pulse', 'Keep the pulse']];
-  const INPUTS = [['tap', 'Tap'], ['play', 'Play']];
+  // How you answer: taps on the pad, or your instrument through the microphone or a cable. The switch sits above
+  // the pad, where you look when you answer.
+  const inputPick = (ui, play) => h('div', { class: 'tap-input' }, GT.segmented('How you answer', [['tap', 'Tap'], ['play', `Play your ${GT.instrument}`]], play ? 'play' : 'tap', v => ui.set({ input: v })));
   // taps: the taps (page clock, ms) or the note starts ({ t, level }, sound clock, seconds) of the round that runs.
   const tap = { q: null, taps: null, ui: null, running: false, play: false };
   // The microphone of the input Play. It stays on from one question to the next, as long as the drill page.
@@ -150,7 +152,7 @@
   }
   function pad(play) {
     // With the input Play the pad is no button: it shows each note that the page hears.
-    if (play) return h('div', { class: 'tap-pad is-ear', 'aria-hidden': 'true' }, `Play your ${GT.instrument}`);
+    if (play) return h('div', { class: 'tap-pad is-ear', 'aria-hidden': 'true' }, 'Your notes flash here');
     const b = h('button', { type: 'button', class: 'tap-pad', 'aria-label': 'Tap here in time. The J and F keys tap too.' }, 'Tap');
     b.addEventListener('pointerdown', e => { e.preventDefault(); record(e); });
     // A click from the keyboard (Enter or Space on the focused pad) is not a timed tap.
@@ -158,10 +160,17 @@
     return b;
   }
   const LEAK = 'The microphone hears the click of the page. Use headphones, or plug the instrument into a sound card: a click can count as your note.';
-  const showLeak = () => { if (ear.warn) { ear.warn.textContent = ear.leak ? LEAK : ''; ear.warn.hidden = !ear.leak; } };
+  // The microphone hears the speaker, but not the high click: the round works, with another click sound.
+  const HIGH = 'The microphone hears the speaker, so the click is a short high tick that the page does not take for a note. With headphones, or with the instrument on a cable, you get the usual click.';
+  const showLeak = () => {
+    if (!ear.warn) return;
+    ear.warn.textContent = ear.leak ? LEAK : ear.high ? HIGH : '';
+    ear.warn.hidden = !ear.leak && !ear.high;
+    ear.warn.classList.toggle('is-note', !ear.leak);
+  };
   function stopEar() {
     if (ear.on) A.stopListening();
-    Object.assign(ear, { on: false, reader: null, checked: false, leak: false });
+    Object.assign(ear, { on: false, reader: null, checked: false, leak: false, high: false });
   }
   async function startEar() {
     ear.reader = null;
@@ -175,7 +184,7 @@
         for (const s of ear.reader.push(samples, frame)) { if (tap.taps && tap.play) tap.taps.push(s); flash(); }
       });
     if (!ok) return false;
-    Object.assign(ear, { on: true, checked: false, leak: false });
+    Object.assign(ear, { on: true, checked: false, leak: false, high: false });
     showLeak();
     return true;
   }
@@ -186,8 +195,9 @@
     stopEar();
     if (ear.say) ear.say('The microphone stopped when you left the page. Press Start to go on.');
   });
-  // Before a round with the input Play: the microphone is on, and two high clicks in silence showed if the page
-  // hears its own click. Then `then` runs. Two starts half a second apart, as the clicks are, are the clicks.
+  // Before a round where you play: the microphone is on, and clicks in silence showed if the page hears its own
+  // click. First two usual clicks. If the page hears them, the rounds use the high click, and two of those test
+  // if the page hears them too. Two starts half a second apart, as the clicks are, are the clicks. Then `then` runs.
   async function ready(q, say, then) {
     tap.running = true;
     const mine = () => tap.q === q && tap.running;
@@ -198,22 +208,26 @@
       if (ear.fill) ear.fill();
     }
     if (ear.checked) { tap.running = false; then(); return; }
-    say('Stay silent for a moment: two clicks test the microphone.');
-    // A moment for the microphone to settle.
-    setTimeout(() => {
+    // Two clicks, and what the microphone heard of them.
+    const test = (high, heard) => {
       if (!mine() || !ear.on) return;
       tap.taps = []; tap.play = true;
-      const start = A.startRhythm({ beats: 1, barSeconds: 0.5, bars: 2, countIn: 0, clicks: true, high: true, events: () => [], onEnd: () => setTimeout(() => {
+      const start = A.startRhythm({ beats: 1, barSeconds: 0.5, bars: 2, countIn: 0, clicks: true, high, events: () => [], onEnd: () => setTimeout(() => {
         if (!tap.taps || !mine()) return;
         const got = tap.taps.map(s => s.t);
-        tap.taps = null; tap.running = false;
-        ear.checked = true;
-        ear.leak = got.some(x => got.some(y => Math.abs(y - x - 0.5) < 0.05));
-        showLeak();
-        then();
+        tap.taps = null;
+        heard(got.some(x => got.some(y => Math.abs(y - x - 0.5) < 0.05)));
       }, 500) });
       if (start === null) { tap.taps = null; tap.running = false; say('The sound did not start. Press Start again.'); }
-    }, 400);
+    };
+    const done = (high, leak) => { tap.running = false; Object.assign(ear, { checked: true, high, leak }); showLeak(); then(); };
+    say('Stay silent for a moment: two clicks test the microphone.');
+    // A moment for the microphone to settle.
+    setTimeout(() => test(false, usual => {
+      if (!usual) { done(false, false); return; }
+      say('The microphone hears the click. Stay silent: two higher clicks test it again.');
+      setTimeout(() => test(true, high => done(true, high)), 300);
+    }), 400);
   }
   // Runs one round: plays the clicks (and the bar, to tap back), collects the taps or the note starts, and gives
   // them to done with the times the page expected. expect(start, beat, barSec) gives those times in seconds of the
@@ -224,7 +238,7 @@
     tap.running = true;
     tap.play = !!play;
     const delay = () => settings[offsetKey(play)] || 0;
-    const start = A.startRhythm(Object.assign({}, o, { high: !!play, onEnd: () => setTimeout(() => {
+    const start = A.startRhythm(Object.assign({}, o, { high: !!play && ear.high, onEnd: () => setTimeout(() => {
       // The drill stopped meanwhile (you left it, or changed an option).
       if (!tap.taps) return;
       tap.running = false;
@@ -276,7 +290,7 @@
     ui.title('First, measure the delay');
     ui.sub(play ? 'Sound takes time on its way out of the speaker and into the microphone, and Bluetooth headphones add a lot. Twelve notes measure it once.' : 'Phones and Bluetooth headphones play sound late, and touch screens report taps late. Twelve taps measure it once.');
     ui.actions([]);
-    ui.board.replaceChildren(h('div', { class: 'tap-box' }, say, startBtn, pad(play), play ? earPanel(tell) : null));
+    ui.board.replaceChildren(h('div', { class: 'tap-box' }, say, startBtn, inputPick(ui, play), pad(play), play ? earPanel(tell) : null));
   }
   // Under the pad of the input Play: what the microphone hears, the choice of input, and the warning of the click.
   function earPanel(say) {
@@ -297,14 +311,14 @@
     id: 'rhythm-tap', track: 'rhythm',
     title: 'Tap in time',
     blurb: `Read a bar and tap it, tap back a bar you hear, or keep the beat when the click stops. You can play your ${GT.instrument} in place of the taps.`,
-    hint: 'Tap the pad, or press J or F. With the input Play, play your instrument. Space starts the round.',
+    hint: `Tap the pad, or press J or F. Or choose "Play your ${GT.instrument}" above the pad and play. Space starts the round.`,
     help: [
       'Read and tap: the bar shows, one bar of clicks counts you in, and you tap each note while the clicks go on. Hear and tap back: the bar plays first, and you tap it in the bar after it. Keep the pulse: tap every beat; the click stops after two bars, and the page checks the two silent bars.',
       'Options has the time signature: 4/4, 3/4 or 6/8, each with its own groups of rhythms and its own progress. In 6/8 the tempo counts the two beats of the bar, each of three eighths, and two bars of clicks count you in.',
       'A tap counts when it is within about an eighth of a second of its note. Under each note the result shows how early (−) or late (+) you were, in milliseconds.',
       'The drill measures the delay of your device once, with twelve taps on clicks. Measure again after you change headphones or speakers: Bluetooth adds a lot. Options also let you set the delay by hand.',
-      `The input Play, in Options: play your ${GT.instrument} in place of the taps. The page hears the start of each note, through the microphone or from a sound card that the ${GT.instrument} is plugged into. It does not hear which note you play or how long it lasts. Play one short note, or the muted strings, for each note of the bar. A clean sound works best: a note that starts softly, such as a hammer-on or a slide, can be missed, and a strum counts as one note.`,
-      'With the input Play the click is a high one, which the page does not take for a note. Before the first round it plays two clicks while you are silent. If it hears them, it tells you: then use headphones, or a cable. The delay has its own measure, with twelve notes on clicks.',
+      `The switch above the pad: tap, or play your ${GT.instrument} in place of the taps. The page hears the start of each note, through the microphone or from a sound card that the ${GT.instrument} is plugged into. It does not hear which note you play or how long it lasts. Play one short note, or the muted strings, for each note of the bar. A clean sound works best: a note that starts softly, such as a hammer-on or a slide, can be missed, and a strum counts as one note.`,
+      'When you play your instrument, the page first plays two clicks while you are silent. If the microphone does not hear them, as with headphones or a cable, the rounds use the usual click. If it hears them, the rounds use a short high tick, which the page does not take for a note. If it hears that too, it tells you: then use headphones, or a cable. The delay has its own measure, with twelve notes on clicks.',
       'The drill remembers how early or late your notes were. After some rounds, a line under the result shows your average of the last 14 days, how even you are, and the place in the beat that is most off. Progress has the whole table. The numbers rest on the measure of the delay: when all of them look wrong the same way, measure again.'
     ],
     defaults: { mode: 'read', auto: true, set: ['quarters'], tempo: 72, input: 'tap', sig: '4/4' },
@@ -336,7 +350,7 @@
         : `${q.play ? 'Play a note on' : 'Tap'} every beat. The click stops after two bars: keep going for two more.`);
       ui.actions([['▶ Start', () => ui.play()]]);
       const sheet = q.mode === 'read' ? draw(q.item, { sig: true, count: true }) : null;
-      ui.board.replaceChildren(h('div', { class: 'tap-box' }, sheet, say, pad(q.play), q.play ? earPanel(q.say) : null));
+      ui.board.replaceChildren(h('div', { class: 'tap-box' }, sheet, say, inputPick(ui, q.play), pad(q.play), q.play ? earPanel(q.say) : null));
     },
     // Start a round. It runs from Start, from Space, and from the runner.
     play(q, how, ui) {
@@ -414,7 +428,6 @@
       const key = offsetKey(c.input === 'play'), delay = settings[key];
       return h('div', { class: 'opts' },
         D.field('Mode', GT.segmented('Mode', TAP_MODES, c.mode, v => set({ mode: v }))),
-        D.field('Input', GT.segmented('Input', INPUTS, c.input, v => set({ input: v }))),
         c.mode === 'pulse' ? null : meterPick(c, set),
         c.mode === 'pulse' ? null : tempoPick(c, set),
         c.mode === 'pulse' ? null : stagePick(c, set),

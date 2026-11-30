@@ -231,6 +231,8 @@
 
     const ui = {
       config, session, board, answers,
+      // A choice on the question itself, such as taps or the instrument: the same as a change in Options.
+      set(patch) { Object.assign(config, patch); saveConfig(d, config); buildSettings(); restart(); },
       title: t => { title.textContent = t; },
       sub: t => { sub.textContent = t || ''; },
       actions(buttons) {
