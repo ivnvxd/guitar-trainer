@@ -213,9 +213,14 @@
           h('a', { class: 'btn', href: `${REPO}/issues/new`, target: '_blank', rel: 'noopener' }, 'Report a problem'),
           h('a', { class: 'btn', href: REPO, target: '_blank', rel: 'noopener' }, 'Code on GitHub'),
           h('a', { class: 'btn site-btn', href: GT.otherHref() }, GT.siteMark(GT.instrument === 'bass' ? 'guitar' : 'bass', 'bm-other'), OTHER.name)),
+        h('p', { class: 'muted coffee-text' }, COFFEE_TEXT),
+        // The official badge, as a copy in the files of the site: no other server sees the visitor, and it shows offline.
+        h('a', { class: 'coffee', href: COFFEE, target: '_blank', rel: 'noopener' }, h('img', { src: 'css/bmc-button.png', alt: 'Buy me a coffee', width: 171, height: 48 })),
         h('p', { class: 'small faint site-version' }, h('a', { href: `${REPO}/releases/tag/v${GT.version}`, target: '_blank', rel: 'noopener', title: 'What changed in this version' }, `Version ${GT.version}`)))));
   }
   const REPO = 'https://github.com/ivnvxd/guitar-trainer';
+  const COFFEE = 'https://www.buymeacoffee.com/ivnvxd';
+  const COFFEE_TEXT = "The site is free and has no ads. If it helps your playing, I'd really appreciate a coffee.";
   // The two sites name each other on this page: under the string count, and with a button in About.
   const OTHER = Object.assign({}, GT.otherSite, { strings: GT.instrument === 'bass' ? 'For a guitar with 6 or 7 strings, open ' : 'For a bass with 4 or 5 strings, open ' });
 

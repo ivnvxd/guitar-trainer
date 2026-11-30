@@ -15,7 +15,7 @@ const files = sw.match(/const FILES = \[([\s\S]*?)\];/)[1];
 for (const [, src] of read('index.html').matchAll(/<script src="([^"]+)"/g)) { assert.ok(files.includes(`'${src}'`), `${src} is not in FILES of sw.js`); checks++; }
 
 // Files that a page loads later are in the offline cache too.
-for (const later of ['js/vendor/signalsmith-stretch.js', 'js/drumcut.js', 'js/mic-worklet.js', 'icon-maskable-512.png']) { assert.ok(files.includes(`'${later}'`), `${later} is not in FILES of sw.js`); checks++; }
+for (const later of ['js/vendor/signalsmith-stretch.js', 'js/drumcut.js', 'js/mic-worklet.js', 'icon-maskable-512.png', 'css/bmc-button.png']) { assert.ok(files.includes(`'${later}'`), `${later} is not in FILES of sw.js`); checks++; }
 
 // The download command of Slow down never uses an account: it starts with the options that keep cookies out.
 const player = read('js/player.js');

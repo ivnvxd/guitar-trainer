@@ -2,7 +2,7 @@
    It matches GT.version in js/core.js. */
 const VERSION = 'guitar-trainer-4.1.2';
 const FILES = [
-  './', 'index.html', 'css/app.css', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
+  './', 'index.html', 'css/app.css', 'css/bmc-button.png', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
   'fonts/geist.woff2', 'fonts/literata-names.woff2', 'icon-maskable-512.png',
   'js/theory.js', 'js/rhythm.js', 'js/audio.js', 'js/fretboard.js', 'js/core.js', 'js/progress.js', 'js/library.js',
   'js/player.js', 'js/drumcut.js', 'js/mic-worklet.js', 'js/vendor/signalsmith-stretch.js',

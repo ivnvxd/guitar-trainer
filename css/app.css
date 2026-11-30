@@ -1275,6 +1275,10 @@ input.bpm:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px;
   .about-links .site-btn { grid-column: 1 / -1; }
 }
 @media (max-width: 350px) { .about-links .btn { padding-inline: 5px; font-size: 14px; } }
+/* About: the Buy Me a Coffee badge under its sentence. */
+.coffee-text { margin-top: 18px; }
+.coffee { display: inline-block; border-radius: 10px; }
+.coffee img { display: block; height: 48px; width: auto; border-radius: 10px; }
 .site-version { color: var(--faint); font-size: 13px; margin-top: 14px; }
 .site-version a { color: inherit; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
 /* Progress: a bar for each of the last 14 days, with its minutes on top. */
