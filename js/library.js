@@ -2550,7 +2550,7 @@
   const STRUM_PROGRESSIONS = [['G', 'C'], ['G', 'D', 'Em', 'C'], ['C', 'G', 'Am', 'F'], ['Am', 'F', 'C', 'G'], ['G', 'Em', 'C', 'D'], ['C', 'Am', 'Dm', 'G'], ['Em', 'C', 'G', 'D'], ['E', 'A', 'B7', 'A'], ['Am', 'Dm', 'E', 'Am'], ['D', 'G', 'A', 'G']];
   // Open chords sound as they are played: the frets of the shape on the strings of standard tuning.
   const openMidis = o => o.frets.map((f, s) => f === null ? null : T.STANDARD[s] + f).filter(m => m !== null);
-  const LESSON_SHORT = { beats: 'Beats', eighths: 'Eighths', rests: 'Rests', dots: 'Dots, ties', sixteenths: 'Sixteenths', triplets: 'Triplets', signatures: 'Meters', swing: 'Swing' };
+  const LESSON_SHORT = { beats: 'Beats', eighths: 'Eighths', rests: 'Rests', dots: 'Dots, ties', sixteenths: 'Sixteenths', triplets: 'Triplets', syncopation: 'Syncopation', signatures: 'Meters', swing: 'Swing' };
   const STRUM_QUICK = onBass ? [['bass-quarters', 'Quarters'], ['bass-eighths', 'Eighths'], ['bass-root-fifth', 'Root and fifth'], ['custom', 'Your patterns']]
     : [['quarters', 'Quarters'], ['eighths', 'Eighths'], ['d-du-udu', 'D – DU – UDU'], ['custom', 'Your patterns']];
   const STRUM_GROUPS = [

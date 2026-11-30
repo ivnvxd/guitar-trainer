@@ -14,6 +14,34 @@ eq(new Set(R.ALL_BARS).size, R.ALL_BARS.length, 'no bar repeats across stages');
 // No two bars sound the same: where each sound starts and how long it rings (a tie joins two notes into one).
 const soundOf = bar => { const ev = R.parse(bar), out = []; let at = 0, tied = false; for (const e of ev) { if (e.rest) tied = false; else if (tied) out[out.length - 1][1] += e.d; else out.push([at, e.d]); if (!e.rest) tied = e.tie; at += e.d; } return JSON.stringify(out); };
 eq(new Set(R.ALL_BARS.map(soundOf)).size, R.ALL_BARS.length, 'every drill bar has its own sound');
+// The other time signatures of the drills: every bar fills its bar, and no two bars of one signature sound the same.
+eq(R.METERS.map(m => m.id), ['4/4', '3/4', '6/8'], 'the time signatures of the drills'); eq(R.METERS[0].stages, R.STAGES);
+for (const m of R.METERS) {
+  const bars = m.stages.flatMap(s => s.bars);
+  for (const stage of m.stages) for (const bar of stage.bars) eq(R.length(R.parse(bar)), R.barTicks(m.sig), `${m.id} ${stage.id}: ${bar}`);
+  eq(new Set(bars.map(soundOf)).size, bars.length, `every bar of ${m.id} has its own sound`);
+  ok(m.stages[0].bars.length >= 4, `the first group of ${m.id} gives four bars to choose from`);
+}
+{ const ids = R.METERS.flatMap(m => m.stages.map(s => s.id)); eq(new Set(ids).size, ids.length, 'every group has its own id'); }
+// Syncopation: a note between two beats rings through the next beat.
+eq(R.STAGES.slice(-2).map(s => s.id), ['syncopation', 'syncopation-16']);
+eq(R.onsets(R.parse('q e e~ q e e')), [0, 12, 18, 36, 42], 'a tied eighth starts no new sound');
+eq(R.onsets(R.parse('sr s s s q q q')), [3, 6, 9, 12, 24, 36], 'a sixteenth rest on the beat');
+ok(R.LESSONS.some(l => l.id === 'syncopation'), 'the lesson on syncopation');
+// Your timing over the days: the place of a note in its beat, and the log.
+eq([0, 3, 4, 6, 8, 9, 12].map(t => R.timingClass(t, [4, 4])), ['beat', 'sixteenth', 'triplet', 'and', 'triplet', 'sixteenth', 'beat']);
+eq([0, 3, 6, 12, 18].map(t => R.timingClass(t, [6, 8])), ['beat', 'sixteenth', 'and', 'and', 'beat'], 'the beat of 6/8 is three eighths');
+{ let log = R.timingAdd({}, '2026-11-29', 'tap', [['beat', 10], ['beat', 20], ['and', -30]]);
+  log = R.timingAdd(log, '2026-11-30', 'tap', [['beat', 30]]);
+  log = R.timingAdd(log, '2026-11-30', 'play', [['sixteenth', 8]]);
+  eq(log['2026-11-29'].tap.beat, [2, 30, 500]);
+  const all = R.timingSummary(log, 'tap');
+  eq([all.n, all.mean, all.spread], [4, 8, 23], 'four taps: 8 ms late on average');
+  eq(all.parts.map(x => [x.id, x.n, x.mean]), [['beat', 3, 20], ['and', 1, -30]]);
+  eq(R.timingSummary(log, 'tap', '2026-11-30').n, 1, 'from a day on');
+  eq(R.timingSummary(log, 'play').parts[0].name, 'Sixteenths'); eq(R.timingSummary({}, 'tap'), null);
+  eq(Object.keys(R.timingAdd(log, '2026-12-01', 'tap', [['beat', 0]], 2)), ['2026-11-30', '2026-12-01'], 'the log keeps the newest days');
+  eq(log['2026-11-30'].tap.beat, [1, 30, 900], 'the log given is not changed'); }
 
 // Tokens, onsets and ties.
 eq(R.parse('q. e').map(e => e.d), [18, 6], 'a dotted quarter is 18 ticks');
@@ -131,6 +159,56 @@ eq(R.drumBeat([6, 8], 3).filter(x => x.kind === 'snare').map(x => x.tick), [18],
   eq(R.patternBar(R.patternById('bass-dotted')).bar, 'q~ e e q~ e e', 'a quarter tied to an eighth (a dotted quarter) and an eighth, two times');
   eq(R.customPattern('4-8', 'x.f.o.m.').slots, 'x.f.o.m.', 'your pattern keeps a fifth, an octave and a dead note');
   eq(R.paint('.', 'fifth'), 'f'); eq(R.paint('f', 'fifth'), '.'); eq(R.paint('x', 'octave'), 'o');
+}
+
+// ---------- playing: the starts of notes in sound ----------
+{
+  const RATE = 48000;
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff * 2 - 1; };
+  // Sound with the noise of a quiet room.
+  const room = (sec, noise = 0.001) => { const b = new Float32Array(Math.round(sec * RATE)); for (let i = 0; i < b.length; i++) b[i] = rnd() * noise; return b; };
+  // A plucked string: harmonics that die away, the high ones faster. until: the next note damps it then.
+  const pluck = (b, t0, hz, amp, { attack = 0.002, until = 99, decay = 1.5 } = {}) => {
+    const i0 = Math.round(t0 * RATE), i1 = Math.min(b.length, Math.round(until * RATE));
+    for (let i = i0; i < i1; i++) {
+      const t = (i - i0) / RATE;
+      let v = 0;
+      for (let k = 1; k <= 10 && hz * k < 8000; k++) v += Math.sin(2 * Math.PI * hz * k * t + k) / k * Math.exp(-t * decay * (0.6 + 0.4 * k));
+      b[i] += v * amp * 0.6 * Math.min(1, t / attack) * Math.min(1, (i1 - i) / (0.004 * RATE));
+    }
+  };
+  // The high click of a round that listens, as a microphone hears it from a speaker.
+  const click = (b, t0, amp) => { const i0 = Math.round(t0 * RATE), n = Math.round(0.04 * RATE); for (let i = 0; i < n && i0 + i < b.length; i++) b[i0 + i] += amp * Math.sin(2 * Math.PI * 5200 * i / RATE) * Math.sin(Math.PI * i / n) ** 2; };
+  const hear = (b, lowest = 60, block = 1024) => { const reader = R.noteStarts(RATE, lowest), out = []; for (let i = 0; i < b.length; i += block) out.push(...reader.push(b.subarray(i, Math.min(b.length, i + block)))); return out; };
+  // Every wanted time has one start not earlier than it and at most `late` seconds after it, and there is no other start.
+  const found = (got, want, late, msg) => { eq(got.length, want.length, `${msg}: the number of starts`); want.forEach((t, i) => ok(got[i] && got[i].t - t > -0.001 && got[i].t - t <= late, `${msg}: start ${i + 1} at ${got[i] && got[i].t.toFixed(4)}, wanted ${t}`)); };
+
+  { const b = room(4), want = [0.5, 1.333, 2.167, 3]; want.forEach((t, i) => pluck(b, t, 110, 0.3, { until: want[i + 1] })); found(hear(b), want, 0.006, 'quarter notes on one string'); }
+  { const b = room(4), want = [0.5, 1.333, 2.167, 3]; want.forEach((t, i) => pluck(b, t, [110, 147, 196, 247][i], 0.3)); found(hear(b), want, 0.006, 'notes on four strings that all ring'); }
+  { const b = room(2.2), want = Array.from({ length: 8 }, (_, k) => 0.5 + k * 0.15); want.forEach((t, i) => pluck(b, t, 110, 0.3, { until: want[i + 1] })); found(hear(b), want, 0.01, 'sixteenth notes at 100'); }
+  { const b = room(4), want = [0.5, 1.1, 1.7, 2.3, 2.9]; want.forEach((t, i) => pluck(b, t, 41.2, 0.3, { attack: 0.012, until: want[i + 1] })); found(hear(b, 25), want, 0.025, 'the low E of a bass, with a soft attack'); }
+  { const b = room(2.5, 0.0005), want = [0.5, 1, 1.5, 2]; want.forEach((t, i) => pluck(b, t, 196, 0.012, { until: want[i + 1] })); found(hear(b), want, 0.006, 'a quiet guitar far from the phone'); }
+  // The six strings of a strum are one start.
+  { const b = room(3), want = [0.5, 1.5]; want.forEach(t => [82.4, 110, 147, 196, 247, 330].forEach((hz, s) => pluck(b, t + s * 0.005, hz, 0.15))); found(hear(b), want, 0.015, 'two strums'); }
+  // The click of the page is no note, alone or between notes.
+  { const b = room(4); for (let k = 0; k < 6; k++) click(b, 0.5 + k * 0.5, 0.3); eq(hear(b).length, 0, 'high clicks are no notes'); }
+  { const b = room(3), want = [0.52, 1.03, 1.49, 2.02]; for (let k = 0; k < 5; k++) click(b, 0.5 + k * 0.5, 0.3); want.forEach((t, i) => pluck(b, t, 110, 0.2, { until: want[i + 1] })); found(hear(b), want, 0.01, 'notes near clicks'); }
+  // A note that rings and the noise of a room start nothing.
+  { const b = room(6, 0.002); pluck(b, 0.5, 82.4, 0.3, { decay: 0.3 }); found(hear(b), [0.5], 0.006, 'one long note'); }
+  eq(hear(room(6, 0.01)).length, 0, 'room noise is no note');
+  // The size of the blocks changes nothing, and a frame number sets the clock.
+  { const b = room(2), want = [0.5, 1.2]; want.forEach((t, i) => pluck(b, t, 110, 0.3, { until: want[i + 1] })); const a = hear(b);
+    eq(hear(b, 60, 128), a, 'blocks of 128'); eq(hear(b, 60, RATE * 2), a, 'one block');
+    const reader = R.noteStarts(RATE), later = []; for (let i = 0; i < b.length; i += 1024) later.push(...reader.push(b.subarray(i, i + 1024), 10 * RATE + i));
+    eq(later.map(s => Math.round((s.t - 10) * 1e6)), a.map(s => Math.round(s.t * 1e6)), 'a frame number moves the clock'); ok(a.every(s => s.level > 0.05), 'a start has a level'); }
+
+  // The score of note starts: as for taps, and a quiet extra start is no mistake.
+  { const s = R.scoreStarts([1, 2], [{ t: 1.01, level: 1 }, { t: 1.5, level: 0.1 }, { t: 2.02, level: 0.8 }]);
+    eq(s.ok, true, 'a quiet extra start is forgiven'); eq(s.quiet, 1); eq(s.extra, []); near(s.each[1].offset, 0.02, 'the offset of the second note'); }
+  { const s = R.scoreStarts([1, 2], [{ t: 1.01, level: 1 }, { t: 1.5, level: 0.6 }, { t: 2.02, level: 0.8 }]); eq(s.ok, false, 'a loud extra start is a mistake'); eq(s.extra, [1.5]); }
+  { const s = R.scoreStarts([1, 2, 3], [{ t: 1, level: 1 }, { t: 3.05, level: 1 }]); eq(s.missed, [2], 'a note without a start'); eq(s.each.map(e => e.offset === null), [false, true, false]); eq(s.ok, false); }
+  { const taps = [0.98, 2.03, 2.5], a = R.scoreTaps([1, 2], taps), b = R.scoreStarts([1, 2], taps.map(t => ({ t, level: 1 }))); eq([b.hits, b.missed, b.extra, b.ok], [a.hits, a.missed, a.extra, a.ok], 'taps score the same in both'); }
 }
 
 console.log(`rhythm: ${checks} checks passed`);

@@ -48,7 +48,21 @@
         rows.length ? h('div', { style: 'overflow-x:auto' }, h('table', { class: 'table table-stack' }, h('thead', null, h('tr', null, ['Drill', 'Answers', 'Right', 'Typical time', 'Solid'].map(t => h('th', null, t)))), h('tbody', null, rows))) : null,
         rows.length ? h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Solid: answered right and fast at least three times in a row. Counts are for the current options of each drill.') : null,
         unused.length ? h('p', { class: 'small', style: 'margin-top:10px' }, h('span', { class: 'muted' }, 'Not started: '), unused.map(({ d }, i) => [i ? ', ' : '', h('a', { href: '#/train/' + d.id }, d.title)])) : null),
-      ...[intervalTable(), noteMap(), backup()].filter(Boolean));
+      ...[timingTable(last14[0].key), intervalTable(), noteMap(), backup()].filter(Boolean));
+  }
+  // How early or late your taps and your played notes were in the drill Tap in time, by their place in the beat.
+  function timingTable(since) {
+    const R = GT.rhythm, log = store.get('timing', {});
+    const inputs = [['tap', 'Taps'], ['play', 'Played notes']].map(([id, name]) => ({ name, s: R.timingSummary(log, id, since) })).filter(x => x.s);
+    if (!inputs.length) return null;
+    const show = x => x ? `${x.mean > 0 ? '+' : x.mean < 0 ? '−' : ''}${Math.abs(x.mean)} ms, spread ${x.spread} (${x.n})` : '–';
+    const places = R.TIMING.filter(([id]) => inputs.some(x => x.s.parts.some(p => p.id === id)));
+    const row = (label, pick) => h('tr', null, h('td', null, label), inputs.map(x => h('td', { dataset: { label: x.name } }, show(pick(x.s)))));
+    return h('section', { class: 'lib-section' }, h('h2', null, 'Your timing'),
+      h('div', { style: 'overflow-x:auto' }, h('table', { class: 'table table-stack' },
+        h('thead', null, h('tr', null, h('th', null, 'Place in the beat'), inputs.map(x => h('th', null, x.name)))),
+        h('tbody', null, places.map(([id, name]) => row(name, s => s.parts.find(p => p.id === id))), row('All notes', s => s)))),
+      h('p', { class: 'small muted', style: 'margin-top:8px' }, 'From ', h('a', { href: '#/train/rhythm-tap' }, 'Tap in time'), ', last 14 days. Plus is late and minus is early, on average. The spread says how even you are: smaller is steadier. The number of notes is in brackets. All numbers rest on the delay that the drill measured: when every row is off the same way, measure the delay again.'));
   }
   function intervalTable() {
     const stats = P.stats('ear-intervals:identify');
@@ -99,7 +113,7 @@
     };
     const reset = () => {
       if (!confirm('Delete all progress in this browser? Your settings stay. This cannot be undone unless you saved a file.')) return;
-      for (const k of store.keys()) if (k.startsWith('stats.') || k.startsWith('stage.') || k === 'days' || k === 'lastDrill') { try { localStorage.removeItem('gt.' + k); } catch { /* storage blocked */ } }
+      for (const k of store.keys()) if (k.startsWith('stats.') || k.startsWith('stage.') || k === 'days' || k === 'timing' || k === 'lastDrill') { try { localStorage.removeItem('gt.' + k); } catch { /* storage blocked */ } }
       // A set that the automatic mode grew goes back to the first group.
       // A neck drill has a set for each string count.
       for (const d of D.list) for (const key of new Set(T.INSTRUMENTS[GT.instrument].counts.map(n => 'config.' + T.progressId(d.id, GT.instrument, n)))) {

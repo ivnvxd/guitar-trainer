@@ -15,7 +15,7 @@ const files = sw.match(/const FILES = \[([\s\S]*?)\];/)[1];
 for (const [, src] of read('index.html').matchAll(/<script src="([^"]+)"/g)) { assert.ok(files.includes(`'${src}'`), `${src} is not in FILES of sw.js`); checks++; }
 
 // Files that a page loads later are in the offline cache too.
-for (const later of ['js/vendor/signalsmith-stretch.js', 'js/drumcut.js', 'icon-maskable-512.png']) { assert.ok(files.includes(`'${later}'`), `${later} is not in FILES of sw.js`); checks++; }
+for (const later of ['js/vendor/signalsmith-stretch.js', 'js/drumcut.js', 'js/mic-worklet.js', 'icon-maskable-512.png']) { assert.ok(files.includes(`'${later}'`), `${later} is not in FILES of sw.js`); checks++; }
 
 // The download command of Slow down never uses an account: it starts with the options that keep cookies out.
 const player = read('js/player.js');
@@ -52,6 +52,14 @@ assert.ok(!/--cookies(-from-browser)?[ '=]/.test(player.replace(/--no-cookies(-f
     assert.strictEqual((page.match(/<svg class="brand-mark"/g) || []).length, 1, 'one brand mark in the bass start file'); checks++;
     assert.ok(page.includes(fs.readFileSync(path.join(root, 'tools', 'bass', 'brand-mark.svg'), 'utf8').trim()), 'the top bar of the bass site has the bass mark'); checks++;
     assert.ok(!read('index.html').includes('M130 132V414'), 'the top bar of the repo has the guitar mark'); checks++;
+    // The bass site has the mauve accent, the guitar site peach: in the icon, in the top bar and in the style sheet.
+    for (const f of ['icon.svg', 'brand-mark.svg']) {
+      const mark = fs.readFileSync(path.join(root, 'tools', 'bass', f), 'utf8');
+      assert.ok(mark.includes('#cba6f7') && mark.includes('#8839ef') && !mark.includes('#fab387') && !mark.includes('#fe640b'), `${f} of the bass site is mauve`); checks++;
+    }
+    assert.ok(read('icon.svg').includes('#fab387') && !read('icon.svg').includes('#cba6f7'), 'the icon of the guitar site is peach'); checks++;
+    const bassStyle = /:root\[data-instrument="bass"\] \{([^}]+)\}/.exec(read('css/app.css'));
+    assert.ok(bassStyle && /--accent: #cba6f7;/.test(bassStyle[1]) && /--root: #cba6f7;/.test(bassStyle[1]) && /--fifth: #fab387;/.test(bassStyle[1]), 'the bass site swaps the colors of the root and the fifth'); checks++;
     // A second run finds no guitar texts, and says so: it must not pass in silence.
     assert.notStrictEqual(spawnSync('node', [script, copy], { stdio: 'pipe' }).status, 0, 'a second run on the same copy is an error'); checks++;
     assert.notStrictEqual(spawnSync('node', [script], { stdio: 'pipe' }).status, 0, 'a run without a folder is an error'); checks++;

@@ -161,6 +161,34 @@
   --shadow: 0 10px 28px -12px rgba(76, 79, 105, .35);
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c5f77' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
+/* The bass site has its own accent, the mauve of Catppuccin, so that the two sites differ at a glance. Mauve is the
+   color of the fifth on the guitar site. On the bass site the root takes it with the accent, and the fifth takes
+   peach: the root and the fifth swap their colors. */
+:root[data-instrument="bass"] {
+  --accent: #cba6f7;
+  --accent-line: #cba6f7;
+  --accent-soft: rgba(203, 166, 247, .13);
+  --accent-soft-2: rgba(203, 166, 247, .22);
+  --accent-text: #cba6f7;
+  --root: #cba6f7;
+  --fifth: #fab387;
+}
+/* The mauve of Latte is dark: the ink on it is white, and it is readable as small text as it is. */
+:root[data-instrument="bass"][data-theme="light"] {
+  --accent: #8839ef;
+  --accent-line: #8839ef;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(136, 57, 239, .10);
+  --accent-soft-2: rgba(136, 57, 239, .18);
+  --accent-text: #7a2fdf;
+  --root: #8839ef;
+  --fifth: #fe640b;
+  --live: #6c2bc4;
+}
+:root[data-instrument="bass"] .fb-fifth { --ink: var(--root-ink); }
+:root[data-instrument="bass"][data-theme="light"] .fb-root { --ink: #ffffff; }
+/* The marks of a right and a wrong answer sit on green and red, where the ink stays dark. */
+:root[data-instrument="bass"][data-theme="light"] :is(.answer-mark, .result-icon) { color: #11111b; }
 
 *, *::before, *::after { box-sizing: border-box; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1328,7 +1356,12 @@ button.strum-cell:hover { background: var(--surface-2); }
 .tap-say { margin: 0; text-align: center; color: var(--muted); min-height: 1.5em; }
 .tap-pad { width: min(100%, 360px); height: 132px; border-radius: var(--radius); border: 2px solid var(--line-strong); background: var(--surface-2); color: var(--muted); font-size: 22px; font-weight: 800; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: pointer; }
 .tap-pad.is-hit { animation: tap-hit .16s ease-out; }
-@keyframes tap-hit { from { background: var(--accent-soft-2); border-color: var(--accent); } to { background: var(--surface-2); border-color: var(--line-strong); } }
+/* With the input Play the pad is no button: it lights for each note that the page hears. */
+.tap-pad.is-ear { display: grid; place-items: center; height: 72px; border-style: dashed; background: transparent; font-size: 17px; font-weight: 700; cursor: default; }
+.tap-ear { display: grid; gap: 10px; justify-items: center; width: min(100%, 360px); }
+.tap-ear .listen-level { width: 160px; }
+.tap-warn { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--bad-soft); color: var(--text); font-size: 14px; text-align: center; }
+@keyframes tap-hit { from { background: var(--accent-soft-2); border-color: var(--accent); } }
 .rh-mark.is-good { fill: var(--ok); }
 .rh-mark.is-loose { fill: var(--slow); }
 .rh-mark.is-miss { fill: var(--bad); }

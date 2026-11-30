@@ -548,12 +548,27 @@
   // ramp ({ step, every, max }: a tempo that rises) and onBar(bar, bpm).
   const metronome = { running: false, bpm: 80, base: 80, beats: 4, sub: 1, bar: 0, idx: 0, plan: null, opts: {}, nextTime: 0, timer: null, onBeat: null };
   // A click: high on beat 1, middle on the other beats, low and soft between the beats.
-  function click(at, accent, soft, bag) {
+  // high: a click far above the notes of a guitar or a bass, for a round that listens to your playing. The page
+  // takes all above about 2000 Hz out of what it hears, so this click does not count as a note. It rises and falls
+  // smoothly: a click that starts at once has sound at every pitch, low ones too.
+  const HIGH_CLICK = (() => {
+    const curve = new Float32Array(64), rise = 8;
+    for (let i = 0; i < curve.length; i++) curve[i] = i < rise ? (1 - Math.cos(Math.PI * i / rise)) / 2 : (1 + Math.cos(Math.PI * (i - rise) / (curve.length - 1 - rise))) / 2;
+    return curve;
+  })();
+  function click(at, accent, soft, bag, high) {
     const o = ctx.createOscillator(), g = ctx.createGain();
-    o.frequency.value = accent ? 1760 : soft ? 880 : 1175;
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.exponentialRampToValueAtTime(accent ? 0.5 : soft ? 0.14 : 0.3, at + 0.002);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
+    o.frequency.value = high ? 5200 : accent ? 1760 : soft ? 880 : 1175;
+    if (high) {
+      // The filter at the end of the sounds takes a part of a high click away: it starts louder than the others.
+      const peak = accent ? 0.7 : soft ? 0.32 : 0.5;
+      g.gain.setValueAtTime(0, Math.max(0, at - 0.001));
+      g.gain.setValueCurveAtTime(HIGH_CLICK.map(v => v * peak), at, 0.04);
+    } else {
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(accent ? 0.5 : soft ? 0.14 : 0.3, at + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
+    }
     o.connect(g); g.connect(master); o.start(at); o.stop(at + 0.06);
     if (bag) track(o, bag);
   }
@@ -604,7 +619,7 @@
   // Plays bars of rhythm: strums, chucks, bass notes or held tones, with a count-in and clicks if asked.
   // o: { bpm, beats (in a bar), barSeconds, bars (how many; 0 loops), countIn (clicks before), clicks (a click on
   //      each beat), events(bar) → [{ t (seconds into the bar), sound, dir, accent, dur, midis, step }],
-  //      onStep(step, bar), onEnd() }
+  //      onStep(step, bar), onEnd(), high (the clicks are the high ones, for a round that listens) }
   // sound is 'strum', 'chuck', 'bass', 'tone', a drum ('kick', 'snare', 'hat') or 'none' (a ghost stroke: only onStep runs).
   // It returns the audio time at which bar 0 starts, so a drill can compare taps with it.
   const rhythm = { o: null, bar: 0, next: 0, timer: null, nodes: new Set(), waits: new Set() };
@@ -655,7 +670,7 @@
         if (o.onStep && ev.step !== undefined) rhythmWait(() => rhythm.o === o && o.onStep(ev.step, n), at + ev.t);
       }
       // clicks: true, false, or a function of the bar, for bars with and without the click.
-      if (typeof o.clicks === 'function' ? o.clicks(n) : o.clicks) for (let b = 0; b < o.beats; b++) click(at + b * o.barSeconds / o.beats, b === 0, true, rhythm.nodes);
+      if (typeof o.clicks === 'function' ? o.clicks(n) : o.clicks) for (let b = 0; b < o.beats; b++) click(at + b * o.barSeconds / o.beats, b === 0, true, rhythm.nodes, o.high);
       rhythm.bar++;
       rhythm.next += o.barSeconds;
     }
@@ -667,7 +682,7 @@
     stopRhythm();
     stopMetronome();
     const beat = o.barSeconds / o.beats, start = ctx.currentTime + 0.12, count = o.countIn || 0;
-    for (let k = 0; k < count; k++) click(start + k * beat, k % o.beats === 0, false, rhythm.nodes);
+    for (let k = 0; k < count; k++) click(start + k * beat, k % o.beats === 0, false, rhythm.nodes, o.high);
     Object.assign(rhythm, { o, bar: 0, next: start + count * beat });
     scheduleRhythm();
     rhythm.timer = setInterval(scheduleRhythm, 25);
@@ -699,11 +714,14 @@
   // times a second, or null while the context is paused. It resolves to false when stop came first.
   // The sound comes from the input you chose (settings.micId), for example a sound card with the guitar plugged in.
   // Two channels are asked for, so a guitar in the second socket of a sound card is heard too.
-  let mic = null;
-  async function listen(onFrame, samples = 4096) {
+  // onBlock, for the drill that times your playing: it gets every sample, in blocks of 1024, with the number of the
+  // first sample on the clock of the sounds (frame / rate is the time that startRhythm counts in). The frames of
+  // onFrame come too rarely and at no exact time for that.
+  let mic = null, blocksReady = null;
+  async function listen(onFrame, samples = 4096, onBlock) {
     stopListening();
     const c = context();
-    if (!c || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { const e = new Error('No microphone'); e.name = 'NoMicrophone'; throw e; }
+    if (!c || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || (onBlock && !c.audioWorklet)) { const e = new Error('No microphone'); e.name = 'NoMicrophone'; throw e; }
     const me = mic = { stopped: false };
     // An iPhone records only when the page asks for recording and playback together.
     try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch { /* older browsers */ }
@@ -718,7 +736,8 @@
         GT.saveSettings({ micId: '' });
         stream = await ask('');
       }
-    } catch (e) { if (mic === me) stopListening(); throw e; }
+      if (onBlock) await (blocksReady = blocksReady || c.audioWorklet.addModule('js/mic-worklet.js').catch(e => { blocksReady = null; throw e; }));
+    } catch (e) { if (stream) stream.getTracks().forEach(t => t.stop()); if (mic === me) stopListening(); throw e; }
     // The page changed, or stop came, while the microphone started.
     if (me.stopped || mic !== me) { stream.getTracks().forEach(t => t.stop()); return false; }
     if (c.state !== 'running') c.resume().catch(() => {});
@@ -728,8 +747,15 @@
     const shut = c.createGain();
     shut.gain.value = 0;
     src.connect(an); an.connect(shut); shut.connect(c.destination);
+    const nodes = [src, an, shut];
+    if (onBlock) {
+      const blocks = new AudioWorkletNode(c, 'gt-blocks', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      blocks.port.onmessage = e => { if (mic === me) onBlock(e.data.samples, e.data.frame, c.sampleRate); };
+      src.connect(blocks); blocks.connect(shut);
+      nodes.push(blocks);
+    }
     const buf = new Float32Array(an.fftSize);
-    Object.assign(me, { stream, nodes: [src, an, shut], timer: setInterval(() => {
+    Object.assign(me, { stream, nodes, timer: setInterval(() => {
       if (c.state !== 'running') { onFrame(null, c.sampleRate); return; }
       an.getFloatTimeDomainData(buf);
       onFrame(buf, c.sampleRate);

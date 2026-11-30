@@ -250,6 +250,121 @@
     return { drift: Math.round((period - mean) / period * 1000) / 10, spread: Math.round(sd * 1000) };
   }
 
+  // ---------- playing ----------
+  // Finds the moment at which each note starts, in the sound of a microphone or of a plugged-in instrument.
+  // rate: samples in a second. lowest: the lowest note to expect, in Hz. push(samples, frame) takes the next block
+  // of sound and gives the starts found in it: [{ t, level }], t in seconds on the clock of the samples (frame is
+  // the number of the first sample of the block; without it the blocks follow each other), level the loudest sample
+  // of the first 30 ms. A start shows up 30 ms after it happened.
+  //
+  // How: the sound loses all above about 2000 Hz, so the high click of the page does not count as a note. Then the
+  // loudest sample of every 2 ms is compared with the loudest of the time before it, as long as one wave of the
+  // lowest note: a tone that rings never rises over its own last wave, a new note does. A start must also be
+  // louder than the noise of the room and not far under the loud notes of the last second. After a start nothing
+  // counts for 80 ms: the strings of a strum are one start.
+  const HEAR = { cut: 2000, bright: 700, rise: 1.3, riseBright: 1.8, noise: 4, share: 0.12, floor: 0.003, hold: 0.06, gap: 0.08, body: 0.03 };
+  // One section of a filter (a biquad) as a function of a sample. kind: 'low' or 'high'.
+  function section(kind, hz, q, rate) {
+    const w = 2 * Math.PI * hz / rate, alpha = Math.sin(w) / (2 * q), cos = Math.cos(w), a0 = 1 + alpha, k = kind === 'low' ? 1 - cos : 1 + cos;
+    const b0 = k / 2 / a0, b1 = (kind === 'low' ? k : -k) / a0, a1 = -2 * cos / a0, a2 = (1 - alpha) / a0;
+    let z1 = 0, z2 = 0;
+    return v => { const y = b0 * v + z1; z1 = b1 * v - a1 * y + z2; z2 = b0 * v - a2 * y; return y; };
+  }
+  // The loudness of one part of the sound, 2 ms after 2 ms, and the limit that a new note must pass: over the
+  // loudest of the time before it (hold), over the noise of the room, and not far under the loud notes of the last
+  // second.
+  function riser(rate, hop, hold, rise, floor) {
+    const ring = new Float32Array(Math.ceil(hold * rate / hop) + 1), fade = Math.pow(0.5, hop / rate);
+    let at = 0, peak = 0, recent = 0, noise = -1, turns = 0;
+    const me = { limit: Infinity, see(a) { if (a > peak) peak = a; }, turn() {
+      ring[at] = peak; at = (at + 1) % ring.length;
+      let held = 0;
+      for (const p of ring) if (p > held) held = p;
+      recent = Math.max(peak, recent * fade);
+      // The noise of the room: the quietest 60 ms so far. It rises again slowly (twice as loud in 20 seconds), for
+      // a room that got louder.
+      if (++turns >= ring.length) noise = noise < 0 ? held : Math.min(noise * 1.00007, held);
+      // Before the noise is known (the first 60 ms) nothing counts.
+      me.limit = noise < 0 ? Infinity : Math.max(rise * held, HEAR.noise * noise, HEAR.share * recent, floor);
+      peak = 0;
+    } };
+    return me;
+  }
+  function noteStarts(rate, lowest = 60) {
+    // A low-pass of the sixth order (three sections, Butterworth), and a high-pass for the bright part.
+    const low = [0.5176, 0.7071, 1.9319].map(q => section('low', HEAR.cut, q, rate)), high = section('high', HEAR.bright, 0.7071, rate);
+    const hop = Math.round(rate * 0.002);
+    const all = riser(rate, hop, Math.max(HEAR.hold, 1 / lowest), HEAR.rise, HEAR.floor), bright = riser(rate, hop, HEAR.hold, HEAR.riseBright, HEAR.floor * 2 / 3);
+    let n = 0, k = 0, wait = 0, found = null, left = 0, lastIn = 0, lastOut = 0;
+    function push(samples, frame) {
+      const out = [];
+      if (frame !== undefined) n = frame;
+      for (let i = 0; i < samples.length; i++, n++) {
+        // No slow drift of the input, then the low-pass.
+        let v = samples[i] - lastIn + 0.995 * lastOut;
+        lastIn = samples[i]; lastOut = v;
+        for (const f of low) v = f(v);
+        const a = v < 0 ? -v : v, b = Math.abs(high(v));
+        if (wait > 0) wait--;
+        else if (a > all.limit || b > bright.limit) { found = { t: n / rate, level: a }; left = Math.round(rate * HEAR.body); wait = Math.round(rate * HEAR.gap); }
+        if (found) { if (a > found.level) found.level = a; if (--left <= 0) { out.push(found); found = null; } }
+        all.see(a); bright.see(b);
+        if (++k < hop) continue;
+        k = 0; all.turn(); bright.turn();
+      }
+      return out;
+    }
+    return { push };
+  }
+  // Note starts against the times you should play, as scoreTaps does for taps. starts: [{ t, level }], t in seconds
+  // and already corrected by the calibration. An extra start much quieter than the notes that count (under a
+  // quarter of the typical one) is no mistake: a finger that leaves a string, a chair. quiet tells how many.
+  function scoreStarts(expected, starts, windowSec = 0.12) {
+    const free = starts.slice().sort((a, b) => a.t - b.t), hits = [], missed = [], each = [], levels = [];
+    for (const t of expected) {
+      let best = -1;
+      free.forEach((s, i) => { if (Math.abs(s.t - t) <= windowSec && (best < 0 || Math.abs(s.t - t) < Math.abs(free[best].t - t))) best = i; });
+      if (best < 0) { missed.push(t); each.push({ at: t, offset: null }); continue; }
+      hits.push({ at: t, offset: free[best].t - t });
+      each.push(hits[hits.length - 1]);
+      levels.push(free[best].level);
+      free.splice(best, 1);
+    }
+    levels.sort((a, b) => a - b);
+    const typical = levels.length ? levels[levels.length >> 1] : 0;
+    const extra = free.filter(s => s.level >= typical / 4).map(s => s.t);
+    return { hits, missed, extra, quiet: free.length - extra.length, each, ok: !missed.length && !extra.length };
+  }
+
+  // ---------- your timing over the days ----------
+  // The place of a note in its beat. A habit shows there: many players rush the notes between the beats.
+  const TIMING = [['beat', 'On the beat'], ['and', 'Eighths between the beats'], ['sixteenth', 'Sixteenths'], ['triplet', 'Triplets']];
+  function timingClass(tick, sig) {
+    const p = tick % beatTicks(sig);
+    if (p === 0) return 'beat';
+    if (compound(sig)) return p % 6 === 0 ? 'and' : 'sixteenth';
+    return p === 6 ? 'and' : p % 3 === 0 ? 'sixteenth' : 'triplet';
+  }
+  // The log of the drill Tap in time: for each day, each input (tap or play) and each place, the number of notes,
+  // the sum of how late they were in ms (early is minus) and the sum of the squares. notes: [[place, ms]].
+  // The log keeps the newest `keep` days.
+  function timingAdd(log, day, input, notes, keep = 60) {
+    const out = Object.assign({}, log), d = out[day] = Object.assign({}, out[day]), parts = d[input] = Object.assign({}, d[input]);
+    for (const [place, ms] of notes) { const was = parts[place] || [0, 0, 0]; parts[place] = [was[0] + 1, Math.round((was[1] + ms) * 10) / 10, Math.round(was[2] + ms * ms)]; }
+    for (const old of Object.keys(out).sort().slice(0, -keep)) delete out[old];
+    return out;
+  }
+  // The notes of one input from a day on: how many, how late on average and how uneven (the spread), all in ms,
+  // for all notes and for each place that has notes. null without notes.
+  function timingSummary(log, input, since = '') {
+    const sums = {};
+    for (const day of Object.keys(log)) if (day >= since) for (const [place, v] of Object.entries((log[day] || {})[input] || {})) { const s = sums[place] = sums[place] || [0, 0, 0]; v.forEach((x, i) => { s[i] += x; }); }
+    const of = ([n, sum, squares]) => ({ n, mean: Math.round(sum / n), spread: Math.round(Math.sqrt(Math.max(0, squares / n - (sum / n) ** 2))) });
+    const all = Object.values(sums).reduce((a, s) => a.map((x, i) => x + s[i]), [0, 0, 0]);
+    if (!all[0]) return null;
+    return Object.assign(of(all), { parts: TIMING.filter(([id]) => sums[id]).map(([id, name]) => Object.assign({ id, name }, of(sums[id]))) });
+  }
+
   // ---------- one-bar rhythms for the drills, in the order you learn them ----------
   const STAGES = [
     { id: 'quarters', name: 'Whole, half and quarter notes', bars: ['q q q q', 'h h', 'w', 'h q q', 'q q h', 'q h q', 'h. q', 'q h.'] },
@@ -258,9 +373,28 @@
     { id: 'offbeats', name: 'Eighth rests and off-beats', bars: ['er e q q q', 'q er e q q', 'e q e q q', 'q e q e q', 'er e er e q q', 'q q er e q'] },
     { id: 'dotted', name: 'Dotted quarters and ties', bars: ['q. e q q', 'q q q. e', 'q. e q. e', 'h q. e', 'q. e h', 'h~ e e q'] },
     { id: 'sixteenths', name: 'Sixteenth notes', bars: ['s s s s q q q', 'q s s s s q q', 'e s s q q q', 's s e q q q', 's s s s s s s s q q', 'e. s q q q'] },
-    { id: 'triplets', name: 'Triplets', bars: ['t t t q q q', 'q t t t q q', 't t t t t t q q', 'q q t t t q', 't t t q t t t q'] }
+    { id: 'triplets', name: 'Triplets', bars: ['t t t q q q', 'q t t t q q', 't t t t t t q q', 'q q t t t q', 't t t q t t t q'] },
+    // Syncopation: notes that start between the beats and ring through a beat, with eighths and with sixteenths.
+    { id: 'syncopation', name: 'Syncopation with eighths', bars: ['e q q q e', 'q e q q e', 'e q e e q e', 'q e e~ q e e', 'e e~ q e e q', 'q q e e~ q', 'q. e~ e e q', 'er e~ q e e q'] },
+    { id: 'syncopation-16', name: 'Syncopation with sixteenths', bars: ['s e s q q q', 'q s e s q q', 's e s s e s q q', 's e s q s e s q', 'sr s s s q q q', 'sr s e q q q', 'q sr s e q q', 's e. q q q', 'e. s~ e e q q'] }
   ];
   const ALL_BARS = STAGES.flatMap(s => s.bars);
+  // The time signatures of the drills, each with its own groups. The tempo of 6/8 counts its two beats.
+  const METERS = [
+    { id: '4/4', sig: [4, 4], stages: STAGES },
+    { id: '3/4', sig: [3, 4], stages: [
+      { id: '34-quarters', name: 'Quarter, half and dotted half notes', bars: ['q q q', 'h q', 'q h', 'h.', 'q qr q', 'qr q q', 'q q qr'] },
+      { id: '34-eighths', name: 'Eighth notes', bars: ['e e q q', 'q e e q', 'q q e e', 'e e e e q', 'q e e e e', 'e e e e e e', 'er e q q', 'q er e q'] },
+      { id: '34-dotted', name: 'Dotted quarters and ties', bars: ['q. e q', 'q q. e', 'q. e e e', 'q. e~ q', 'h~ e e', 'e q e q'] },
+      { id: '34-sixteenths', name: 'Sixteenth notes', bars: ['s s s s q q', 'q s s s s q', 'q q s s s s', 'e s s q q', 's s e q q', 'e. s q q'] }
+    ] },
+    { id: '6/8', sig: [6, 8], stages: [
+      { id: '68-beats', name: 'Dotted quarters and eighths', bars: ['q. q.', 'e e e q.', 'q. e e e', 'e e e e e e', 'h.'] },
+      { id: '68-long-short', name: 'Quarter and eighth', bars: ['q e q e', 'q e q.', 'q. q e', 'q e e e e', 'e e e q e', 'e q e q', 'e q q.'] },
+      { id: '68-rests', name: 'Rests', bars: ['q. er e e', 'er e e q.', 'e er e q.', 'e er e e er e', 'qr e q.', 'q. qr e'] },
+      { id: '68-sixteenths', name: 'Sixteenth notes', bars: ['s s e e q.', 'e s s e q.', 'e e s s q.', 's s s s s s q.', 'q. s s e e', 'q. e s s e'] }
+    ] }
+  ];
 
   // ---------- the counting lessons of the Library ----------
   // Each example is one bar with a signature. The page draws it, counts it and plays it.
@@ -287,6 +421,12 @@
     { id: 'triplets', name: 'Triplets', text: [
       'A triplet puts three notes in the time of two. Eighth-note triplets fit three notes in one beat: count 1 trip let, 2 trip let.'],
       examples: [['Triplets on each beat', [4, 4], 't t t t t t t t t t t t'], ['Triplets and quarters', [4, 4], 't t t q t t t q']] },
+    { id: 'syncopation', name: 'Syncopation', text: [
+      'The strong places of a bar are its beats, and beats 1 and 3 most of all. A syncopated rhythm puts its notes between the beats, and it leaves a beat empty or holds a note through it.',
+      'Keep counting every beat, also a beat without a new note. In "1 & (2) & 3 4" you say the 2 or tap it with your foot, but you play nothing new on it. Your foot keeps the beat while your hands play off it.',
+      'A note that starts on the & before a beat and rings through that beat is a push: the note of the beat comes an eighth early. Most pop, rock and funk rhythms have pushes.',
+      'With sixteenths the same happens inside one beat. In the figure sixteenth, eighth, sixteenth the long note sits on the "e". A sixteenth rest can also take the place of the beat itself.'],
+      examples: [['Off the beat', [4, 4], 'e q q q e'], ['A note held over beat 3', [4, 4], 'q e e~ q e e'], ['A push into beat 4', [4, 4], 'q q e e~ q'], ['Sixteenth, eighth, sixteenth', [4, 4], 's e s q s e s q'], ['A rest on the beat', [4, 4], 'sr s s s q sr s s s q']] },
     { id: 'signatures', name: 'Time signatures', text: [
       'The top number says how many beats are in a bar, the bottom number which note gets one beat: 4 for a quarter note, 8 for an eighth.',
       '3/4 has three beats: a waltz. 6/8 has six eighths in two groups of three, so it feels like two slow beats that each split in three.'],
@@ -407,9 +547,9 @@
   }
 
   const rhythm = {
-    VALUES, VALUE_NAMES, PATTERNS, BASS_PATTERNS, STAGES, ALL_BARS, LESSONS,
+    VALUES, VALUE_NAMES, PATTERNS, BASS_PATTERNS, STAGES, METERS, ALL_BARS, LESSONS, TIMING, timingClass, timingAdd, timingSummary,
     parse, barTicks, compound, beatTicks, beatsIn, length, onsets, seconds, barSeconds, toneEvents, count,
-    patternById, GRIDS, gridOf, customPattern, paint, patternBar, drumBeat, strokes, clickPlan, rampBpm, scoreTaps, calibrate, pulse, notation, grid
+    patternById, GRIDS, gridOf, customPattern, paint, patternBar, drumBeat, strokes, clickPlan, rampBpm, scoreTaps, scoreStarts, calibrate, pulse, noteStarts, notation, grid
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = rhythm;
   else { root.GT = root.GT || {}; root.GT.rhythm = rhythm; }

@@ -142,12 +142,15 @@
   // Before, that mode counted stages in 'stage.<id>'. The count becomes the set once, so nothing you unlocked is lost.
   // The start values of a drill. A drill that asks about strings gives them as a function, for the strings in use.
   const defaultsOf = d => typeof d.defaults === 'function' ? d.defaults() : d.defaults;
+  // The groups of a drill, in the order they join. A drill can give a function of its options, for example other
+  // groups for each time signature.
+  const stagesOf = (d, config) => typeof d.stages === 'function' ? d.stages(config) : d.stages;
   function loadConfig(d) {
     const saved = store.get('config.' + GT.progressId(d.id), {});
     const config = Object.assign({}, defaultsOf(d), saved);
     if (d.stages && !saved.grows) {
       const stage = store.get('stage.' + GT.progressId(d.id), 0);
-      if (config.auto) config.set = d.stages.slice(0, stage + 1).flat();
+      if (config.auto) config.set = stagesOf(d, config).slice(0, stage + 1).flat();
       config.grows = true;
       if (stage || Object.keys(saved).length) saveConfig(d, config);
     }
@@ -155,7 +158,7 @@
   }
   // The items the automatic mode adds next: what is missing from the first group that is not complete.
   function nextGroup(d, config) {
-    for (const group of d.stages || []) {
+    for (const group of stagesOf(d, config) || []) {
       const missing = group.filter(item => !config.set.includes(item));
       if (missing.length) return missing;
     }
