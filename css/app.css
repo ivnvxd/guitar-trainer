@@ -1264,10 +1264,17 @@ input.bpm:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px;
 }
 /* Settings: the version of the files in use, small and dim. */
 .about-links { gap: 8px; }
-/* About: the way to the other site, a button with its logo. */
-.site-btn { min-height: 52px; padding: 8px 18px 8px 10px; gap: 11px; font-size: 16px; }
+/* About: the way to the other site is a button with its logo, beside the two GitHub buttons. On a phone the three
+   do not fit one row: the GitHub pair shares a row, and the site button takes the next one. */
+.site-btn { padding-left: 9px; gap: 9px; }
 .site-mark { display: flex; flex: none; }
-.site-btn .brand-mark { width: 34px; height: 34px; }
+.site-btn .brand-mark { width: 22px; height: 22px; }
+@media (max-width: 540px) {
+  .about-links { display: grid; grid-template-columns: 1fr 1fr; }
+  .about-links .btn { padding-inline: 8px; }
+  .about-links .site-btn { grid-column: 1 / -1; }
+}
+@media (max-width: 350px) { .about-links .btn { padding-inline: 5px; font-size: 14px; } }
 .site-version { color: var(--faint); font-size: 13px; margin-top: 14px; }
 .site-version a { color: inherit; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
 /* Progress: a bar for each of the last 14 days, with its minutes on top. */
