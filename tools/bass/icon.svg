@@ -1,25 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- The icon of the bass site. Root, fifth and octave as a chart of four strings: the nut on top, the low E string on the left. The root and its octave are squares, as roots are on the neck. The guitar icon is icon.svg in the folder above. -->
+  <!-- The icon of the bass site. The head of a bass with four keys on one side, seen from the front and leaning to the right. The strings, the posts and the nut have the color of the tile. The guitar icon is icon.svg in the folder above. -->
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="512" y2="512">
       <stop offset="0" stop-color="#cba6f7"/>
       <stop offset="1" stop-color="#8839ef"/>
     </linearGradient>
+    <clipPath id="c"><rect width="512" height="512" rx="112"/></clipPath>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#g)"/>
-  <g stroke="#11111b" stroke-linecap="round">
-    <path d="M112 132H400" stroke-width="24"/>
-    <path d="M116 226H396M116 320H396M116 414H396" stroke-width="8" opacity=".45"/>
-    <g opacity=".65">
-      <path d="M130 132V414" stroke-width="17"/>
-      <path d="M214 132V414" stroke-width="14"/>
-      <path d="M298 132V414" stroke-width="11"/>
-      <path d="M382 132V414" stroke-width="8"/>
-    </g>
-  </g>
-  <g fill="#11111b">
-    <rect x="94" y="143" width="72" height="72" rx="20"/>
-    <circle cx="214" cy="367" r="37"/>
-    <rect x="262" y="331" width="72" height="72" rx="20"/>
-  </g>
+  <g clip-path="url(#c)"><g transform="translate(253 270) rotate(12) scale(1.32) translate(-262 -236)"><path d="M247.6 359.6L186.6 344.9" stroke="#11111b" stroke-width="10"/><path d="M0-6C7-8 10-21 21-24C33-26 42-17 40-7C39-3 37-1.5 37 0C37 1.5 39 3 40 7C42 17 33 26 21 24C10 21 7 8 0 6Z" fill="#11111b" transform="translate(190.5 345.9) rotate(193.5) scale(1.32)"/><path d="M265.0 282.8L205.1 268.4" stroke="#11111b" stroke-width="10"/><path d="M0-6C7-8 10-21 21-24C33-26 42-17 40-7C39-3 37-1.5 37 0C37 1.5 39 3 40 7C42 17 33 26 21 24C10 21 7 8 0 6Z" fill="#11111b" transform="translate(209.0 269.3) rotate(193.5) scale(1.32)"/><path d="M281.8 206.7L223.3 192.6" stroke="#11111b" stroke-width="10"/><path d="M0-6C7-8 10-21 21-24C33-26 42-17 40-7C39-3 37-1.5 37 0C37 1.5 39 3 40 7C42 17 33 26 21 24C10 21 7 8 0 6Z" fill="#11111b" transform="translate(227.2 193.6) rotate(193.5) scale(1.32)"/><path d="M299.2 131.3L241.5 117.4" stroke="#11111b" stroke-width="10"/><path d="M0-6C7-8 10-21 21-24C33-26 42-17 40-7C39-3 37-1.5 37 0C37 1.5 39 3 40 7C42 17 33 26 21 24C10 21 7 8 0 6Z" fill="#11111b" transform="translate(245.4 118.3) rotate(193.5) scale(1.32)"/><path d="M246 540V410C240 407 222 402 208 386Q196 374 199.5 364L268 80C273 62 292 50 316 50C346 50 368 74 368 104C368 124 358 140 346 152C338 160 331 162 332 172C334 200 352 240 361 290C367 322 372 342 362 355C352 367 328 370 322 380C317 388 315 398 315 410V760Z" fill="#11111b"/><path d="M255.6 359.6V760" stroke="url(#g)" stroke-width="6.4"/><path d="M273.0 282.8V760" stroke="url(#g)" stroke-width="5.5"/><path d="M289.8 206.7V760" stroke="url(#g)" stroke-width="4.5"/><path d="M307.2 131.3V760" stroke="url(#g)" stroke-width="3.6"/><circle cx="298.6" cy="307" r="9.5" fill="url(#g)"/><circle cx="298.6" cy="307" r="3.2" fill="#11111b"/><circle cx="247.6" cy="359.6" r="13" fill="url(#g)"/><path d="M240.6 363.1L254.6 356.1" stroke="#11111b" stroke-width="4" stroke-linecap="round"/><circle cx="265" cy="282.8" r="13" fill="url(#g)"/><path d="M258.0 286.3L272.0 279.3" stroke="#11111b" stroke-width="4" stroke-linecap="round"/><circle cx="281.8" cy="206.7" r="13" fill="url(#g)"/><path d="M274.8 210.2L288.8 203.2" stroke="#11111b" stroke-width="4" stroke-linecap="round"/><circle cx="299.2" cy="131.3" r="13" fill="url(#g)"/><path d="M292.2 134.8L306.2 127.8" stroke="#11111b" stroke-width="4" stroke-linecap="round"/><rect x="243" y="412" width="75" height="11" rx="3" fill="url(#g)"/></g></g>
 </svg>

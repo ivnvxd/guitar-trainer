@@ -1,27 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- An open C chord as a chord chart: the nut on top, the low E string on the left. The two C notes are squares, as roots are on the neck. -->
+  <!-- The head of a guitar with three keys on each side, seen from the front and leaning to the right. The strings, the posts and the nut have the color of the tile. The bass icon is tools/bass/icon.svg. -->
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="512" y2="512">
       <stop offset="0" stop-color="#fab387"/>
       <stop offset="1" stop-color="#fe640b"/>
     </linearGradient>
+    <clipPath id="c"><rect width="512" height="512" rx="112"/></clipPath>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#g)"/>
-  <g stroke="#11111b" stroke-linecap="round">
-    <path d="M104 132H408" stroke-width="24"/>
-    <path d="M108 226H404M108 320H404M108 414H404" stroke-width="8" opacity=".45"/>
-    <g opacity=".65">
-      <path d="M116 132V414" stroke-width="11"/>
-      <path d="M172 132V414" stroke-width="10"/>
-      <path d="M228 132V414" stroke-width="9"/>
-      <path d="M284 132V414" stroke-width="8"/>
-      <path d="M340 132V414" stroke-width="7"/>
-      <path d="M396 132V414" stroke-width="6"/>
-    </g>
-  </g>
-  <g fill="#11111b">
-    <rect x="138" y="333" width="68" height="68" rx="19"/>
-    <circle cx="228" cy="273" r="35"/>
-    <rect x="306" y="145" width="68" height="68" rx="19"/>
-  </g>
+  <g clip-path="url(#c)"><g transform="translate(249 272) rotate(20) scale(1.3) translate(-256 -240)"><path d="M194 300H148" stroke="#11111b" stroke-width="10"/><path d="M159 290L137 281Q129 280 129 289V311Q129 320 137 319L159 310Z" fill="#11111b" stroke="#11111b" stroke-width="9" stroke-linejoin="round"/><path d="M194 226H148" stroke="#11111b" stroke-width="10"/><path d="M159 216L137 207Q129 206 129 215V237Q129 246 137 245L159 236Z" fill="#11111b" stroke="#11111b" stroke-width="9" stroke-linejoin="round"/><path d="M188 150H142" stroke="#11111b" stroke-width="10"/><path d="M154 140L132 131Q124 130 124 139V161Q124 170 132 169L154 160Z" fill="#11111b" stroke="#11111b" stroke-width="9" stroke-linejoin="round"/><g transform="translate(513 0) scale(-1 1)"><path d="M194 300H148" stroke="#11111b" stroke-width="10"/><path d="M159 290L137 281Q129 280 129 289V311Q129 320 137 319L159 310Z" fill="#11111b" stroke="#11111b" stroke-width="9" stroke-linejoin="round"/><path d="M194 226H148" stroke="#11111b" stroke-width="10"/><path d="M159 216L137 207Q129 206 129 215V237Q129 246 137 245L159 236Z" fill="#11111b" stroke="#11111b" stroke-width="9" stroke-linejoin="round"/><path d="M188 150H142" stroke="#11111b" stroke-width="10"/><path d="M154 140L132 131Q124 130 124 139V161Q124 170 132 169L154 160Z" fill="#11111b" stroke="#11111b" stroke-width="9" stroke-linejoin="round"/></g><path d="M213 540V413C210 385 198 366 185 349C190 290 186 190 172.6 68.8C200 68 214 62 222 56C228 51 238 50 245 52Q252 53.5 256.5 58Q261 53.5 268 52C275 50 285 51 291 56C299 62 313 68 340.4 68.8C327 190 323 290 328 349C315 366 303 385 300 413V760Z" fill="#11111b"/><path d="M256.5 322C265 322 268 333 269 346C270 362 277 378 281 393H232C236 378 243 362 244 346C245 333 248 322 256.5 322Z" fill="none" stroke="url(#g)" stroke-width="3" stroke-linejoin="round" opacity=".8"/><path d="M215 300L220.0 413V760" stroke="url(#g)" stroke-width="4.2" fill="none" stroke-linejoin="round"/><path d="M212 226L234.6 413V760" stroke="url(#g)" stroke-width="3.8" fill="none" stroke-linejoin="round"/><path d="M207 150L249.2 413V760" stroke="url(#g)" stroke-width="3.4" fill="none" stroke-linejoin="round"/><path d="M306 150L263.8 413V760" stroke="url(#g)" stroke-width="3.0" fill="none" stroke-linejoin="round"/><path d="M301 226L278.4 413V760" stroke="url(#g)" stroke-width="2.6" fill="none" stroke-linejoin="round"/><path d="M298 300L293.0 413V760" stroke="url(#g)" stroke-width="2.2" fill="none" stroke-linejoin="round"/><circle cx="215" cy="300" r="10.5" fill="url(#g)"/><circle cx="215" cy="300" r="3.6" fill="#11111b"/><circle cx="212" cy="226" r="10.5" fill="url(#g)"/><circle cx="212" cy="226" r="3.6" fill="#11111b"/><circle cx="207" cy="150" r="10.5" fill="url(#g)"/><circle cx="207" cy="150" r="3.6" fill="#11111b"/><circle cx="306" cy="150" r="10.5" fill="url(#g)"/><circle cx="306" cy="150" r="3.6" fill="#11111b"/><circle cx="301" cy="226" r="10.5" fill="url(#g)"/><circle cx="301" cy="226" r="3.6" fill="#11111b"/><circle cx="298" cy="300" r="10.5" fill="url(#g)"/><circle cx="298" cy="300" r="3.6" fill="#11111b"/><rect x="210" y="407" width="93" height="12" rx="3" fill="url(#g)"/></g></g>
 </svg>
