@@ -81,7 +81,8 @@
       h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Right answers and, in brackets, how often you heard each one in "Name it" mode.'));
   }
   function noteMap() {
-    const stats = P.stats(GT.progressId('neck-notes'));
+    // The results of the open strings in use: another tuning or a capo has its own.
+    const drill = D.byId['neck-notes'], stats = P.stats(D.statsId(drill, D.loadConfig(drill)));
     if (!Object.keys(stats).length) return null;
     const markers = Object.entries(stats).map(([item, s]) => {
       const [string, fret] = item.split(':').map(Number);
@@ -113,7 +114,7 @@
     };
     const reset = () => {
       if (!confirm('Delete all progress in this browser? Your settings stay. This cannot be undone unless you saved a file.')) return;
-      for (const k of store.keys()) if (k.startsWith('stats.') || k.startsWith('stage.') || k === 'days' || k === 'timing' || k === 'lastDrill') { try { localStorage.removeItem('gt.' + k); } catch { /* storage blocked */ } }
+      for (const k of store.keys()) if (k.startsWith('stats.') || k.startsWith('stage.') || k.startsWith('minute.') || k === 'days' || k === 'timing' || k === 'lastDrill') { try { localStorage.removeItem('gt.' + k); } catch { /* storage blocked */ } }
       // A set that the automatic mode grew goes back to the first group.
       // A neck drill has a set for each string count.
       for (const d of D.list) for (const key of new Set(T.INSTRUMENTS[GT.instrument].counts.map(n => 'config.' + T.progressId(d.id, GT.instrument, n)))) {
@@ -145,12 +146,15 @@
     const option = t => h('option', { value: t.id, selected: t.id === chosen }, t.name), groups = [...new Set(GT.tunings().map(t => t.group).filter(Boolean))];
     const tuning = h('select', { 'aria-label': 'Tuning' }, groups.length > 1 ? groups.map(g => g === 'Standard' ? GT.tunings().filter(t => t.group === g).map(option) : h('optgroup', { label: g }, GT.tunings().filter(t => t.group === g).map(option))) : GT.tunings().map(option),
       h('option', { value: 'custom', selected: isCustom }, 'Custom'));
-    // A custom tuning starts from the tuning you had. Each string goes up to five semitones down or four up.
+    // A custom tuning starts from the tuning you had. Each string goes up to five semitones down or four up from
+    // the standard tuning. A string that starts outside of that, as in the bass tuning with a high C, keeps its
+    // note in the list.
     tuning.addEventListener('change', () => set(tuning.value === 'custom'
       ? { [tuningKey]: 'custom', [customKey]: Array.isArray(settings[customKey]) && settings[customKey].length === count ? settings[customKey] : GT.tuning().slice() } : { [tuningKey]: tuning.value }));
     const midiName = m => `${T.PC_SHARP[m % 12]}${Math.floor(m / 12) - 1}`;
     const custom = isCustom ? h('div', { class: 'tuning-edit', role: 'group', 'aria-label': 'Custom tuning, low string first', style: `--strings:${count}` }, GT.tuning().map((m, s) => {
-      const pick = h('select', { 'aria-label': `${GT.fretboard.ordinal(GT.stringNumber(s))} string` }, Array.from({ length: 10 }, (_, k) => GT.standard()[s] - 5 + k).map(v => h('option', { value: v, selected: v === m }, midiName(v))));
+      const lowest = Math.min(GT.standard()[s] - 5, m), highest = Math.max(GT.standard()[s] + 4, m);
+      const pick = h('select', { 'aria-label': `${GT.fretboard.ordinal(GT.stringNumber(s))} string` }, Array.from({ length: highest - lowest + 1 }, (_, k) => lowest + k).map(v => h('option', { value: v, selected: v === m }, midiName(v))));
       pick.addEventListener('change', () => { const next = GT.tuning().slice(); next[s] = Number(pick.value); set({ [customKey]: next }); });
       return h('label', null, h('span', { class: 'small muted' }, `${GT.stringNumber(s)}`), pick);
     })) : null;

@@ -36,6 +36,10 @@
    * options.pressMarkersOnly   only marked positions are buttons
    * options.orientation        'auto' | 'horizontal' | 'vertical'
    * options.turn               show the switch between flat and upright on a narrow screen; it saves the setting
+   * options.onTurn()           runs after a tap on that switch, in place of a new drawing of this neck: for a page
+   *                            whose neck has other frets on each side
+   * options.stay               a flat neck that was scrolled keeps its place and does not move to its notes: for a
+   *                            neck that a sound draws again and again
    * options.capo               the fret of a capo: fret 0 is the capo, drawn as a bar, and the fret numbers count
    *                            from the nut. The tuning is the sound of the strings at the capo.
    * options.tools              elements for the row under the neck, before the switch, for example the chips of faint layers
@@ -121,7 +125,7 @@
       turn.addEventListener('click', () => {
         const next = vertical ? 'horizontal' : 'vertical';
         GT.saveSettings({ orientation: next });
-        render(container, Object.assign({}, options, { orientation: next }));
+        if (o.onTurn) o.onTurn(); else render(container, Object.assign({}, options, { orientation: next }));
       });
       tools.append(turn);
     }
@@ -321,7 +325,7 @@
         const lo = Math.min(...range) - 28, hi = Math.max(...range) + 28;
         let left = seen.has(key) ? seen.get(key) : (o.leftHanded ? max : 0);
         // The notes fit in the box but are not all in view: bring them to the middle.
-        if (range.length && hi - lo <= view && (lo < left || hi > left + view)) left = (lo + hi - view) / 2;
+        if (!(o.stay && seen.has(key)) && range.length && hi - lo <= view && (lo < left || hi > left + view)) left = (lo + hi - view) / 2;
         scroll.scrollLeft = Math.max(0, Math.min(max, left));
         edges();
       };

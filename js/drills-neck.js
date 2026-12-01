@@ -21,6 +21,10 @@
   // The strings a drill does not use, for the × beside their names.
   const unused = c => allStrings().filter(s => !c.strings.includes(s));
   const NOTE_ROOTS = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+  // The results of a note drill belong to the open strings in use: another tuning or a capo puts other notes on
+  // the same places. The key is the pitches of the open strings. Standard tuning without a capo has no key, so
+  // its results keep the name from before.
+  const tuningKey = () => { const t = GT.openStrings(), usual = GT.standard(); return t.every((m, s) => m === usual[s]) ? '' : t.join('-'); };
 
   // ---------- name the note ----------
   D.add({
@@ -34,6 +38,7 @@
       'Anchors help: fret 5 and fret 7 of each string, the octave shapes, and fret 12.'
     ],
     defaults: { strings: [0, 1], frets: '0-12', naturals: true },
+    statsKey: tuningKey,
     fastMs: 2500,
     autoPlay: false,
     pool(c) {
@@ -94,6 +99,7 @@
       'Try one note around the cycle of fourths: C, F, B♭, E♭ and so on.'
     ],
     defaults: () => ({ frets: 12, naturals: false, strings: allStrings() }),
+    statsKey: tuningKey,
     fastMs: 14000,
     autoPlay: false,
     advanceMs: 1400,
@@ -179,6 +185,7 @@ D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: G
         : 'Landmarks: the bottom line E is the D string at fret 2, the top line F is the high e string at fret 1, and the middle line B is the open B string.'
     ],
     defaults: () => ({ frets: 4, naturals: true, strings: allStrings() }),
+    statsKey: tuningKey,
     fastMs: 4000,
     autoPlay: false,
     pool(c) {
@@ -297,7 +304,7 @@ D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: G
       `Use a quiet room and hold the phone near the ${GT.instrument}. With a ${GT.instrument} plugged into a sound card, choose the card in the Input list, which shows after Start listening when the device has more than one input. The page plays no sound while it listens, and it asks for the microphone at the first question.`
     ],
     defaults: () => ({ mode: 'any', frets: 12, naturals: true, strings: allStrings() }),
-    statsKey: c => c.mode,
+    statsKey: c => [c.mode, tuningKey()].filter(Boolean).join(':'),
     fastMs: c => c.mode === 'octaves' ? 15000 : c.mode === 'staff' ? 5000 : c.mode === 'string' ? 4500 : 3500,
     autoPlay: false,
     advanceMs: 1300,
@@ -492,6 +499,9 @@ D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: G
   });
 
   // ---------- triad shapes ----------
+  // The roots that have a shape for a triad item ("quality:inversion:set") in the tuning in use. A dropped or an
+  // open string can leave an inversion with no shape of four frets on a string set: the drill does not ask it then.
+  const triadRoots = item => { const [quality, inv, setId] = item.split(':'); return NOTE_ROOTS.filter(r => T.triadVoicings(r, quality, setId, GT.openStrings(), 15)[Number(inv)].length); };
   D.add({
     id: 'neck-triads', track: 'neck',
     title: 'Triad shapes',
@@ -500,16 +510,17 @@ D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: G
     help: [
       'You get a chord, an inversion and a string set. Tap one note on each of the three strings. Any octave counts.',
       'Root position has the root in the bass, first inversion the third, second inversion the fifth. Find that bass note on the lowest string of the set first, then the two notes above it. Options let you start with root position only.',
-      'The Library shows every triad shape under Triads.'
+      'The Library shows every triad shape under Triads.',
+      'In a tuning with a dropped or an open string, some inversions have no shape within four frets on a string set. The drill leaves those out.'
     ],
     defaults: { qualities: ['major', 'minor'], sets: ['123', '234'], inversions: [0, 1, 2] },
     fastMs: 6000,
     autoPlay: false,
-    pool(c) { return c.qualities.flatMap(q => c.inversions.flatMap(i => c.sets.map(s => `${q}:${i}:${s}`))); },
+    pool(c) { return c.qualities.flatMap(q => c.inversions.flatMap(i => c.sets.map(s => `${q}:${i}:${s}`))).filter(item => triadRoots(item).length); },
     itemName: item => { const [q, i, s] = item.split(':'); return `${T.chordById(q).name} ${['root', '1st inv.', '2nd inv.'][i]} on ${s.split('').reverse().join('-')}`; },
     make(item) {
       const [quality, inv, setId] = item.split(':');
-      const rootName = NOTE_ROOTS[randInt(0, 11)];
+      const roots = triadRoots(item), rootName = roots[randInt(0, roots.length - 1)];
       const voicings = T.triadVoicings(rootName, quality, setId, GT.openStrings(), 15)[Number(inv)];
       return { quality, inversion: Number(inv), setId, rootName, voicings, set: T.triadSets(GT.tuning()).find(s => s.id === setId).strings, picked: {} };
     },
@@ -534,6 +545,8 @@ D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: G
     feedback(q, v, correct, ui) {
       const given = String(v).split(':').map(Number);
       const best = q.voicings.slice().sort((a, b) => Math.abs(a.frets[0] - given[0]) - Math.abs(b.frets[0] - given[0]))[0];
+      // A question always has a shape (see the pool). Without one, the result is the plain panel.
+      if (!best) return {};
       const tones = T.tonesOn(q.rootName, T.chordById(q.quality));
       const markers = best.frets.map((f, i) => {
         const t = tones.find(x => x.pc === T.mod(GT.openStrings()[q.set[i]] + f));

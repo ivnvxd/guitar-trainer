@@ -1451,6 +1451,19 @@ body.has-play-bar .routine-bar, body.has-click-bar .routine-bar { bottom: calc(7
 @keyframes click-beat { from { transform: scale(2); opacity: 1; } to { transform: scale(1); opacity: .3; } }
 @media (max-width: 660px) { .play-bar { bottom: calc(82px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { .play-bar-dot { animation: none; } }
+/* The result of a drill with its Next button, while the button of the result is under the screen (train.js).
+   It stands above the bar of the metronome and the bar of a routine. */
+.result-dock { padding: 6px 6px 6px 10px; }
+.result-dock .result-icon { width: 28px; height: 28px; }
+.result-dock .result-icon .icon { width: 16px; height: 16px; }
+.result-dock-say { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.result-dock-say b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.has-click-bar .result-dock, body.has-routine .result-dock { bottom: calc(72px + env(safe-area-inset-bottom)); }
+body.has-click-bar.has-routine .result-dock { bottom: calc(128px + env(safe-area-inset-bottom)); }
+@media (max-width: 660px) {
+  body.has-click-bar .result-dock, body.has-routine .result-dock { bottom: calc(138px + env(safe-area-inset-bottom)); }
+  body.has-click-bar.has-routine .result-dock { bottom: calc(194px + env(safe-area-inset-bottom)); }
+}
 /* A row that needs its name on a phone, such as the boxes of a scale. */
 @media (max-width: 660px) { .ctl-plain.ctl-named .ctl-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: nowrap; } .ctl-named { flex-direction: row; align-items: center; } }
 .fit-chord small, .fit-more small { color: var(--accent-text); font-weight: 700; }

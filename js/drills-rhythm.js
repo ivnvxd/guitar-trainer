@@ -116,9 +116,10 @@
   // the pad, where you look when you answer.
   const inputPick = (ui, play) => h('div', { class: 'tap-input' }, GT.segmented('How you answer', [['tap', 'Tap'], ['play', `Play your ${GT.instrument}`]], play ? 'play' : 'tap', v => ui.set({ input: v })));
   // taps: the taps (page clock, ms) or the note starts ({ t, level }, sound clock, seconds) of the round that runs.
-  const tap = { q: null, taps: null, ui: null, running: false, play: false };
+  // say: shows a line of text about the round, on the screen of the question or of the measure of the delay.
+  const tap = { q: null, taps: null, ui: null, running: false, play: false, say: null };
   // The microphone of the input Play. It stays on from one question to the next, as long as the drill page.
-  const ear = { on: false, reader: null, checked: false, leak: false, level: null, warn: null, say: null };
+  const ear = { on: false, reader: null, checked: false, leak: false, level: null, warn: null };
   const offsetKey = play => play ? 'playOffset' : 'tapOffset';
   // Your timing over the days. Each round of Read and tap and of Hear and tap back adds its notes to a log: how
   // late each one was, by its place in the beat. Keep the pulse stays out: its taps lose their own lag first.
@@ -168,8 +169,9 @@
     ear.warn.hidden = !ear.leak && !ear.high;
     ear.warn.classList.toggle('is-note', !ear.leak);
   };
+  // Also a microphone that still starts stops here: ear.on is not set yet then.
   function stopEar() {
-    if (ear.on) A.stopListening();
+    A.stopListening();
     Object.assign(ear, { on: false, reader: null, checked: false, leak: false, high: false });
   }
   async function startEar() {
@@ -188,12 +190,19 @@
     showLeak();
     return true;
   }
-  // The microphone stops when the page is hidden: another tab, another app, or a locked phone.
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden || !ear.on) return;
-    if (tap.running) { A.stopRhythm(); tap.taps = null; tap.running = false; }
+  // A round that cannot go on ends here, with a line that says why: the page is hidden, or the sound of the page
+  // does not run. The microphone stops too, and the next Start asks for it again.
+  const PAUSED = 'The sound of the page is paused. Press Start to go on.';
+  function halt(text) {
+    A.stopRhythm();
+    tap.taps = null; tap.running = false;
     stopEar();
-    if (ear.say) ear.say('The microphone stopped when you left the page. Press Start to go on.');
+    if (tap.say) tap.say(text);
+  }
+  // A hidden page takes no taps, and its microphone stops: another tab, another app, or a locked phone.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden || !(tap.running || ear.on)) return;
+    halt(`The ${ear.on ? 'microphone' : 'round'} stopped when you left the page. Press Start to go on.`);
   });
   // Before a round where you play: the microphone is on, and clicks in silence showed if the page hears its own
   // click. First two usual clicks. If the page hears them, the rounds use the high click, and two of those test
@@ -212,7 +221,7 @@
     const test = (high, heard) => {
       if (!mine() || !ear.on) return;
       tap.taps = []; tap.play = true;
-      const start = A.startRhythm({ beats: 1, barSeconds: 0.5, bars: 2, countIn: 0, clicks: true, high, events: () => [], onEnd: () => setTimeout(() => {
+      const start = A.startRhythm({ beats: 1, barSeconds: 0.5, bars: 2, countIn: 0, clicks: true, high, events: () => [], onStall: () => halt(PAUSED), onEnd: () => setTimeout(() => {
         if (!tap.taps || !mine()) return;
         const got = tap.taps.map(s => s.t);
         tap.taps = null;
@@ -233,26 +242,27 @@
   // them to done with the times the page expected. expect(start, beat, barSec) gives those times in seconds of the
   // audio clock. done gets the expected times, what you did as [{ t, level }] with the delay taken off, and the
   // start of bar 0, all in seconds on one clock: the page clock for taps, the sound clock for notes you play.
+  // A round whose sound does not run ends with a line that says so (halt).
   function runRound(o, expect, done, play) {
     tap.taps = [];
     tap.running = true;
     tap.play = !!play;
     const delay = () => settings[offsetKey(play)] || 0;
-    const start = A.startRhythm(Object.assign({}, o, { high: !!play && ear.high, onEnd: () => setTimeout(() => {
+    const start = A.startRhythm(Object.assign({}, o, { high: !!play && ear.high, onStall: () => halt(PAUSED), onEnd: () => setTimeout(() => {
       // The drill stopped meanwhile (you left it, or changed an option).
       if (!tap.taps) return;
       tap.running = false;
       const got = play ? tap.taps.map(s => ({ t: s.t - delay() / 1000, level: s.level })) : tap.taps.map(t => ({ t: (t - delay()) / 1000, level: 1 }));
       tap.taps = null;
-      done(expected, got, barStart);
+      // The expected times: on the page clock for taps. The two clocks are compared here, at the end of the round,
+      // when the clock of the sounds runs for sure. At the start a new context may still stand still: the sounds
+      // then come later than the page clock says, and each tap would read late by that time.
+      // The third value: when bar 0 starts, after the count-in. Taps before a bar to tap do not count.
+      const zero = play ? 0 : A.heardAt(0) / 1000, at = t => zero + t;
+      done(expect(start, o.barSeconds / o.beats, o.barSeconds).map(at), got, at(start));
       // A note you play comes in later than a tap: the way out, the way in, and 30 ms to hear how loud it is.
     }, play ? 450 + Math.max(0, delay()) : 350) }));
     if (start === null) { tap.running = false; tap.taps = null; return false; }
-    // The expected times: on the page clock for taps, taken now, the same moment the sounds were placed.
-    // barStart: when bar 0 starts, after the count-in. Taps before a bar to tap do not count.
-    const at = play ? t => t : t => A.heardAt(t) / 1000;
-    const expected = expect(start, o.barSeconds / o.beats, o.barSeconds).map(at);
-    const barStart = at(start);
     return true;
   }
   // Calibration: twelve clicks; the delay is the typical gap between a click and your tap, or your note.
@@ -260,6 +270,9 @@
     const key = offsetKey(play);
     const say = h('p', { class: 'tap-say', 'aria-live': 'polite' }, play ? 'Play one short note on each click, twelve times. The page asks for the microphone first.' : 'Tap the pad on each click, twelve times. Look away from the screen and listen.');
     const tell = t => { say.textContent = t; };
+    // A line that comes while no round runs gives the Start button back: an error, or a round that was stopped.
+    const free = t => { tell(t); if (!tap.running) startBtn.disabled = false; };
+    tap.say = free;
     const q = tap.q;
     const round = () => {
       tell(play ? 'Play a note with each click…' : 'Tap with each click…');
@@ -284,13 +297,13 @@
     };
     const startBtn = h('button', { type: 'button', class: 'btn btn-primary btn-big', onclick: () => {
       startBtn.disabled = true;
-      if (play) ready(q, t => { tell(t); if (!tap.running) startBtn.disabled = false; }, round);
+      if (play) ready(q, free, round);
       else round();
     } }, 'Start');
     ui.title('First, measure the delay');
     ui.sub(play ? 'Sound takes time on its way out of the speaker and into the microphone, and Bluetooth headphones add a lot. Twelve notes measure it once.' : 'Phones and Bluetooth headphones play sound late, and touch screens report taps late. Twelve taps measure it once.');
     ui.actions([]);
-    ui.board.replaceChildren(h('div', { class: 'tap-box' }, say, startBtn, inputPick(ui, play), pad(play), play ? earPanel(tell) : null));
+    ui.board.replaceChildren(h('div', { class: 'tap-box' }, say, startBtn, inputPick(ui, play), pad(play), play ? earPanel(free) : null));
   }
   // Under the pad of the input Play: what the microphone hears, the choice of input, and the warning of the click.
   function earPanel(say) {
@@ -301,7 +314,7 @@
       try { if (await startEar()) input.fill(); }
       catch (e) { stopEar(); say(GT.micError(e)); }
     });
-    Object.assign(ear, { level, warn, say, fill: input.fill });
+    Object.assign(ear, { level, warn, fill: input.fill });
     showLeak();
     if (ear.on) input.fill();
     return h('div', { class: 'tap-ear' }, h('div', { class: 'listen-level', title: 'What the microphone hears' }, level), input.el, warn);
@@ -340,10 +353,11 @@
       // Back to taps: the microphone is not needed.
       if (!q.play) stopEar();
       ui.noChoices();
-      if (q.mode !== 'pulse' && settings[offsetKey(q.play)] === undefined) { calibrate(ui, () => this.render(q, ui), q.play); return; }
+      // The delay is measured first. Its screen opens the round after a moment, if this question is still the open one.
+      if (q.mode !== 'pulse' && settings[offsetKey(q.play)] === undefined) { calibrate(ui, () => { if (tap.q === q) this.render(q, ui); }, q.play); return; }
       const verb = q.play ? 'play' : 'tap', Verb = q.play ? 'Play' : 'Tap';
       const say = h('p', { class: 'tap-say', 'aria-live': 'polite' }, q.play && !ear.on ? 'Press Start, or Space. The page asks for the microphone, then tests it with two clicks.' : 'Press Start, or Space. Clicks give you the tempo first.');
-      q.say = t => { say.textContent = t; };
+      q.say = tap.say = t => { say.textContent = t; };
       ui.title(q.mode === 'read' ? `${Verb} this rhythm` : q.mode === 'echo' ? `Listen, then ${verb} it back` : `Keep the pulse at ${q.bpm}`);
       ui.sub(q.mode === 'read' ? (q.play ? 'Play one short note for each note while the clicks go on.' : 'Tap each note while the clicks go on.')
         : q.mode === 'echo' ? `The bar plays once. ${Verb} it in the bar after it, with the clicks.`
@@ -354,7 +368,9 @@
     },
     // Start a round. It runs from Start, from Space, and from the runner.
     play(q, how, ui) {
-      if (!q || tap.running || q.over) return 0;
+      // No round starts from the screen that measures the delay: it has its own Start button, and q.say comes with
+      // the screen of the round.
+      if (!q || tap.running || q.over || !q.say) return 0;
       ui = ui || tap.ui;
       // The input Play needs the microphone and the test of the click first. Then this runs again.
       if (q.play && !(ear.on && ear.checked)) { ready(q, t => q.say(t), () => this.play(q, how, ui)); return 0; }
@@ -423,7 +439,7 @@
         visual: h('div', null, R.notation(events, q.sig, { sig: true, marks, label: describe(q.item) }), timingLine(q.play))
       };
     },
-    stop() { A.stopRhythm(); tap.taps = null; tap.running = false; stopEar(); Object.assign(ear, { level: null, warn: null, say: null, fill: null }); },
+    stop() { A.stopRhythm(); tap.taps = null; tap.running = false; tap.say = null; stopEar(); Object.assign(ear, { level: null, warn: null, fill: null }); },
     options(c, set) {
       const key = offsetKey(c.input === 'play'), delay = settings[key];
       return h('div', { class: 'opts' },

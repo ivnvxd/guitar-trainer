@@ -1,8 +1,10 @@
 /* Offline cache. Change VERSION when you publish new files, so browsers fetch them again.
    It matches GT.version in js/core.js. */
 const VERSION = 'guitar-trainer-4.1.4';
+// The start page is './' only: the server sends index.html on to './', and a browser refuses a stored answer that
+// was sent on when you open a page.
 const FILES = [
-  './', 'index.html', 'css/app.css', 'css/bmc-button.png', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
+  './', 'css/app.css', 'css/bmc-button.png', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
   'fonts/geist.woff2', 'fonts/literata-names.woff2', 'icon-maskable-512.png',
   'js/theory.js', 'js/rhythm.js', 'js/audio.js', 'js/fretboard.js', 'js/core.js', 'js/progress.js', 'js/library.js',
   'js/player.js', 'js/drumcut.js', 'js/mic-worklet.js', 'js/vendor/signalsmith-stretch.js',
@@ -25,7 +27,7 @@ self.addEventListener('fetch', event => {
       return response.ok || !stored ? response : stored;
     });
     // With no stored copy, wait for the network. A page with no network at all gets the start page.
-    if (!stored) return network.catch(() => event.request.mode === 'navigate' ? caches.match('index.html') : Response.error());
+    if (!stored) return network.catch(() => event.request.mode === 'navigate' ? caches.match('./') : Response.error());
     const slow = new Promise(resolve => setTimeout(() => resolve(stored), 3000));
     return Promise.race([network.catch(() => stored), slow]);
   })());

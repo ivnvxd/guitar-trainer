@@ -92,6 +92,25 @@ near(early.hits[1].offset, -0.05, 'its offset');
 const off = R.scoreTaps([0, 0.5, 1], [0, 0.75, 1, 1.4]);
 eq([off.missed, off.extra, off.ok], [[0.5], [0.75, 1.4], false], 'a missed time and two extra taps');
 eq(off.each.map(x => x.offset), [0, null, 0], 'one result for each expected time, in order');
+// Fast notes: sixteenths at 100 beats per minute are 150 ms apart, less than two windows. Taps that are all early
+// or all late stay with their own notes, also when the tap of the next note is nearer.
+{ const ms = s => s.each.map(e => e.offset === null ? null : Math.round(e.offset * 1000));
+  const bar = R.onsets(R.parse('s s s s q q q')).map(t => R.seconds(t, 100, [4, 4]));
+  const shifted = by => R.scoreTaps(bar, bar.map(t => t + by));
+  eq([ms(shifted(-0.08)), shifted(-0.08).ok], [Array(7).fill(-80), true], 'every tap 80 ms early is every note 80 ms early');
+  eq([ms(shifted(0.08)), shifted(0.08).ok], [Array(7).fill(80), true], 'and the same for 80 ms late');
+  eq([ms(shifted(-0.11)), ms(shifted(0.11))], [Array(7).fill(-110), Array(7).fill(110)], 'up to the edge of the window');
+  eq(shifted(-0.13).hits.length < 7, true, 'outside the window a tap does not count for its note');
+  // One tap between two notes goes to the nearer one. Before, the first note took it.
+  const one = R.scoreTaps([0, 0.15], [0.1]);
+  eq([ms(one), one.missed, one.extra], [[null, -50], [0], []], 'a lone tap answers the nearer note');
+  // The pairs keep the order of time: a later note never takes an earlier tap.
+  const two = R.scoreTaps([0, 0.15], [0.06, 0.1]);
+  eq(ms(two), [60, -50], 'two taps, two notes, in order');
+  // A missed note in the middle, and an extra tap far from every note.
+  const gap = R.scoreStarts([0, 0.15, 0.3, 0.45], [0.01, 0.31, 0.44, 0.9].map(t => ({ t, level: 1 })));
+  eq([ms(gap), gap.missed, gap.extra, gap.ok], [[10, null, 10, -10], [0.15], [0.9], false], 'a miss in the middle moves no other note');
+  eq(R.scoreTaps([], [0.2]).extra, [0.2], 'no note to tap'); eq(R.scoreTaps([1, 2], []).missed, [1, 2], 'no tap at all'); }
 eq(R.calibrate([10, 20, 30, 40, 500]), 30, 'the lowest and highest drop out');
 eq(R.pulse([0, 0.5, 1, 1.5], 0.5), { drift: 0, spread: 0 }, 'an even pulse');
 ok(R.pulse([0, 0.55, 1.1, 1.65], 0.5).drift < 0, 'slower taps drift below the click');

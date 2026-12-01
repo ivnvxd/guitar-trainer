@@ -37,6 +37,31 @@
     }
     return best;
   }
+  // The first notes of a question, low to high: 47 to 62 for an interval up, 55 to 69 for one down, and 55 to 62
+  // for a note that stays. Name it and On the neck show the notes on the neck, so the range moves until both notes
+  // are on the neck in use: a bass is lower than a guitar, and a capo takes the low notes away. Sing it keeps the
+  // range of a voice on both sites.
+  function rootRange(dir, kept, mode) {
+    const [lo, hi, below, above] = kept ? [55, 62, 12, 12] : dir === 'down' ? [55, 69, 12, 0] : [47, 62, 0, 12];
+    if (mode === 'sing') return [lo, hi];
+    const t = GT.openStrings(), first = Math.min(...t) + below, last = Math.max(...t) + 15 - above;
+    if (first > last) return [lo, hi];
+    const width = Math.min(hi - lo, last - first), from = Math.min(Math.max(lo, first), last - width);
+    return [from, from + width];
+  }
+  // On the neck: the places of a first note that have the second note on the same part of the neck, each with the
+  // frets to show. The first note is not on the high string.
+  function neckPlaces(root, target) {
+    const t = GT.openStrings(), out = [];
+    for (let string = 0; string < t.length - 1; string++) {
+      const fret = root - t[string];
+      if (fret < 0 || fret > 12) continue;
+      const from = Math.max(0, fret - 5), to = Math.min(15, fret + 6);
+      const fits = t.some((m, k) => target - m >= from && target - m <= to && !(k === string && target - m === fret));
+      if (fits || target === root) out.push({ place: { string, fret }, from, to });
+    }
+    return out;
+  }
   const where = p => `${FB.ordinal(GT.stringNumber(p.string))} string, ${p.fret === 0 ? (GT.capo() ? 'at the capo' : 'open') : 'fret ' + (p.fret + GT.capo())}`;
   const songFor = (semi, dir) => dir === 'harmonic' ? null : (T.INTERVAL_SONGS[semi] || {})[dir] || null;
   // After the answer, the notes of the interval light up on the answer neck while they sound. q.lit is set with
@@ -88,33 +113,30 @@
       const [s, dir] = item.split(':');
       const semi = Number(s);
       // First note "Stays": one note for the whole session, from the range that fits up and down.
-      const kept = c.root === 'same';
-      // On the neck of a bass the notes are one octave lower. The other modes keep their pitch on both sites: there
-      // two notes are easy to tell apart and to sing.
-      const low = c.mode === 'guitar' && GT.instrument === 'bass' ? 12 : 0;
-      if (kept && (session.count === 0 || session.rootMidi === undefined)) session.rootMidi = randInt(55, 62);
-      const rootMidi = kept ? session.rootMidi - low : dir === 'down' ? randInt(55, 69) - low : randInt(47, 62) - low;
-      const q = { semi, dir, root: rootMidi, target: dir === 'down' ? rootMidi - semi : rootMidi + semi, mode: c.mode };
-      if (c.mode === 'guitar') {
-        // Place the first note so that the second one is on the same part of the neck.
-        const t = GT.openStrings();
-        // A kept first note tries its other strings first. It changes only if no string fits, in an unusual tuning.
-        const reroll = tries => { if (kept && tries < 30) return; q.root = (dir === 'down' ? randInt(55, 69) : randInt(45, 60)) - low; q.target = dir === 'down' ? q.root - semi : q.root + semi; };
-        for (let tries = 0; tries < 40; tries++) {
-          const string = randInt(0, t.length - 2), fret = q.root - t[string];
-          if (fret < 0 || fret > 12) { reroll(tries); continue; }
-          const from = Math.max(0, fret - 5), to = Math.min(15, fret + 6);
-          const fits = t.some((m, k) => q.target - m >= from && q.target - m <= to && !(k === string && q.target - m === fret));
-          if (fits || semi === 0) { Object.assign(q, { place: { string, fret }, from, to }); break; }
-          reroll(tries);
-        }
-        // No place after all tries, as in an unusual tuning: the first note takes its lowest place on the neck.
-        if (!q.place) {
-          const p = guitarPlace(q.root) || { string: 0, fret: dir === 'down' ? 12 : 0 };
-          q.root = t[p.string] + p.fret; q.target = dir === 'down' ? q.root - semi : q.root + semi;
-          Object.assign(q, { place: { string: p.string, fret: p.fret }, from: Math.max(0, p.fret - 5), to: Math.min(15, p.fret + 6) });
+      const kept = c.root === 'same', onNeck = c.mode === 'guitar';
+      const second = (root, d = dir, by = semi) => d === 'down' ? root - by : root + by;
+      const [lo, hi] = rootRange(dir, kept, c.mode);
+      const roots = Array.from({ length: hi - lo + 1 }, (_, k) => lo + k);
+      if (kept && (session.count === 0 || session.rootMidi === undefined)) {
+        // On the neck, the note that stays has a place for every interval in the directions of the session.
+        const dirs = c.direction === 'mixed' ? ['up', 'down', 'harmonic'] : [c.direction];
+        const good = onNeck ? roots.filter(r => dirs.every(d => T.INTERVALS.every(i => neckPlaces(r, second(r, d, i.semi)).length))) : roots;
+        session.rootMidi = pick(good.length ? good : roots);
+      }
+      const q = { semi, dir, root: kept ? session.rootMidi : pick(roots), mode: c.mode };
+      if (onNeck) {
+        // Place the first note so that the second one is on the same part of the neck. A kept first note changes
+        // only if none of its places fits, in an unusual tuning.
+        const fit = roots.filter(r => neckPlaces(r, second(r)).length);
+        if (!fit.includes(q.root) && fit.length) q.root = pick(fit);
+        if (fit.length) Object.assign(q, pick(neckPlaces(q.root, second(q.root))));
+        else {
+          // No first note fits, as in an unusual tuning: both notes are on the low string then.
+          const fret = dir === 'down' ? 12 : 0;
+          Object.assign(q, { root: GT.openStrings()[0] + fret, place: { string: 0, fret }, from: 0, to: 15 });
         }
       }
+      q.target = second(q.root);
       return q;
     },
     render(q, ui) {
@@ -176,7 +198,7 @@
       if (q.mode === 'sing') return { text: `${iv.name}: ${a} to ${b}.`, actions: [['▶ Hear it', () => playInterval(q.root, q.target, q.dir === 'harmonic' ? 'up' : q.dir)]] };
       const place1 = q.place || guitarPlace(q.root);
       const place2 = q.mode === 'guitar' && correct ? null : guitarPlace(q.target, place1);
-      const markers = [{ string: place1.string, fret: place1.fret, kind: 'root', label: a }];
+      const markers = place1 ? [{ string: place1.string, fret: place1.fret, kind: 'root', label: a }] : [];
       if (q.mode === 'guitar') {
         const t = GT.openStrings();
         if (!correct) {
@@ -194,14 +216,18 @@
         }
         return { text: `${iv.name}: ${a} to ${b}.` };
       }
-      markers.push({ string: place2.string, fret: place2.fret, kind: FB.degreeKind(intervalLabel(q.semi)) === 'root' ? 'correct' : FB.degreeKind(intervalLabel(q.semi)), label: b });
-      const lo = Math.min(place1.fret, place2.fret), hi = Math.max(place1.fret, place2.fret);
       // The two notes on the neck, joined by a line, in the result box: the answers above stay where they are.
-      const visual = ui.neck(markers, { from: Math.max(0, lo - 1), to: Math.min(15, Math.max(hi + 1, lo + 4)), turn: false, links: [{ points: [place1, place2], cls: 'is-answer' }], label: 'Where the interval is on the guitar' });
-      q.lit = { scope: visual, root: place1, targets: [place2] };
+      // A note that the neck in use does not have: the result comes without the picture.
+      let visual = null;
+      if (place1 && place2) {
+        markers.push({ string: place2.string, fret: place2.fret, kind: FB.degreeKind(intervalLabel(q.semi)) === 'root' ? 'correct' : FB.degreeKind(intervalLabel(q.semi)), label: b });
+        const lo = Math.min(place1.fret, place2.fret), hi = Math.max(place1.fret, place2.fret);
+        visual = ui.neck(markers, { from: Math.max(0, lo - 1), to: Math.min(15, Math.max(hi + 1, lo + 4)), turn: false, links: [{ points: [place1, place2], cls: 'is-answer' }], label: `Where the interval is on the ${GT.instrument}` });
+        q.lit = { scope: visual, root: place1, targets: [place2] };
+      }
       const song = songFor(q.semi, q.dir);
       const frets = q.semi === 0 ? 'the same note' : `${q.semi} fret${q.semi > 1 ? 's' : ''} apart on one string`;
-      const text = `${a} to ${b}: ${frets}. On the neck: ${where(place1)} to ${where(place2)}.${song ? ` Think of ${song}.` : ''}`;
+      const text = `${a} to ${b}: ${frets}.${visual ? ` On the neck: ${where(place1)} to ${where(place2)}.` : ''}${song ? ` Think of ${song}.` : ''}`;
       const actions = [['▶ Replay', () => this.play(q)]];
       if (!correct) {
         actions.unshift(['▶ Compare', () => compareIntervals(q, Number(v), 2)]);

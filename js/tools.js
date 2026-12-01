@@ -20,7 +20,8 @@
   function metronome(main) {
     const saved = metroSaved();
     const D = GT.drills;
-    const opts = () => metroOpts(saved, (bar, bpm) => { bpmOut.value = bpm; });
+    // A tempo that rises shows in the number at each bar, but not while you type a tempo there.
+    const opts = () => metroOpts(saved, (bar, bpm) => { if (document.activeElement !== bpmOut) bpmOut.value = bpm; });
     const dots = h('div', { class: 'beats', 'aria-hidden': 'true' });
     // The large number is a box: tap it and type a tempo.
     const bpmOut = h('input', { type: 'number', class: 'bpm', min: 40, max: 220, value: saved.bpm, inputmode: 'numeric', 'aria-label': 'Tempo in beats per minute. Type a number.' });
@@ -32,6 +33,8 @@
     const drawDots = (active, silent) => dots.replaceChildren(...Array.from({ length: saved.beats }, (_, i) => h('i', { class: i === active ? (silent ? 'on is-silent' : i === 0 ? 'on first' : 'on') : '' })));
     const save = () => store.set('metronome', saved);
     const setBpm = v => { saved.bpm = Math.max(40, Math.min(220, Math.round(v))); slider.value = saved.bpm; bpmOut.value = saved.bpm; A.setTempo(saved.bpm); save(); };
+    // The tempo that sounds: with Speed up it is above the one you set, and a step by a button or a key goes from it.
+    const bpmNow = () => A.metronomeRunning ? A.metronomeBpm : saved.bpm;
     slider.addEventListener('input', () => setBpm(Number(slider.value)));
     const start = () => { A.startMetronome(saved.bpm, saved.beats, drawDots, opts()); toggle.firstChild.textContent = 'Stop'; };
     const stop = () => { A.stopMetronome(); toggle.firstChild.textContent = 'Start'; drawDots(-1); bpmOut.value = saved.bpm; };
@@ -61,8 +64,8 @@
       if (e.key === ' ' && el !== toggle && el.matches && el.matches('a, summary, button:focus-visible')) return;
       if (e.key === ' ') { e.preventDefault(); toggle.click(); }
       else if (e.key === 't' || e.key === 'T') tap();
-      else if (e.key === 'ArrowUp' || e.key === '+') { e.preventDefault(); setBpm(saved.bpm + 1); }
-      else if (e.key === 'ArrowDown' || e.key === '-') { e.preventDefault(); setBpm(saved.bpm - 1); }
+      else if (e.key === 'ArrowUp' || e.key === '+') { e.preventDefault(); setBpm(bpmNow() + 1); }
+      else if (e.key === 'ArrowDown' || e.key === '-') { e.preventDefault(); setBpm(bpmNow() - 1); }
     };
     document.addEventListener('keydown', onKey);
     drawDots(-1);
@@ -72,9 +75,9 @@
         h('div', null, bpmOut, h('div', { class: 'muted small' }, 'beats per minute. Tap the number to type it.')),
         dots,
         h('div', { class: 'tempo-row' },
-          h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Slower', onclick: () => setBpm(saved.bpm - 5) }, '−5'),
+          h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Slower', onclick: () => setBpm(bpmNow() - 5) }, '−5'),
           slider,
-          h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Faster', onclick: () => setBpm(saved.bpm + 5) }, '+5')),
+          h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Faster', onclick: () => setBpm(bpmNow() + 5) }, '+5')),
         h('div', { class: 'row', style: 'justify-content:center' },
           GT.segmented('Beats per bar', [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], saved.beats, v => { saved.beats = v; save(); const was = A.metronomeRunning; stop(); GT.render(); if (was) setTimeout(() => document.querySelector('.btn-primary').click(), 0); }),
           h('button', { type: 'button', class: 'btn', onclick: tap }, 'Tap tempo', h('span', { class: 'kbd' }, 'T'))),
@@ -198,11 +201,13 @@
       table.replaceChildren(...(rows.length ? [h('h2', null, 'Your pairs'), h('table', { class: 'table' }, h('tbody', null, rows.map(([k, n]) => h('tr', null, h('td', null, pairName(k)), h('td', null, `${n} changes`),
         h('td', null, h('button', { type: 'button', class: 'btn btn-text', onclick: () => { saved.pair = k.split('|'); save(); reset(); root.scrollTo({ top: 0 }); } }, 'Again'))))))] : []));
     };
-    const stop = () => { clearInterval(timer); timer = null; };
+    // The screen stays on for the minute: your hands are on the guitar, and a locked phone would end it in silence.
+    const stop = () => { clearInterval(timer); timer = null; A.keepAwake(false); };
     function reset() { stop(); A.silence(); phase = 'ready'; clock.textContent = '60'; button.textContent = 'Start'; result.hidden = true; draw(); }
     const run = () => {
       // Three beeps count you in, then the minute runs. A high beep ends it.
       phase = 'count'; button.textContent = 'Stop'; result.hidden = true; draw();
+      A.keepAwake(true);
       const from = performance.now() + 3000;
       [0, 1, 2].forEach(i => A.note(76, i, 0.12, 0.4));
       A.note(88, 3, 0.2, 0.45);
@@ -296,6 +301,9 @@
       else toolsHome(main);
     },
     leave() { if (cleanup) { cleanup(); cleanup = null; } },
+    // The sounds stopped by themselves (see GT.soundStopped): the player keeps its song, and a redraw would load a
+    // YouTube frame again.
+    quiet: parts => parts[0] === 'play',
     // A Library page keeps its loop while you change its choices, and it draws its neck again when the window changes.
     keepsLoop: parts => TOOLS.some(t => t.lib && t.id === parts[0]),
     resize() { if (TOOLS.some(t => t.lib && location.hash.startsWith(`#/tools/${t.id}`))) GT.library.page.resize(); }

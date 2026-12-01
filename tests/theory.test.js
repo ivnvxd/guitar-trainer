@@ -790,5 +790,21 @@ eq(T.pitchOf(new Float32Array(4096), 48000), null, 'silence has no pitch');
   eq(T.pitchOf(noise, 48000, 25), null, 'noise is no note with the low limit');
   eq(T.pitchOf(new Float32Array(16384), 48000, 25), null, 'silence is no note with the low limit');
 }
+// A backing has a voicing for every chord on every root: all the notes of the chord, inside the range, low to high.
+{
+  for (const c of T.CHORDS) for (const r of T.ROOTS) for (const [prev, high] of [[null, 72], [[60, 64, 67], 72], [[55, 59, 62, 65], 70]]) {
+    const pcs = c.toneList.map(t => T.mod(T.pcOf(r) + t.semi)), v = T.voiceLead(pcs, prev, 52, high), name = `${r}${c.symbol}`;
+    ok(Array.isArray(v) && v.length === new Set(pcs).size, `${name} has a voicing`);
+    eq([...new Set(v.map(m => T.mod(m)))].sort((a, b) => a - b), [...new Set(pcs)].sort((a, b) => a - b), `the voicing of ${name} has the notes of the chord`);
+    ok(v.every((m, i) => m >= 52 && m <= high && (!i || m > v[i - 1])), `the voicing of ${name} goes up inside the range: ${v}`);
+    ok(v[v.length - 1] - v[0] < 12, `the voicing of ${name} is inside one octave`);
+  }
+  // A chord inside one octave is voiced as before.
+  eq(T.voiceLead([0, 4, 7], null), [60, 64, 67]);
+  eq(T.voiceLead([5, 9, 0], [60, 64, 67], 52, 70), [60, 65, 69]);
+  eq(T.voiceLead([7, 11, 2, 5], [60, 64, 67]), [59, 62, 65, 67]);
+  // The 9 of C9 sits beside the root.
+  eq(T.voiceLead([0, 4, 7, 10, 2], null), [60, 62, 64, 67, 70]);
+}
 
 console.log(`theory: ${checks} checks passed`);

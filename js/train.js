@@ -22,7 +22,8 @@
   }
   GT.trainNav = trainNav;
   const list = [];
-  const byId = {};
+  // The list has no names of its own, so a link such as #/train/constructor is no drill.
+  const byId = Object.create(null);
   // A drill with only: 'guitar' is for the guitar site. The bass site does not have it.
   const drills = { add(def) { if (def.only && def.only !== GT.instrument) return; list.push(def); byId[def.id] = def; }, list, byId };
   const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
@@ -166,7 +167,9 @@
   }
   function saveConfig(d, config) { store.set('config.' + GT.progressId(d.id), config); }
   // The neck drills keep their data for each string count: GT.progressId puts the count into the name.
-  const statsId = (d, config) => GT.progressId(d.statsKey ? `${d.id}:${d.statsKey(config)}` : d.id);
+  // A drill can keep its data apart for a choice in its options, or for the tuning: statsKey names it. An empty
+  // name is the plain data of the drill.
+  const statsId = (d, config) => { const key = d.statsKey ? d.statsKey(config) : ''; return GT.progressId(key ? `${d.id}:${key}` : d.id); };
 
   // ---------- runner ----------
   function run(main, d) {
@@ -175,6 +178,28 @@
     // only: the items of a review round, after "Practice the missed ones". length: its number of questions.
     const session = { count: 0, correct: 0, streak: 0, times: [], missed: {}, requeue: [], last: null, q: null, answered: false, started: 0, done: false, only: null, length: 0, backTo: null };
     let advanceTimer = null;
+    // The values of the answer buttons, in their order: a number stays a number and a text stays a text.
+    let tileValues = [];
+    // A question that is too tall for the screen has its Next button under the screen. The page does not move for
+    // it. A small bar above the main menu shows the result and Next while the button of the result is out of view.
+    let dock = null, dockWatch = null;
+    const hideDock = () => { if (dockWatch) dockWatch.disconnect(); if (dock) dock.remove(); dock = dockWatch = null; };
+    // covered: the height at the bottom of the screen that the main menu takes.
+    function showDock(correct, verdict, answer, stay, covered) {
+      hideDock();
+      const real = feedback.querySelector('.btn-primary');
+      // The result has the same words and the same button for a screen reader and the keyboard.
+      dock = h('div', { class: 'play-bar result-dock ' + (correct ? 'ok' : 'bad'), 'aria-hidden': 'true', onpointerdown: e => { if (!e.target.closest('.btn-primary')) stay(); } },
+        h('span', { class: 'result-icon' }, icon(correct ? 'check' : 'cross')),
+        h('span', { class: 'result-dock-say' }, h('span', { class: 'result-verdict' }, verdict), answer ? h('b', null, answer) : null),
+        h('button', { type: 'button', class: 'btn btn-primary', tabindex: '-1', onclick: next }, 'Next'));
+      document.body.append(dock);
+      if (!root.IntersectionObserver) return;
+      // The bar goes when you scroll to the button of the result, and comes back when the button leaves the screen.
+      const bar = dock;
+      dockWatch = new IntersectionObserver(([e]) => { bar.hidden = e.intersectionRatio > 0.9; }, { rootMargin: `0px 0px -${Math.round(covered)}px 0px`, threshold: [0, 0.9, 1] });
+      dockWatch.observe(real);
+    }
     // A round of one minute: as many right answers as you can. The minute starts with your first answer, so the
     // time to start the sound does not count. ends is the moment it stops, and the clock shows the seconds that
     // are left. The round ends at the first answer after the time is up.
@@ -241,13 +266,14 @@
       // Answer buttons: [{ value, main, sub }]
       choices(items) {
         answers.hidden = false;
+        tileValues = items.map(c => c.value);
         answers.dataset.long = String(items.some(c => String(c.main).length > 3));
         answers.replaceChildren(...items.map((c, i) => h('button', { type: 'button', class: 'answer', dataset: { value: String(c.value) }, onclick: () => submit(c.value) },
           h('b', null, c.main), c.sub ? h('span', null, c.sub) : null, KEYS[i] ? h('span', { class: 'kbd', 'aria-hidden': 'true' }, KEYS[i]) : null)));
         even(answers);
       },
       even,
-      noChoices() { answers.hidden = true; answers.replaceChildren(); },
+      noChoices() { answers.hidden = true; tileValues = []; answers.replaceChildren(); },
       submit: v => submit(v),
       // Play the question. The answer clock starts at the first sound.
       play() {
@@ -294,6 +320,7 @@
     function next() {
       spent();
       clearTimeout(advanceTimer);
+      hideDock();
       A.silence();
       if (sessionLength() && session.count >= sessionLength()) return finish();
       if (timed() && ends && performance.now() >= ends) return finish();
@@ -355,12 +382,14 @@
         session.requeue.push({ item: q.item, at: session.count + 3 + Math.floor(Math.random() * 3) });
       }
       // Mark the answer buttons: a check on the right one, a cross on a wrong choice.
-      answers.querySelectorAll('.answer').forEach(b => {
+      answers.querySelectorAll('.answer').forEach((b, i) => {
         b.disabled = true;
-        if (d.check(q, decode(b.dataset.value))) { b.classList.add('is-correct'); b.append(icon('check', 'answer-mark')); }
+        if (d.check(q, tileValues[i])) { b.classList.add('is-correct'); b.append(icon('check', 'answer-mark')); }
         else if (b.dataset.value === String(value)) { b.classList.add('is-wrong'); b.append(icon('cross', 'answer-mark')); }
       });
-      const fb = d.feedback(q, value, correct, ui) || {};
+      // A fault in the result of one drill must not take the Next button away: the result then shows without its text.
+      let fb = {};
+      try { fb = d.feedback(q, value, correct, ui) || {}; } catch (e) { console.error(e); }
       // A mixed-up item, such as the interval you chose instead, comes back sooner too.
       for (const item of fb.requeue || []) if (item !== q.item && pool().includes(item)) session.requeue.push({ item, at: session.count + 2 + Math.floor(Math.random() * 3) });
       let unlocked = null;
@@ -408,13 +437,17 @@
         // not go back. So it moves at the first answer of a tall drill, and then no more. The question stays on
         // the screen: the page never moves its top out.
         const low = feedback.querySelector('.actions').getBoundingClientRect().bottom + 12 - (root.innerHeight - covered);
-        // A little more than needed, so a result of two lines at a later question fits too.
-        const by = Math.min(low + 24, promptBox.getBoundingClientRect().top - 8);
-        if (low > 0 && by > 0) {
+        // How far the page can move before the top of the question leaves the screen.
+        const room = promptBox.getBoundingClientRect().top - 8;
+        if (low > 0 && low <= room) {
+          // A little more than needed, so a result of two lines at a later question fits too.
+          const by = Math.min(low + 24, room);
           promptBox.style.minHeight = Math.max(parseFloat(promptBox.style.minHeight) || 0, promptBox.offsetHeight) + 'px';
           session.backTo = root.scrollY + by;
           glide(by, true);
         }
+        // The question and its result are too tall for the screen: the page stays, and a bar shows Next.
+        else if (low > 0) showDock(correct, verdict, fb.title, stay, covered);
       }
       if (auto) advanceTimer = setTimeout(next, wait);
       else feedback.querySelector('.btn-primary').focus({ preventScroll: true });
@@ -425,7 +458,6 @@
       keysLine.replaceChildren('Keys: ', ...((!answers.hidden || d.onKey) ? [kbd('1'), '–', kbd('9'), ' answer, '] : []),
         kbd('Space'), d.play ? ' replay or next' : ' next', ...(d.play ? [', ', kbd('R'), ' replay'] : []), '.');
     }
-    const decode = v => (v !== '' && !isNaN(Number(v)) && String(Number(v)) === v) ? Number(v) : v;
     // The automatic mode: when your set is solid, the next group joins it, whatever set you started with.
     function maybeUnlock(def, cfg) {
       const added = nextGroup(def, cfg);
@@ -536,7 +568,7 @@
     // The phone was turned: an open question is drawn again with the neck that fits the new shape of the screen.
     redraw = () => { if (session.q && !session.answered && !session.done) { d.render(session.q, ui); onResize(); } };
     // A drill that listens stops the microphone when you leave it.
-    return () => { spent(); document.removeEventListener('keydown', onKey); root.removeEventListener('resize', onResize); clearTimeout(advanceTimer); clearInterval(clock); redraw = null; if (d.stop) d.stop(); };
+    return () => { spent(); document.removeEventListener('keydown', onKey); root.removeEventListener('resize', onResize); clearTimeout(advanceTimer); clearInterval(clock); hideDock(); redraw = null; if (d.stop) d.stop(); };
   }
 
   // ---------- routine ----------
@@ -640,6 +672,8 @@
       if (parts[0] === 'routine') routinePage(main); else if (d) cleanup = run(main, d); else if (track) trackPage(main, track); else hub(main);
     },
     leave() { if (cleanup) { cleanup(); cleanup = null; } },
+    // The sounds stopped by themselves (see GT.soundStopped): a drill keeps its session.
+    quiet: () => !!cleanup,
     resize() { if (redraw) redraw(); }
   });
 

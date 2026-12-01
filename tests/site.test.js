@@ -26,7 +26,10 @@ assert.ok(!/--cookies(-from-browser)?[ '=]/.test(player.replace(/--no-cookies(-f
 {
   const os = require('os'), { execFileSync, spawnSync } = require('child_process');
   const root = path.join(__dirname, '..'), script = path.join(root, 'tools', 'bass-site.js');
-  const list = [...files.matchAll(/'([^']+)'/g)].map(m => m[1]).filter(f => f !== './');
+  // The start page is './' in FILES. The server sends index.html on to './', and a stored answer that was sent on
+  // cannot open a page.
+  assert.ok(files.includes("'./'") && !files.includes("'index.html'"), "FILES has './' and not index.html"); checks++;
+  const list = [...files.matchAll(/'([^']+)'/g)].map(m => m[1]).filter(f => f !== './').concat('index.html');
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'bass-site-'));
   try {
     for (const f of list) { fs.mkdirSync(path.dirname(path.join(copy, f)), { recursive: true }); fs.copyFileSync(path.join(root, f), path.join(copy, f)); }

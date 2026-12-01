@@ -78,6 +78,9 @@
   const stringOrdinal = s => FB.ordinal(GT.stringNumber(s));
   // A guitar has two strings a third apart (G and B), where the shapes change. A bass has fourths only.
   const thirdGap = () => GT.standard().some((m, i, t) => t[i + 1] - m === 4);
+  // The texts about shapes are true where the strings stand as far apart as in standard tuning. Half a step down is
+  // such a tuning. Drop D and the open tunings are not: there a page leaves these texts out.
+  const usualTuning = () => GT.tuning().every((m, i, t) => !i || m - t[i - 1] === GT.standard()[i] - GT.standard()[i - 1]);
   let lastRender = null;
 
   // ---------- shared pieces ----------
@@ -126,7 +129,9 @@
   // With a seventh string a position starts on that string, and the five names do not fit the numbers.
   const shapeOfPosition = index => cagedTuning() && !GT.extraStrings() ? ['E', 'D', 'C', 'A', 'G'][index - 1] || null : null;
   // On an upright neck a position shows alone, with one fret of room, so it needs no scroll.
-  const onlyPosition = pos => pos && FB.isUpright(settings.orientation) && !FB.sideways() ? { from: Math.max(0, pos.low - 1), to: Math.min(lastFret(), pos.high + 1) } : {};
+  // The frets of such a neck change with its side: after a turn the page draws it again.
+  const onlyPosition = pos => !pos ? {} : Object.assign({ onTurn: () => rerender() },
+    FB.isUpright(settings.orientation) && !FB.sideways() ? { from: Math.max(0, pos.low - 1), to: Math.min(lastFret(), pos.high + 1) } : {});
   const kindOf = t => t.kind || FB.degreeKind(t.label);
   // The tones of a scale or chord as a row of equal tiles. The row is also the color key of the neck.
   function toneRow(tones, tile, label) {
@@ -298,7 +303,8 @@
     return (s, f, midi) => {
       const t = tones && tones.find(x => x.pc === T.mod(midi));
       const name = t ? t.name : T.PC_PLAIN[T.mod(midi)];
-      return `${name}${t ? ', ' + t.label : ''}: ${stringOrdinal(s)} string, ${f === 0 ? 'open' : 'fret ' + f}`;
+      // The frets count from the nut, as the numbers of the neck do.
+      return `${name}${t ? ', ' + t.label : ''}: ${stringOrdinal(s)} string, ${f === 0 ? (capo() ? 'at the capo, fret ' + capo() : 'open') : 'fret ' + (f + capo())}`;
     };
   }
   const chordMidis = (rootName, chord, base = 48) => {
@@ -519,7 +525,8 @@
   // key names the scale or the arpeggio. An arpeggio has no thirds: its notes are thirds apart already.
   const ARP_SEQUENCES = T.SEQUENCES.filter(x => x.id !== 'thirds').map(x => x.id === 'updown' ? Object.assign({}, x, { short: 'Up and down' }) : x);
   function sequenceSection(key, pos, arp) {
-    const kinds = arp ? ARP_SEQUENCES : T.SEQUENCES;
+    // A sequence needs enough notes: root, fifth and octave are too few for groups of four.
+    const kinds = (arp ? ARP_SEQUENCES : T.SEQUENCES).filter(x => T.sequence(pos.notes, x.id).length);
     const kind = kinds.some(x => x.id === lib.seqKind) ? lib.seqKind : 'updown';
     const groups = T.sequence(pos.notes, kind), run = groups.flat();
     // The first note of each group sounds a little louder.
@@ -610,7 +617,8 @@
       // The fingers of the chosen position, or null when the rule is not sure of them.
       const threeEach = scale.toneList.length === 7 && lib.scaleShapes === 'nps', oneString = lib.scaleShapes === 'string', octave = octaveKind();
       const fingers = pos && lib.scaleFingers && !pos.partial && !oneString ? pos.fingers || T.scaleFingers(pos.notes, threeEach) : null;
-      const drawNeck = () => {
+      // stay: a neck that you scrolled keeps its place (see follow).
+      const drawNeck = stay => {
         let markers;
         if (pos) {
           const inPos = new Set(pos.notes.map(n => `${n.string}:${n.fret}`));
@@ -620,13 +628,14 @@
         } else markers = toneMarkers(tones, { focus, lit: now });
         if (cmp) markers = markers.map(m => cmpPcs.has(T.mod(openStrings()[m.string] + m.fret)) || m.kind === 'ghost' ? m : Object.assign(m, { ring: true }))
           .concat(toneMarkers(onlyThere, { kind: 'compare' }));
-        neckSlot.replaceChildren(neck(markers, Object.assign({ onPress: pressPlayer(cap, describeNote(tones)), pressMarkersOnly: false, dimOutside: pos ? [pos.low, pos.high] : null,
+        neckSlot.replaceChildren(neck(markers, Object.assign({ stay, onPress: pressPlayer(cap, describeNote(tones)), pressMarkersOnly: false, dimOutside: pos ? [pos.low, pos.high] : null,
           regions: caged ? cagedBehind(r, tonic) : null, tools: [tonic ? layerChip('scaleCaged', 'CAGED', 'CAGED shapes', `Show the five CAGED shapes of ${tonicName}`) : null,
             pos && !oneString ? layerChip('scaleFingers', 'Fingers', 'Finger numbers', 'Show which finger plays each note of the position') : null], label: `${scalesView.title(state)} on the neck` }, oneString ? {} : onlyPosition(pos))));
       };
+      // Each chord of the backing draws the neck again. On the page in view, a flat neck stays where you scrolled it.
       const follow = (item, i) => {
         now = i === null ? null : new Set(item.chords[i].pcs);
-        drawNeck();
+        drawNeck(neckSlot.isConnected);
       };
       const formula = toneRow(tones, t => {
         const b = h('button', { type: 'button', class: 'tone', 'aria-pressed': 'false', onclick: () => {
@@ -791,7 +800,15 @@
       if (bass) rest.shift();
       return { chord, root: rootFromSlug(p[1]) || 'C', bass, shape: rest[0] || null };
     },
-    link: s => `library/chords/${s.chord.id}/${rootSlug(s.root)}${s.bass ? '/over-' + rootSlug(s.bass) : ''}${s.shape ? '/' + s.shape : ''}`,
+    // A link names the bass by one of the 17 roots: the E♯ of C♯/E♯ is over-f there.
+    link: s => `library/chords/${s.chord.id}/${rootSlug(s.root)}${s.bass ? '/over-' + rootSlug(rootForLink(s.bass)) : ''}${s.shape ? '/' + s.shape : ''}`,
+    // The bass of a slash chord, or null when it is the root. A note of the chord has the name that the chord gives
+    // it: the bass of C♯ over F is E♯.
+    slashBass(s) {
+      if (!s.bass || T.pcOf(s.bass) === T.pcOf(s.root)) return null;
+      const tone = T.tonesOn(s.root, s.chord).find(t => t.pc === T.pcOf(s.bass));
+      return tone ? tone.name : s.bass;
+    },
     // Open chords link to their shape: open C is the C shape, open Cmaj7 is the open shape.
     openChords() {
       const openLink = c => {
@@ -801,11 +818,11 @@
       };
       return h('div', { class: 'chip-grid' }, T.OPEN_CHORDS.filter(c => c.chord !== 'power').map(c => h('a', { class: 'chip', href: openLink(c) }, setName(T.chordName(c.root, T.chordById(c.chord))))));
     },
-    title: s => T.chordName(s.root, s.chord) + (s.bass && T.pcOf(s.bass) !== T.pcOf(s.root) ? '/' + s.bass : ''),
+    title: s => T.chordName(s.root, s.chord) + (chordsView.slashBass(s) ? '/' + chordsView.slashBass(s) : ''),
     render(state) {
       const { chord, root: r } = state;
       const tones = T.tonesOn(r, chord);
-      const bass = state.bass && T.pcOf(state.bass) !== T.pcOf(r) ? state.bass : null;
+      const bass = chordsView.slashBass(state);
       const bassPc = bass ? T.pcOf(bass) : null;
       // A bass outside the chord joins the notes of the page, for example the B♭ of C/B♭.
       const bassTone = bass && !tones.some(t => t.pc === bassPc) ? { name: bass, label: DEGREE_OF[T.mod(bassPc - T.pcOf(r))], pc: bassPc, semi: T.mod(bassPc - T.pcOf(r)) } : null;
@@ -816,7 +833,7 @@
       const dropKind = lib.dropKind === 'drop3' ? 'drop3' : 'drop2';
       const dropSet = T.DROP_SETS[dropKind].some(x => x.id === (lib.dropSets || {})[dropKind]) ? lib.dropSets[dropKind] : T.DROP_SETS[dropKind][1 % T.DROP_SETS[dropKind].length].id;
       const drops = four ? T.dropVoicings(r, chord.id, dropKind, dropSet, openStrings(), lastFret()) : [];
-      const asShape = (v, id) => { const frets = Array(6).fill(null); v.strings.forEach((st, i) => { frets[st] = v.frets[i]; }); return { id, name: `${DROP_NAMES[v.kind]}, ${v.tones[0] === '1' ? 'root' : v.tones[0]} in the bass`, frets, low: Math.min(...v.frets), high: Math.max(...v.frets), drop: v }; };
+      const asShape = (v, id) => { const frets = Array(openStrings().length).fill(null); v.strings.forEach((st, i) => { frets[st] = v.frets[i]; }); return { id, name: `${DROP_NAMES[v.kind]}, ${v.tones[0] === '1' ? 'root' : v.tones[0]} in the bass`, frets, low: Math.min(...v.frets), high: Math.max(...v.frets), drop: v }; };
       const dropShape = id => {
         const m = /^(drop[23])-(\d{4})-([0-3])-(\d+)$/.exec(id || '');
         if (!m || !four) return null;
@@ -887,8 +904,8 @@
       // The bass: the root, or another note for a slash chord. The chord tones come first: they make inversions.
       const bassPick = h('select', { class: 'more' + (bass ? ' is-on' : ''), 'aria-label': 'Bass note', onchange: e => GT.go(chordsView.link({ chord, root: r, bass: e.target.value || null }), true) },
         h('option', { value: '', selected: !bass }, `Bass: ${r}, the root`),
-        h('optgroup', { label: 'A note of the chord' }, tones.slice(1).map(t => h('option', { value: t.name, selected: bass === t.name }, `Bass: ${t.name} (${t.label})`))),
-        h('optgroup', { label: 'Another note' }, T.PC_PLAIN.map((n, pc) => tones.some(t => t.pc === pc) ? null : h('option', { value: n, selected: bass === n }, `Bass: ${n}`))));
+        h('optgroup', { label: 'A note of the chord' }, tones.slice(1).map(t => h('option', { value: t.name, selected: bassPc === t.pc }, `Bass: ${t.name} (${t.label})`))),
+        h('optgroup', { label: 'Another note' }, T.PC_PLAIN.map((n, pc) => tones.some(t => t.pc === pc) ? null : h('option', { value: n, selected: bassPc === pc }, `Bass: ${n}`))));
       const positionsCtl = arps.length && !shape && !showMap ? ctl('Arpeggio', GT.segmented('Arpeggio position', [['neck', 'All']].concat(arps.slice().sort((a, b) => a.index - b.index).map(p => [`arp-${p.index}`, String(p.index)])), arp ? `arp-${arp.index}` : 'neck', v => GT.go(chordsView.link(Object.assign({}, state, { shape: v })), true)), 'ctl-plain') : null;
       const card = (s, title, sub) => {
         const fingers = fingerOf(s);
@@ -996,7 +1013,8 @@
           OTHER_NAMES[interval.semi] ? ` With the upper note under another name, the same distance is ${OTHER_NAMES[interval.semi]}.` : null),
         songs.up || songs.down ? section('Songs that start with it', 'A song you know makes the sound easy to recall. Sing the start of it, then check with the buttons above.',
           h('dl', { class: 'facts' }, songs.up ? [h('dt', null, 'Going up'), h('dd', null, songs.up)] : null, songs.down ? [h('dt', null, 'Going down'), h('dd', null, songs.down)] : null)) : null,
-        section('Shapes on the neck', 'Where the upper note sits when you start on one string. The B string is tuned a semitone lower than the pattern, so shapes that cross it move one fret up.', intervalShapes(interval.semi))
+        usualTuning() ? section('Shapes on the neck', 'Where the upper note sits when you start on one string. ' + (thirdGap() ? 'The B string is tuned a semitone lower than the pattern, so shapes that cross it move one fret up.'
+          : 'Each string is a fourth above the string before it, so a shape is the same on all strings.'), intervalShapes(interval.semi)) : null
       ];
       return out;
     }
@@ -1124,16 +1142,18 @@
         h('p', { class: 'small muted' }, 'Key: ', h('b', null, keyName(key)), keys[1] && !blues && key.score - keys[1].score <= 2.5 ? ` (or ${keyName(keys[1])})` : null, '. ',
           blues ? 'Dominant chords on I, IV and V are the chords of a blues.' : VIEWS.keys ? h('a', { href: '#/' + keysView.link({ key: key.key, mode: key.mode }) }, 'See it on the circle of fifths') : null));
       // A capo can turn the chords into open shapes: the lowest fret, up to the 7th, where every chord is one.
+      // Only a guitar at standard pitch with no capo has these shapes at these frets. Drop D is such a guitar. A bass
+      // and a guitar that is tuned lower are not.
       const distinct = chords.filter((c, i) => chords.findIndex(x => name(x) === name(c)) === i);
       const openOnes = new Set(T.OPEN_CHORDS.map(o => `${T.pcOf(o.root)}:${o.chord}`));
       const openAt = n => distinct.filter(c => openOnes.has(`${T.mod(T.pcOf(c.root) - n)}:${c.chord.id}`)).length;
-      const capoAt = capo() || openAt(0) === distinct.length ? 0 : [1, 2, 3, 4, 5, 6, 7].find(n => openAt(n) === distinct.length) || 0;
+      const capoAt = T.standardShift(openStrings()) !== 0 || openAt(0) === distinct.length ? 0 : [1, 2, 3, 4, 5, 6, 7].find(n => openAt(n) === distinct.length) || 0;
       if (capoAt) answer.insertBefore(h('p', null, h('b', null, `Easier with a capo on fret ${capoAt}: `), `play the open shapes ${distinct.map(c => T.chordName(T.PC_PLAIN[T.mod(T.pcOf(c.root) - capoAt)], c.chord)).join(', ')}. The notes stay the same, so the scale stays too.`), answer.lastChild);
       const cap = caption();
       const neckSlot = h('div');
       // now: the chord that sounds in the loop.
       let now = null;
-      const drawNeck = () => {
+      const drawNeck = stay => {
         const inPos = pos ? new Set(pos.notes.map(n => `${n.string}:${n.fret}`)) : null, lit = now ? new Set(pcsOfChord(now)) : null;
         const within = (s, f) => !pos || (f >= pos.low && f <= pos.high);
         let markers = toneMarkers(tones, { named: true }).map(m => (inPos && !inPos.has(`${m.string}:${m.fret}`)) || (lit && !lit.has(T.mod(openStrings()[m.string] + m.fret))) ? Object.assign(m, { kind: 'ghost' }) : m);
@@ -1144,10 +1164,10 @@
         if (now) markers = markers.filter(m => m.kind !== 'ghost' || !lit.has(T.mod(openStrings()[m.string] + m.fret)) || shownPcs.has(T.mod(openStrings()[m.string] + m.fret)) || !within(m.string, m.fret))
           .concat(toneMarkers(wholeTones.filter(t => lit.has(t.pc) && !shownPcs.has(t.pc)), { named: true, only: within }),
             toneMarkers(T.tonesOn(now.root, now.chord).filter(t => !wholePcs.has(t.pc)), { named: true, kind: 'compare', only: within }));
-        neckSlot.replaceChildren(neck(markers, Object.assign({ onPress: pressPlayer(cap, describeNote(wholeTones)), dimOutside: pos ? [pos.low, pos.high] : null, label: `${scaleName(shown)} under your chords` }, onlyPosition(pos))));
+        neckSlot.replaceChildren(neck(markers, Object.assign({ stay, onPress: pressPlayer(cap, describeNote(wholeTones)), dimOutside: pos ? [pos.low, pos.high] : null, label: `${scaleName(shown)} under your chords` }, onlyPosition(pos))));
       };
       drawNeck();
-      const follow = (item, i) => { now = i === null ? null : chords[i]; drawNeck(); };
+      const follow = (item, i) => { now = i === null ? null : chords[i]; drawNeck(neckSlot.isConnected); };
       const loopId = `fit:${chords.map(name).join(' ')}`;
       const loop = backingList(loopId, [{ id: loopId, name: 'Your chords', chords: chords.map(c => ({ name: name(c), pcs: pcsOfChord(c) })) }], follow);
       const row = (href, title, text, tag) => h('a', { class: 'found', href: '#/' + href }, h('span', { class: 'found-text' }, h('b', null, title), text ? h('small', null, text) : null), tag ? h('span', { class: 'found-tag' }, tag) : null);
@@ -1412,7 +1432,7 @@
         cap,
         toneRow(tones, t => h('div', { class: 'tone is-still' }, toneInside(t))),
         h('p', { class: 'small muted lib-note' }, 'A line joins the three notes of one shape. ', lib.triadNotes ? `The faint notes are the other notes of ${r} ${lowerName(scale.name)} on the same strings. ` : null,
-          caged ? `The faint outlines are the CAGED shapes of ${T.chordName(r, chord)}. ${state.set === '456' ? 'Only the E and G shapes use the 6th string, so on these strings a triad is part of one of those two.' : 'Each triad is part of one of them.'}` : null),
+          caged ? `The faint outlines are the CAGED shapes of ${T.chordName(r, chord)}. ${set.strings[0] < GT.extraStrings() ? `No CAGED shape uses the ${stringOrdinal(0)} string, so a triad on these strings is not part of one.` : state.set === '456' ? 'Only the E and G shapes use the 6th string, so on these strings a triad is part of one of those two.' : 'Each triad is part of one of them.'}` : null),
         practice('triads'),
         section('Inversions', 'The same three notes with a different note in the bass. Tap a card to see its shapes on the neck and hear it. Up the neck the order repeats: root position, first inversion, second inversion.'
           + (onBass ? ` On a bass you play the three notes one after the other, and the inversion says which one is the lowest. A chord written with a slash names that note: for ${T.chordName(r, chord)}/${tones[1].name} the bass plays ${tones[1].name}, the first inversion.` : ''),
@@ -1567,11 +1587,11 @@
       const neckSlot = h('div');
       // now: the notes of the chord that the backing plays. A pair with both notes in the chord stays bright.
       let now = null;
-      const drawNeck = () => {
+      const drawNeck = stay => {
         const strong = p => !now || (now.has(T.mod(p.low.midi)) && now.has(T.mod(p.high.midi)));
         const lit = new Set(list.filter(strong).flatMap(p => [at(p.low), at(p.high)]));
         const markers = toneMarkers(tones, { only: s => strings.has(s) }).map(m => !inPair.has(at(m)) ? Object.assign(m, { kind: 'ghost' }) : lit.has(at(m)) ? m : Object.assign(m, { dim: true }));
-        neckSlot.replaceChildren(neck(markers, { onPress: pressPlayer(cap, describeNote(tones)), label: `${thirdsView.title(state)} on the neck`,
+        neckSlot.replaceChildren(neck(markers, { stay, onPress: pressPlayer(cap, describeNote(tones)), label: `${thirdsView.title(state)} on the neck`,
           links: list.map(p => ({ points: [p.low, p.high].map(n => ({ string: n.string, fret: n.fret })), cls: 'is-shape' + (strong(p) ? '' : ' is-off') })) }));
       };
       drawNeck();
@@ -1609,7 +1629,7 @@
             : `A major ${one} and a minor ${one} have two shapes, and a scale uses them in a fixed order. Learn the order along the neck, and you can play a melody in two notes.`),
           kind === 'sixths' ? ' Mute the string between the two with the side of a finger, or pick the two strings with the pick and a finger.' : onBass ? ' Pluck the low string with the thumb and the high string with a finger, or play the two notes one after the other.' : null),
         practice('thirds'),
-        playAlong(r, scale, (item, i) => { now = i === null ? null : new Set(item.chords[i].pcs); drawNeck(); }),
+        playAlong(r, scale, (item, i) => { now = i === null ? null : new Set(item.chords[i].pcs); drawNeck(neckSlot.isConnected); }),
         section('How to use it', `Play the pairs up and down with a backing. A pair with both notes in the chord that sounds stays bright: end a phrase on one of those. Then slide into a pair from one fret below, or pick its two notes one after the other.`),
         section('Related', null, h('div', { class: 'chips' },
           h('a', { class: 'chip', href: '#/' + scalesView.link({ scale, root: r }) }, `${r} ${lowerName(scale.name)}, all notes`),
@@ -1707,7 +1727,8 @@
       const strum = (v, delay = 0) => placesOfStep(v).forEach((n, k) => A.note(n.midi, delay + k * 0.07, 0.9, 0.36));
       const glow = v => FB.light(() => neckSlot, placesOfStep(v).map((n, k) => ({ string: n.string, fret: n.fret, at: k * 0.07 })), 0.3);
       // Show a chord, and play it.
-      const show = i => { A.silence(); at = i; drawNeck(); strum(path[i]); glow(path[i]); };
+      // Chords that do not fit the frets shown have no shape to show.
+      const show = i => { if (!path[i]) return; A.silence(); at = i; drawNeck(); strum(path[i]); glow(path[i]); };
       const playAll = () => {
         A.silence(); stopBacking();
         path.forEach((v, i) => { strum(v, i * 1.1); A.later(() => { at = i; drawNeck(); glow(v); }, i * 1100); });
@@ -1773,14 +1794,18 @@
   const LINE_MAX = 16;
   // The line as tab, with the chords over it and the degree of each note under it. One column for each beat, a bar
   // line after four of them, and a new block after two bars on a phone and four on a wide screen.
+  // A column is three signs wide, or more when a chord of half a bar has a long name: a name has the room up to the
+  // next chord and is never cut.
   function lineTab(bars, nameOf) {
     const names = T.stringNames(openStrings().map(m => m - capo())), perBlock = root.innerWidth < 600 ? 2 : 4, blocks = [];
+    const beatsOf = (bar, k) => (bar.parts[k + 1] ? bar.parts[k + 1].beat : 4) - bar.parts[k].beat;
+    const wide = Math.max(3, ...bars.flatMap(bar => bar.parts.map((p, k) => Math.ceil((nameOf(p).length + 1) / beatsOf(bar, k)))));
     for (let from = 0; from < bars.length; from += perBlock) {
       const part = bars.slice(from, from + perBlock);
       const cells = fn => part.map(bar => [0, 1, 2, 3].map(beat => fn(bar, beat)).join('')).join('|');
-      const chords = '   ' + cells((bar, beat) => { const p = bar.parts.find(x => x.beat === beat); return (p ? nameOf(p) : '').padEnd(3).slice(0, 3); }).replace(/\|/g, ' ');
-      const rows = names.map((n, s) => `${n.padEnd(2)}|` + cells((bar, beat) => { const note = bar.notes.find(x => x.beat === beat && x.string === s); return note ? String(note.fret + capo()).padEnd(3, '-') : '---'; }) + '|').reverse();
-      const degrees = '   ' + cells((bar, beat) => { const note = bar.notes.find(x => x.beat === beat); return (note ? note.label : '').padEnd(3); }).replace(/\|/g, ' ');
+      const chords = '   ' + part.map(bar => bar.parts.map((p, k) => nameOf(p).padEnd(beatsOf(bar, k) * wide)).join('')).join(' ');
+      const rows = names.map((n, s) => `${n.padEnd(2)}|` + cells((bar, beat) => { const note = bar.notes.find(x => x.beat === beat && x.string === s); return note ? String(note.fret + capo()).padEnd(wide, '-') : '-'.repeat(wide); }) + '|').reverse();
+      const degrees = '   ' + cells((bar, beat) => { const note = bar.notes.find(x => x.beat === beat); return (note ? note.label : '').padEnd(wide); }).replace(/\|/g, ' ');
       blocks.push([chords.trimEnd()].concat(rows, degrees.trimEnd()).join('\n'));
     }
     return blocks.join('\n\n');
@@ -2394,9 +2419,9 @@
         practice('notes'),
         pianoBox('notes', keys, 'C', `B to C and E to F have no black key between them. On the ${GT.instrument} they are one fret apart, and all other natural notes are two frets apart.`),
         section('Ways to remember', null, h('dl', { class: 'facts' },
-          h('dt', null, 'Octave shape'), h('dd', null, thirdGap() ? 'Two strings higher and two frets up. Across the B string it is three frets up.' : 'Two strings higher and two frets up, from every string.'),
+          usualTuning() ? [h('dt', null, 'Octave shape'), h('dd', null, thirdGap() ? 'Two strings higher and two frets up. Across the B string it is three frets up.' : 'Two strings higher and two frets up, from every string.')] : null,
           h('dt', null, 'Fret 12'), h('dd', null, 'Every string starts again: the notes repeat 12 frets higher.'),
-          h('dt', null, 'Fret 5'), h('dd', null, thirdGap() ? 'Fret 5 of one string is the next open string. On the G string it is fret 4.' : 'Fret 5 of one string is the next open string.'),
+          usualTuning() ? [h('dt', null, 'Fret 5'), h('dd', null, thirdGap() ? 'Fret 5 of one string is the next open string. On the G string it is fret 4.' : 'Fret 5 of one string is the next open string.')] : null,
           h('dt', null, 'Half steps'), h('dd', null, 'B to C and E to F are one fret apart. All other natural notes are two frets apart.')))
       ];
     }
@@ -2495,7 +2520,7 @@
         if (at >= 0) places.splice(at, 1); else { places.push([s, f]); A.note(midi, 0, 0, 0.55); }
         showAll = false;
         const href = nameView.link({ places });
-        history.replaceState(history.state, '', '#/' + href);
+        GT.setLink('#/' + href);
         saveLib({ last: Object.assign({}, lib.last, { name: { href, title: LOOKUP.title } }) });
         draw();
         const again = neckSlot.querySelector(`.fb-pos[data-string="${s}"][data-fret="${f}"]`);
@@ -2507,7 +2532,7 @@
         places = places.map(([s, f]) => [s, f + by]);
         showAll = false;
         const href = nameView.link({ places });
-        history.replaceState(history.state, '', '#/' + href);
+        GT.setLink('#/' + href);
         saveLib({ last: Object.assign({}, lib.last, { name: { href, title: LOOKUP.title } }) });
         draw();
         FB.sound(neckSlot, sorted());
@@ -2515,7 +2540,7 @@
       const down = h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All notes one fret lower', onclick: () => move(-1) }, '−');
       const up = h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All notes one fret higher', onclick: () => move(1) }, '+');
       const everywhere = h('button', { type: 'button', class: 'chip chip-toggle', 'aria-pressed': String(!!lib.nameAll), title: 'Show the same notes in every other place of the neck', onclick: () => { saveLib({ nameAll: !lib.nameAll }); everywhere.setAttribute('aria-pressed', String(!!lib.nameAll)); draw(); } }, 'All places');
-      const clear = h('button', { type: 'button', class: 'btn btn-text', onclick: () => { places = []; history.replaceState(history.state, '', '#/library/name'); saveLib({ last: Object.assign({}, lib.last, { name: null }) }); draw(); } }, 'Clear');
+      const clear = h('button', { type: 'button', class: 'btn btn-text', onclick: () => { places = []; GT.setLink('#/library/name'); saveLib({ last: Object.assign({}, lib.last, { name: null }) }); draw(); } }, 'Clear');
       draw();
       return [
         head(LOOKUP.title, 'Tap notes on the neck. The page names the chord, and the scales that hold the notes.', [play, clear]),
@@ -3087,6 +3112,9 @@
     const tab = parts[0];
     const view = VIEWS[tab];
     const state = view.parse(parts.slice(1));
+    // A practice run or a bar of a lesson belongs to the page as it was drawn: a new drawing has other buttons, and
+    // maybe no position. So the run stops. The loop of a strumming pattern goes on: its page reads the loop again.
+    if (A.rhythmRunning && !(tab === 'rhythm' && state.part === 'strum')) { A.stopRhythm(); stopBar(); }
     // A lookup page changes its link as you tap, so a new drawing reads the link again.
     rerender = () => GT.keepPlace(() => render(main, tab === 'name' ? location.hash.replace(/^#\/?/, '').split('/').slice(1) : parts, inTools));
     const fitScope = tab === 'fit' ? `fit:${state.chords.map(c => T.chordName(c.root, c.chord)).join(' ')}` : null;

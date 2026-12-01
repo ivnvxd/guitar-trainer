@@ -77,10 +77,16 @@
   document.addEventListener('visibilitychange', () => {
     if (!ctx) return;
     if (document.visibilityState === 'hidden') {
-      // An iPhone stops the sound in the background anyway. The page stops it too, so its buttons say so.
-      if (IOS && stopAll() && GT.render) GT.render();
+      // An iPhone stops the sound in the background anyway. The page stops it too, so its buttons say so: it is
+      // drawn again, but a page that holds a state keeps it (GT.soundStopped).
+      const redraw = GT.soundStopped || GT.render;
+      if (IOS) { if (stopAll() && redraw) redraw(); }
+      // Other browsers go on, with slow timers: the loops place their sounds further ahead now (see lead).
+      else { if (metronome.running) schedule(); if (backing.chords) scheduleLoop(); scheduleRhythm(); }
       return;
     }
+    // A browser lets the screen go dark again while the page is hidden.
+    awake();
     try { if (navigator.audioSession && !mic) navigator.audioSession.type = 'playback'; } catch { /* older browsers */ }
     back = { clock: ctx.currentTime, at: performance.now() };
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
@@ -95,9 +101,11 @@
   // A new context in place of a stuck one. Every sound stops; the player loads its song again (onNewContext).
   function rebuild() {
     stopAll();
+    // The microphone runs through the old context too: the page that listens starts it again.
+    stopListening();
     const old = ctx;
-    ctx = null; master = null; noise = null;
-    cache.clear(); active.clear(); backing.nodes.clear(); rhythm.nodes.clear();
+    ctx = null; master = null; noise = null; driveIn = null; blocksReady = null;
+    cache.clear(); active.clear(); backing.nodes.clear(); rhythm.nodes.clear(); metronome.nodes.clear();
     try { old.close().catch(() => {}); } catch { /* closed already */ }
     context();
     if (GT.audio.onNewContext) GT.audio.onNewContext();
@@ -108,6 +116,10 @@
     silence(); stopLoop(); stopDrone(); stopMetronome();
     return was;
   }
+
+  // How far ahead a loop places its sounds, in seconds. A browser runs the timers of a hidden page only about
+  // once a second, so a hidden page looks further ahead. Without that a metronome in a background tab loses clicks.
+  const lead = seconds => document.hidden ? 1.6 : seconds;
 
   // One sound at a time: the first note that a tap or a key asks for stops the notes of earlier taps, such as an
   // interval that still rings or the rest of a run. A loop, the drone, the metronome and a rhythm go on.
@@ -201,9 +213,10 @@
   };
   const MODELS = Object.assign({}, BASS, GUITAR);
   function bassBuffer(midi, kind) {
-    const key = `${kind}:${midi}`;
+    // freq comes first: after a new pitch of A it empties the notes that are kept ready.
+    const key = `${kind}:${midi}`, sr = ctx.sampleRate, f = freq(midi);
     if (cache.has(key)) return cache.get(key);
-    const sr = ctx.sampleRate, f = freq(midi), o = Object.assign({}, MODELS[kind]);
+    const o = Object.assign({}, MODELS[kind]);
     if (o.short) o.ring *= Math.max(0.45, 1 - (midi - 40) / 70);
     // The filter of the loop is three samples wide and delays by one sample, so the period is N + 1.
     const N = Math.max(4, Math.round(sr / f - 1)), period = N + 1;
@@ -445,7 +458,7 @@
   function scheduleLoop() {
     // After a pause in the background the clock is behind: go on from now, not with every missed bar at once.
     if (backing.nextTime < ctx.currentTime - 0.05) backing.nextTime = ctx.currentTime + 0.05;
-    while (backing.nextTime < ctx.currentTime + 0.15) {
+    while (backing.nextTime < ctx.currentTime + lead(0.15)) {
       const i = backing.at, midis = backing.chords[i], beat = 60 / backing.bpm, when = backing.nextTime;
       const play = player(true, true);
       if (Array.isArray(midis)) {
@@ -500,10 +513,12 @@
     // A loop has its own time: a metronome that still runs would click against it.
     stopMetronome();
     const first = ctx.currentTime + 0.1;
-    for (let k = 0; k < countIn; k++) click(first + k * 60 / bpm, k === 0, false);
+    // The clicks of the count-in belong to the loop: Stop takes them away too.
+    for (let k = 0; k < countIn; k++) click(first + k * 60 / bpm, k === 0, false, backing.nodes);
     Object.assign(backing, { chords, bpm, beats, at: 0, nextTime: first + countIn * 60 / bpm, onChord });
     scheduleLoop();
     backing.timer = setInterval(scheduleLoop, 25);
+    awake();
     return true;
   }
   function stopLoop() {
@@ -512,6 +527,7 @@
     backing.chords = null;
     for (const node of backing.nodes) { try { node.stop(); } catch { /* already stopped */ } }
     backing.nodes.clear();
+    awake();
   }
   // A held root note in three octaves. A phone speaker loses the lowest one, so the upper ones carry it.
   function startDrone(pc) {
@@ -530,6 +546,7 @@
       return o;
     });
     backing.drone = { pc, out, oscs };
+    awake();
     return true;
   }
   function stopDrone() {
@@ -541,12 +558,14 @@
     d.out.gain.setValueAtTime(Math.max(0.0001, d.out.gain.value), now);
     d.out.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
     for (const o of d.oscs) o.stop(now + 0.3);
+    awake();
   }
 
   // Metronome with a look-ahead scheduler, so the clicks stay in time while the page works.
   // Options: sub (clicks in a beat), plan(bar) (which clicks of a bar sound, from GT.rhythm.clickPlan),
   // ramp ({ step, every, max }: a tempo that rises) and onBar(bar, bpm).
-  const metronome = { running: false, bpm: 80, base: 80, beats: 4, sub: 1, bar: 0, idx: 0, plan: null, opts: {}, nextTime: 0, timer: null, onBeat: null };
+  // from: the bar at which the tempo was set. A tempo that rises counts its bars from there.
+  const metronome = { running: false, bpm: 80, base: 80, from: 0, beats: 4, sub: 1, bar: 0, idx: 0, plan: null, opts: {}, nextTime: 0, timer: null, onBeat: null, nodes: new Set() };
   // A click: high on beat 1, middle on the other beats, low and soft between the beats.
   // high: a click far above the notes of a guitar or a bass, for a round that listens to your playing through a
   // microphone that also hears the speaker. The page takes all above about 2000 Hz out of what it hears, so this
@@ -571,21 +590,22 @@
       g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
     }
     o.connect(g); g.connect(master); o.start(at); o.stop(at + 0.06);
+    o.at = at;
     if (bag) track(o, bag);
   }
   function schedule() {
     const m = metronome, run = m.run;
     // After a pause in the background the clock is behind: go on from now, not with every missed click at once.
     if (m.nextTime < ctx.currentTime - 0.05) m.nextTime = ctx.currentTime + 0.05;
-    while (m.nextTime < ctx.currentTime + 0.12) {
+    while (m.nextTime < ctx.currentTime + lead(0.12)) {
       if (m.idx === 0) {
-        if (m.opts.ramp) m.bpm = GT.rhythm.rampBpm(m.base, m.bar, m.opts.ramp);
+        if (m.opts.ramp) m.bpm = GT.rhythm.rampBpm(m.base, m.bar - m.from, m.opts.ramp);
         m.plan = m.opts.plan ? m.opts.plan(m.bar) : null;
         if (m.opts.onBar) { const bar = m.bar, bpm = m.bpm, delay = Math.max(0, (m.nextTime - ctx.currentTime) * 1000); setTimeout(() => m.running && m.run === run && m.opts.onBar(bar, bpm), delay); }
       }
       const at = m.nextTime, beat = Math.floor(m.idx / m.sub), sub = m.idx % m.sub;
       const c = m.plan ? m.plan[m.idx] : { beat, sub, accent: beat === 0 && sub === 0, sound: true };
-      if (c.sound) click(at, c.accent, sub > 0);
+      if (c.sound) click(at, c.accent, sub > 0, m.nodes);
       if (sub === 0 && m.onBeat) {
         const delay = Math.max(0, (at - ctx.currentTime) * 1000), silent = !c.sound;
         setTimeout(() => m.running && m.run === run && m.onBeat && m.onBeat(beat, silent), delay);
@@ -600,9 +620,10 @@
     askedWhileMuted();
     stopMetronome();
     // run: a new start makes the beat callbacks of the last one stop.
-    Object.assign(metronome, { running: true, run: (metronome.run || 0) + 1, bpm, base: bpm, beats, sub: opts.sub || 1, bar: 0, idx: 0, plan: null, opts, nextTime: ctx.currentTime + 0.08, onBeat });
+    Object.assign(metronome, { running: true, run: (metronome.run || 0) + 1, bpm, base: bpm, from: 0, beats, sub: opts.sub || 1, bar: 0, idx: 0, plan: null, opts, nextTime: ctx.currentTime + 0.08, onBeat });
     schedule();
     metronome.timer = setInterval(schedule, 25);
+    awake();
     if (GT.audio.onMetronome) GT.audio.onMetronome();
     return true;
   }
@@ -611,19 +632,25 @@
     metronome.running = false;
     clearInterval(metronome.timer);
     metronome.timer = null;
+    // The clicks that wait go too. A click that sounds ends by itself.
+    for (const node of metronome.nodes) if (node.at > ctx.currentTime) { try { node.stop(); } catch { /* already stopped */ } }
+    awake();
     // The metronome runs on while you open other pages: a bar that shows it must know when it stops.
     if (was && GT.audio.onMetronome) GT.audio.onMetronome();
   }
-  function setTempo(bpm) { metronome.bpm = bpm; metronome.base = bpm; }
+  // A new tempo by hand. A tempo that rises starts to rise again from it: the steps so far are not added to it.
+  function setTempo(bpm) { metronome.bpm = bpm; metronome.base = bpm; metronome.from = metronome.bar; }
 
   // ---------- rhythm player ----------
   // Plays bars of rhythm: strums, chucks, bass notes or held tones, with a count-in and clicks if asked.
   // o: { bpm, beats (in a bar), barSeconds, bars (how many; 0 loops), countIn (clicks before), clicks (a click on
   //      each beat), events(bar) → [{ t (seconds into the bar), sound, dir, accent, dur, midis, step }],
-  //      onStep(step, bar), onEnd(), high (the clicks are the high ones, for a round that listens) }
+  //      onStep(step, bar), onEnd(), high (the clicks are the high ones, for a round that listens),
+  //      onStall() (the sound of the page does not run: the rhythm stops, and this runs in place of onEnd) }
   // sound is 'strum', 'chuck', 'bass', 'tone', a drum ('kick', 'snare', 'hat') or 'none' (a ghost stroke: only onStep runs).
   // It returns the audio time at which bar 0 starts, so a drill can compare taps with it.
-  const rhythm = { o: null, bar: 0, next: 0, timer: null, nodes: new Set(), waits: new Set() };
+  // clock, clockAt: the last time the clock of the sounds moved, and when that was on the page clock.
+  const rhythm = { o: null, bar: 0, next: 0, timer: null, nodes: new Set(), waits: new Set(), clock: 0, clockAt: 0 };
   function noiseHit(at, gainValue, freqValue, len, bag) {
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = noiseBuffer();
@@ -657,12 +684,23 @@
   function scheduleRhythm() {
     const o = rhythm.o;
     if (!o) return;
+    // The clock of the sounds stands still for two seconds: the context is paused, and resume() did not help.
+    // A round that waits for its end would wait for ever, so it stops here. The next tap looks at the context
+    // again and replaces a stuck one, as after a return from another app.
+    if (ctx.currentTime > rhythm.clock) { rhythm.clock = ctx.currentTime; rhythm.clockAt = performance.now(); }
+    else if (o.onStall && performance.now() - rhythm.clockAt > 2000) {
+      stopRhythm();
+      back = { clock: ctx.currentTime, at: performance.now() };
+      for (const type of GESTURES) root.addEventListener(type, unlock, true);
+      o.onStall();
+      return;
+    }
     if (rhythm.next < ctx.currentTime - 0.05) rhythm.next = ctx.currentTime + 0.05;
-    while (rhythm.o && rhythm.next < ctx.currentTime + 0.2) {
+    while (rhythm.o && rhythm.next < ctx.currentTime + lead(0.2)) {
       if (o.bars && rhythm.bar >= o.bars) {
         const end = rhythm.next;
         clearInterval(rhythm.timer); rhythm.timer = null;
-        rhythmWait(() => { if (rhythm.o === o) { rhythm.o = null; if (o.onEnd) o.onEnd(); } }, end);
+        rhythmWait(() => { if (rhythm.o === o) { rhythm.o = null; awake(); if (o.onEnd) o.onEnd(); } }, end);
         return;
       }
       const at = rhythm.next, n = rhythm.bar;
@@ -684,9 +722,10 @@
     stopMetronome();
     const beat = o.barSeconds / o.beats, start = ctx.currentTime + 0.12, count = o.countIn || 0;
     for (let k = 0; k < count; k++) click(start + k * beat, k % o.beats === 0, false, rhythm.nodes, o.high);
-    Object.assign(rhythm, { o, bar: 0, next: start + count * beat });
+    Object.assign(rhythm, { o, bar: 0, next: start + count * beat, clock: ctx.currentTime, clockAt: performance.now() });
     scheduleRhythm();
     rhythm.timer = setInterval(scheduleRhythm, 25);
+    awake();
     return start + count * beat;
   }
   function stopRhythm() {
@@ -697,6 +736,7 @@
     rhythm.waits.clear();
     for (const node of rhythm.nodes) { try { node.stop(); } catch { /* already stopped */ } }
     rhythm.nodes.clear();
+    awake();
   }
   // The time on the page clock (performance.now) at which an audio time is heard. The output timestamp includes
   // the delay of the output where the browser knows it; the calibration of a drill covers the rest.
@@ -719,59 +759,72 @@
   // first sample on the clock of the sounds (frame / rate is the time that startRhythm counts in). The frames of
   // onFrame come too rarely and at no exact time for that.
   let mic = null, blocksReady = null;
+  // The file that sends the blocks, loaded once for each context: a new context (see rebuild) does not know it.
+  function blocksOn(c) {
+    if (!blocksReady || blocksReady.c !== c) {
+      const mine = blocksReady = { c, loaded: c.audioWorklet.addModule('js/mic-worklet.js').catch(e => { if (blocksReady === mine) blocksReady = null; throw e; }) };
+    }
+    return blocksReady.loaded;
+  }
+  // All that one start of the microphone holds: its timer, the open input and its nodes.
+  function hangUp(m) {
+    clearInterval(m.timer);
+    if (m.stream) m.stream.getTracks().forEach(t => t.stop());
+    m.nodes.forEach(n => { try { n.disconnect(); } catch { /* gone */ } });
+  }
   async function listen(onFrame, samples = 4096, onBlock) {
     stopListening();
     const c = context();
     if (!c || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || (onBlock && !c.audioWorklet)) { const e = new Error('No microphone'); e.name = 'NoMicrophone'; throw e; }
-    const me = mic = { stopped: false };
+    const me = mic = { stopped: false, nodes: [] };
+    awake();
     // An iPhone records only when the page asks for recording and playback together.
     try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch { /* older browsers */ }
     const ask = id => navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } }, id ? { deviceId: { exact: id } } : {}) });
     const chosen = GT.settings.micId;
-    let stream;
+    // me holds the open input from the moment it comes, so a start that fails later closes it again.
     try {
-      try { stream = await ask(chosen); }
+      try { me.stream = await ask(chosen); }
       catch (e) {
         // The chosen input is gone, for example an unplugged sound card: forget it and use the input of the device.
         if (!chosen || !['OverconstrainedError', 'NotFoundError'].includes(e.name)) throw e;
         GT.saveSettings({ micId: '' });
-        stream = await ask('');
+        me.stream = await ask('');
       }
-      if (onBlock) await (blocksReady = blocksReady || c.audioWorklet.addModule('js/mic-worklet.js').catch(e => { blocksReady = null; throw e; }));
-    } catch (e) { if (stream) stream.getTracks().forEach(t => t.stop()); if (mic === me) stopListening(); throw e; }
-    // The page changed, or stop came, while the microphone started.
-    if (me.stopped || mic !== me) { stream.getTracks().forEach(t => t.stop()); return false; }
-    if (c.state !== 'running') c.resume().catch(() => {});
-    const src = c.createMediaStreamSource(stream), an = c.createAnalyser();
-    an.fftSize = samples;
-    // Safari reads an analyser only when it leads to the output, so a silent gain closes the path.
-    const shut = c.createGain();
-    shut.gain.value = 0;
-    src.connect(an); an.connect(shut); shut.connect(c.destination);
-    const nodes = [src, an, shut];
-    if (onBlock) {
-      const blocks = new AudioWorkletNode(c, 'gt-blocks', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
-      blocks.port.onmessage = e => { if (mic === me) onBlock(e.data.samples, e.data.frame, c.sampleRate); };
-      src.connect(blocks); blocks.connect(shut);
-      nodes.push(blocks);
-    }
-    const buf = new Float32Array(an.fftSize);
-    Object.assign(me, { stream, nodes, timer: setInterval(() => {
-      if (c.state !== 'running') { onFrame(null, c.sampleRate); return; }
-      an.getFloatTimeDomainData(buf);
-      onFrame(buf, c.sampleRate);
-    }, 90) });
-    return true;
+      if (onBlock) await blocksOn(c);
+      // The page changed, or stop came, while the microphone started.
+      if (me.stopped || mic !== me) { hangUp(me); return false; }
+      if (c.state !== 'running') c.resume().catch(() => {});
+      const src = c.createMediaStreamSource(me.stream), an = c.createAnalyser();
+      an.fftSize = samples;
+      // Safari reads an analyser only when it leads to the output, so a silent gain closes the path.
+      const shut = c.createGain();
+      shut.gain.value = 0;
+      src.connect(an); an.connect(shut); shut.connect(c.destination);
+      me.nodes.push(src, an, shut);
+      if (onBlock) {
+        const blocks = new AudioWorkletNode(c, 'gt-blocks', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+        blocks.port.onmessage = e => { if (mic === me) onBlock(e.data.samples, e.data.frame, c.sampleRate); };
+        src.connect(blocks); blocks.connect(shut);
+        me.nodes.push(blocks);
+      }
+      const buf = new Float32Array(an.fftSize);
+      me.timer = setInterval(() => {
+        if (c.state !== 'running') { onFrame(null, c.sampleRate); return; }
+        an.getFloatTimeDomainData(buf);
+        onFrame(buf, c.sampleRate);
+      }, 90);
+      return true;
+    } catch (e) { hangUp(me); if (mic === me) stopListening(); throw e; }
   }
   function stopListening() {
     if (!mic) return;
     mic.stopped = true;
-    clearInterval(mic.timer);
-    if (mic.stream) mic.stream.getTracks().forEach(t => t.stop());
-    if (mic.nodes) mic.nodes.forEach(n => { try { n.disconnect(); } catch { /* gone */ } });
+    hangUp(mic);
     mic = null;
     // Back to playback only, so the silent switch of an iPhone does not mute the site.
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older browsers */ }
+    awake();
   }
   // The sound inputs of this device: [{ id, label }]. A browser gives their names only while the page may listen,
   // so ask after listen() started. The input that is on comes with on: true.
@@ -792,8 +845,31 @@
     return { rms: Math.sqrt(sum / buf.length), peak };
   }
 
+  // The screen stays on while a sound runs that you play to with both hands on the instrument: the metronome, a
+  // loop, the drone, a rhythm, the microphone, or a tool that asks for it (keepAwake). Each start and stop comes
+  // here. The lock goes when the last of them stops. A browser also takes it away while the page is hidden: the
+  // page asks again when it shows. The player has its own lock for the song.
+  let wake = null, wakeAsked = false, wakeHeld = false;
+  function awake() {
+    const need = metronome.running || !!backing.chords || !!backing.drone || !!rhythm.o || !!mic || wakeHeld;
+    if (!need) { if (wake) { wake.release().catch(() => {}); wake = null; } return; }
+    if (wake || wakeAsked || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+    wakeAsked = true;
+    navigator.wakeLock.request('screen').then(lock => {
+      wakeAsked = false;
+      wake = lock;
+      lock.addEventListener('release', () => { if (wake === lock) wake = null; });
+      // The sound may be over already.
+      awake();
+    }).catch(() => { wakeAsked = false; });
+  }
+
   GT.audio = {
     listen, stopListening, inputs, levelOf, startRhythm, stopRhythm, heardAt,
+    // A tool without a sound of its own that runs, such as the minute of One-minute changes, keeps the screen on.
+    keepAwake(v) { wakeHeld = !!v; awake(); },
+    // An iPhone or an iPad: it stops the sound of a page in the background.
+    ios: IOS,
     get rhythmRunning() { return !!rhythm.o; },
     get listening() { return !!mic; },
     note, notes, spacing, bass, chordSequence, silence, later, startMetronome, stopMetronome, setTempo,

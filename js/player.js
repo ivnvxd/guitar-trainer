@@ -33,7 +33,7 @@
     // view: the part of the song that the waveform shows. free: you moved the view, so it does not follow the song.
     view: { start: 0, span: 0 }, free: false, stereo: true, posAt: 0,
     node: null, out: null, drum: null, mono: null, video: null, videoUrl: null,
-    yt: null, ytId: null, ytRates: [1], ytTimer: null, waitTimer: null, lastT: 0,
+    yt: null, ytId: null, ytRates: [1], ytTimer: null, waitTimer: null, lastT: 0, latency: 0, floor: null, looped: false, expect: null, expectAt: 0, videoAt: 0, outside: false,
     rec: null, ui: {}
   };
   const fmt = t => { t = Math.max(0, t || 0); const m = Math.floor(t / 60), s = Math.floor(t % 60); return `${m}:${String(s).padStart(2, '0')}`; };
@@ -58,7 +58,7 @@
     Object.assign(P, { rate: s.rate || 1, semis: s.semis || 0, cut: { bass: cut.includes('bass'), drums: cut.includes('drums'), voice: cut.includes('voice') },
       boost: 'boost' in s ? !!s.boost : s.filter === 'bass-up', hear: !!s.hear, a: s.a ?? null, b: s.b ?? null,
       loop: !!s.loop, gap: s.gap || 0, climb: s.climb || 0, markers: Array.isArray(s.markers) ? s.markers : [], pos: 0,
-      beat: s.beat && s.beat.period > 0 ? s.beat : null, fine: !!s.fine, tune: s.tune || 0, taps: null, undo: null });
+      beat: s.beat && s.beat.period > 0 ? s.beat : null, fine: !!s.fine, tune: s.tune || 0, taps: null, undo: null, outside: false });
   }
 
   // ---------- recordings and copies of opened files, kept in IndexedDB ----------
@@ -110,6 +110,10 @@
     P.out.connect(c.destination);
     route();
     P.node.setUpdateInterval(0.05, t => onTime(t));
+    // The delay of the engine, in seconds: see behind.
+    P.latency = 0;
+    const node = P.node;
+    node.latency().then(v => { if (P.node === node) P.latency = v || 0; }).catch(() => {});
     return P.node;
   }
   // The drum cut is a worklet of its own. The page loads it the first time you ask for it, and for each new context.
@@ -242,7 +246,8 @@
     await node.addBuffers(chans, chans.map(c => c.buffer));
     if (my !== opening) return false;
     keepMono(buf);
-    findChords(my);
+    // The same song loads again (see reload): its chords are known.
+    if (again && again.key === key) Object.assign(P, { chords: again.chords, tonic: again.tonic, tune: again.tune }); else findChords(my);
     unloadYouTube();
     Object.assign(P, { kind: 'file', name, key, duration: buf.duration, ytError: null, view: { start: 0, span: buf.duration }, free: false });
     restore(key);
@@ -266,6 +271,8 @@
   const MAX_BYTES = 300 * 1024 * 1024;
   // Each open counts. When a later open starts while an earlier one still decodes, the earlier one gives up.
   let opening = 0;
+  // The chords, the key and the pitch of a song that loads again: { key, chords, tonic, tune }, or null.
+  let again = null;
   // The length of a file from its header: a long mp3 is small as a file but large when decoded. NaN when the
   // browser cannot tell. Over 20 minutes, a sound that the browser could not make was probably too long.
   const LONG = 1200;
@@ -317,17 +324,39 @@
   // P.tune with the song, so the next time the sound is right from the first second.
   // "Bass line" adds one octave: the names of the notes and the chords stay as they are.
   const pitch = () => P.semis + (P.fine ? -(P.tune || 0) : 0) + (P.hear ? 12 : 0);
+  // With Repeat on, a place that you choose outside the loop wins (P.outside, see seek). After B the song then
+  // plays on to its end and does not go back to A. Before A it plays into the loop.
+  const after = () => P.outside && P.pos >= P.b;
+  // The loop repeats: Repeat is on, the loop has two ends, and the song is not after B by your choice.
+  const repeats = () => P.loop && hasLoop() && !after();
   // The engine loops by itself when there is no pause between the passes; with a pause the page stops and starts it.
-  const ownLoop = () => P.loop && hasLoop() && !P.gap;
+  const ownLoop = () => repeats() && !P.gap;
   // Where the song is now. The engine reports its place 20 times a second: between two reports the place moves on
   // with the clock, so the playhead moves evenly. With the drum cut the sound is a little late.
+  // The report is ahead of the sound. The engine reads the song a moment before it plays it: half of its delay in
+  // seconds of the song, half in seconds of the clock. The device plays the sound a moment later too, and so
+  // does the drum cut. The sum, in seconds of the song.
+  function behind() {
+    const c = A.context(), device = (c && (c.outputLatency || c.baseLatency)) || 0;
+    return (P.latency || 0) / 2 * (1 + P.rate) + (device + lag()) * P.rate;
+  }
   function heard() {
     if (!isFile() || !P.playing || P.waiting) return P.pos;
-    const looping = P.loop && hasLoop();
+    const looping = repeats();
     // At most 0.15 s past the last report: when the reports stop, the playhead stops too.
-    let t = Math.min(P.pos + Math.min(0.15, (performance.now() - P.posAt) / 1000) * P.rate, looping ? P.b : P.duration) - lag() * P.rate;
-    if (looping && t < P.a && P.pos >= P.a) t = P.b - (P.a - t);
+    let t = Math.min(P.pos + Math.min(0.15, (performance.now() - P.posAt) / 1000) * P.rate, looping ? P.b : P.duration) - behind();
+    // The engine is back at A, and the speakers still play the end of the loop.
+    if (looping && P.looped && t < P.a && P.pos >= P.a) t = P.b - (P.a - t);
+    // After a jump the sound of the new place needs a moment to come: the playhead waits there.
+    if (P.floor !== null) { if (t >= P.floor) P.floor = null; else t = P.floor; }
     return Math.max(0, t);
+  }
+  // A jump to P.pos: the reports of the engine start again from there. A report from before the jump can still be
+  // on its way, and it does not count (see onTime).
+  function jumped() {
+    P.lastT = P.pos; P.posAt = performance.now();
+    P.floor = P.pos; P.looped = false;
+    P.expect = P.pos; P.expectAt = P.posAt;
   }
   function schedule(extra = {}) {
     if (!P.node) return;
@@ -336,7 +365,9 @@
   }
   function play() {
     if (P.kind === 'youtube') { if (P.yt && P.yt.playVideo) P.yt.playVideo(); return; }
-    if (!isFile() || !P.node) return;
+    if (!isFile()) return;
+    // The engine is gone: the song loads again and then plays.
+    if (!P.node) { reload(); P.playAfter = true; return; }
     P.holding = false;
     const c = A.context();
     if (c && c.state !== 'running') c.resume().catch(() => {});
@@ -344,23 +375,26 @@
     // A backing from another Library page stops: one sound at a time.
     if (GT.stopBacking) GT.stopBacking();
     A.silence();
-    if (P.loop && P.a !== null && P.b !== null && (P.pos < P.a || P.pos >= P.b)) P.pos = P.a;
-    if (P.pos >= P.duration - 0.05) P.pos = 0;
+    if (P.pos >= P.duration - 0.05) { P.pos = 0; P.outside = false; }
+    // Repeat is on and the song stands outside the loop: it starts at A, unless you chose that place (see seek).
+    if (P.loop && P.a !== null && P.b !== null && (P.pos < P.a || P.pos >= P.b) && !P.outside) P.pos = P.a;
     route();
     // The drum cut still holds a moment of the sound from before: drop it, or it would sound first.
     clearDrum();
     schedule({ active: true, input: P.pos });
     P.playing = true;
-    P.lastT = P.pos;
-    P.posAt = performance.now();
+    jumped();
     if (P.video) { placeVideo(P.pos); P.video.playbackRate = Math.max(0.25, P.rate); P.video.play().catch(() => {}); }
     show();
   }
-  function stop() {
+  // ring: the song came to its end, so its last sound plays out.
+  function stop(ring) {
     clearTimeout(P.waitTimer);
-    P.waiting = false;
+    // The song stands where you heard it last, so Play goes on from there.
+    if (isFile() && P.playing && !P.waiting) P.pos = heard();
+    P.waiting = false; P.playAfter = false;
     if (P.kind === 'youtube' && P.yt && P.yt.pauseVideo) P.yt.pauseVideo();
-    if (P.node && (P.playing || P.holding)) { P.node.stop(); hush(); }
+    if (P.node && (P.playing || P.holding)) { P.node.stop(); if (!ring) hush(); }
     P.playing = false; P.holding = false;
     if (P.video) P.video.pause();
     show();
@@ -395,12 +429,18 @@
   }
   function seek(t) {
     P.pos = Math.max(0, Math.min(P.duration, t));
+    // With Repeat on, a place that you choose outside the loop wins: the song plays from there, now or at the next
+    // Play. After B it plays on to its end and does not go back to A (see after).
+    P.outside = P.loop && hasLoop() && (P.pos < P.a || P.pos >= P.b);
     P.posAt = performance.now();
     // The view follows the song again after a jump.
     P.free = false;
     if (P.kind === 'youtube') { if (P.yt && P.yt.seekTo) P.yt.seekTo(P.pos, true); show(); return; }
+    jumped();
     clearDrum();
-    if (P.playing) schedule({ input: P.pos }); else if (P.holding) holdAt();
+    // A jump in the pause between two passes ends the pause: the song plays on from the new place.
+    if (P.playing && P.waiting) { clearTimeout(P.waitTimer); P.waiting = false; schedule({ active: true, input: P.pos }); if (P.video) P.video.play().catch(() => {}); }
+    else if (P.playing) schedule({ input: P.pos }); else if (P.holding) holdAt();
     if (P.video) P.video.currentTime = P.pos;
     show();
   }
@@ -420,7 +460,8 @@
       P.waiting = true;
       if (P.video) P.video.pause();
       P.waitTimer = setTimeout(() => {
-        P.waiting = false; P.lastT = P.a; P.posAt = performance.now();
+        P.waiting = false;
+        jumped();
         if (!P.playing) return;
         schedule({ active: true, input: P.a });
         if (P.video) { P.video.currentTime = P.a; P.video.play().catch(() => {}); }
@@ -432,28 +473,40 @@
   // The engine reports where it is about 20 times a second.
   function onTime(t) {
     if (!isFile() || !P.playing || P.waiting) return;
+    if (P.expect !== null) {
+      // A report from before the last jump: it would move the playhead back, and it would count as a new pass.
+      if (Math.abs(t - P.expect) > 0.1 && performance.now() - P.expectAt < 500) return;
+      P.expect = null;
+    }
+    // The engine went back to A by itself.
     const wrapped = t < P.lastT - 0.2;
     P.lastT = t;
     P.pos = t;
     P.posAt = performance.now();
-    if (P.loop && hasLoop()) {
+    if (wrapped) { P.looped = true; P.floor = null; }
+    // The song came into the loop: from now on it repeats as usual.
+    if (P.outside && t >= P.a && t < P.b) P.outside = false;
+    if (repeats()) {
       if (ownLoop() && wrapped && P.climb && P.rate < 1) { P.rate = Math.min(1, Math.round((P.rate + P.climb / 100) * 100) / 100); schedule(); remember(); }
       else if (!ownLoop() && t >= P.b) nextPass();
-    } else if (t >= P.duration - 0.02) { stop(); P.pos = 0; }
-    // The engine took the sound back to the start of the loop by itself: the picture goes there too.
-    if (P.video && wrapped && ownLoop() && P.playing) P.video.currentTime = t;
+    } else if (t >= P.duration - 0.02) { stop(true); P.pos = 0; P.outside = false; }
     followVideo();
     show();
   }
   // The picture of a video file follows the sound. A small gap closes with a little more or less speed of the
   // picture, because a jump of the picture takes time (most of all in Safari) and leaves it late again. Only a gap
-  // of more than a second gets a jump, and never while the last jump still runs.
+  // of more than a second gets a jump, and never while the last jump still runs. The picture follows the place
+  // that you hear (heard), not the report of the engine, which is ahead of the sound.
   function followVideo() {
     const v = P.video;
     if (!v || !P.playing || P.waiting) return;
-    const base = Math.max(0.25, P.rate), gap = v.currentTime - heard();
+    const base = Math.max(0.25, P.rate), now = heard(), gap = v.currentTime - now;
     let rate = base;
-    if (Math.abs(gap) > 1) { if (!v.seeking) v.currentTime = heard(); }
+    // The sound went back to the start of the loop: the picture goes there too.
+    const back = now < P.videoAt - 0.2;
+    P.videoAt = now;
+    if (back) placeVideo(now);
+    else if (Math.abs(gap) > 1) { if (!v.seeking) v.currentTime = now; }
     // Once the picture hurries or waits, it goes on until the gap is nearly closed.
     else if (Math.abs(gap) > (P.videoHurry ? 0.02 : 0.06)) rate = base * (gap < 0 ? 1.25 : 0.8);
     P.videoHurry = rate !== base;
@@ -533,7 +586,8 @@
       const state = P.yt.getPlayerState ? P.yt.getPlayerState() : 1;
       if (state === -1 || state === 5) { show(); return; }
       P.pos = P.yt.getCurrentTime();
-      if (P.playing && P.loop && P.a !== null && P.b !== null && P.b > P.a && P.pos >= P.b) nextPass();
+      if (P.outside && hasLoop() && P.pos >= P.a && P.pos < P.b) P.outside = false;
+      if (P.playing && repeats() && P.pos >= P.b) nextPass();
       show();
     }, 100);
   }
@@ -909,7 +963,7 @@
         h('output', { class: 'player-rate player-key' }, b ? `${Math.round(60 / b.period)} bpm` : n ? `${n} tap${n > 1 ? 's' : ''}` : 'No beat yet'),
         b ? GT.segmented('Beats in a bar', [[3, '3'], [4, '4'], [6, '6']], b.per, v => setBeat({ per: v })) : null),
       b ? h('div', { class: 'player-field' },
-        btn('Bar 1 here', () => setBeat({ first: P.pos }), { title: 'The first beat of a bar is where the song is now' }),
+        btn('Bar 1 here', () => setBeat({ first: heard() }), { title: 'The first beat of a bar is where the song is now' }),
         chip('Snap', saved.snap, () => { saved.snap = !saved.snap; save(); GT.keepPlace(draw); }, 'The ends of a loop go to the nearest beat'),
         btn('Clear', () => setBeat(null), { class: 'btn btn-text' })) : null,
       h('p', { class: 'small muted player-hint' }, 'A trial. Play the song and tap Tap on each beat, and start on the first beat of a bar. Four taps make a beat, and more taps make it more exact. The waveform then shows the bars, and with Snap the ends of a loop go to the nearest beat.')
@@ -1264,6 +1318,8 @@
   const set = patch => {
     const drums = patch.cut && patch.cut.drums && !P.cut.drums;
     Object.assign(P, patch);
+    // Repeat goes on while the song plays after B: it plays on there, as after a tap at that place.
+    if ('loop' in patch) P.outside = P.loop && hasLoop() && P.playing && P.pos >= P.b;
     remember();
     if (isFile()) {
       if ('cut' in patch || 'boost' in patch || 'hear' in patch) { if (drums) clearDrum(); route(); P.ui.livePos = P.ui.liveKey = null; }
@@ -1300,6 +1356,8 @@
   }
   // The loop changed: the song takes the new loop at once. jump: where to play on from, so you hear the new end.
   function loopChanged(jump) {
+    // A new loop: a place that you chose outside the old one counts no more.
+    P.outside = false;
     remember();
     if (P.playing && isFile()) schedule();
     if (P.playing && P.loop && jump !== undefined && jump !== null) seek(jump);
@@ -1324,15 +1382,15 @@
     put(u.edgeA, P.a === null ? 'Set A' : `A ${fmt1(P.a)}`);
     put(u.edgeB, P.b === null ? 'Set B' : `B ${fmt1(P.b)}`);
   }
-  // A and B: the loop changes at once, also while the song plays.
+  // A and B: the loop changes at once, also while the song plays. An end goes where you hear the song (heard).
   function setA() {
     keepLoop();
-    P.a = snap(Math.round(P.pos * 100) / 100);
+    P.a = snap(Math.round(heard() * 100) / 100);
     if (P.b !== null && P.b <= P.a) P.b = null;
     loopChanged();
   }
   function setB() {
-    const b = snap(Math.round(P.pos * 100) / 100);
+    const b = snap(Math.round(heard() * 100) / 100);
     if (P.a === null || b <= P.a) return false;
     keepLoop();
     P.b = b; P.loop = true;
@@ -1369,7 +1427,7 @@
   function addMarker() {
     if (!P.kind) return;
     const n = P.markers.length + 1;
-    P.markers = P.markers.concat({ t: Math.round(P.pos * 10) / 10, name: `Part ${n}` }).sort((x, y) => x.t - y.t);
+    P.markers = P.markers.concat({ t: Math.round(heard() * 10) / 10, name: `Part ${n}` }).sort((x, y) => x.t - y.t);
     remember(); draw();
   }
   function saveLoop() {
@@ -1767,15 +1825,31 @@
   // song loads again from its file, at the same place.
   A.onNewContext = () => {
     if (!P.node) return;
-    P.playing = false; clearTimeout(P.waitTimer); P.waiting = false;
+    P.playing = false; P.holding = false; clearTimeout(P.waitTimer); P.waiting = false;
     if (P.video) P.video.pause();
     P.node = null; P.out = null; P.chain = []; P.drum = null; P.drumLoad = null;
     show();
-    const src = P.source, pos = P.pos;
-    if (!isFile() || !src) return;
-    const same = () => P.source && (P.source.file || P.source.rec) === (src.file || src.rec);
-    (src.file ? openFile(src.file) : openRecording(src.rec)).then(() => { if (same()) { P.pos = Math.min(pos, P.duration); show(); } });
+    reload();
   };
+  // The open song loads again from its file: at the same place, with the same view, and with the chords that the
+  // page read before. A tap on Play while it loads starts the song when it is ready.
+  function reload() {
+    const src = P.source;
+    if (!isFile() || !src || P.reloading) return;
+    const keep = { pos: P.pos, view: P.view, free: P.free, undo: P.undo, taps: P.taps, outside: P.outside };
+    again = P.chords ? { key: P.key, chords: P.chords, tonic: P.tonic, tune: P.tune } : null;
+    P.reloading = true;
+    const same = () => P.source && (P.source.file || P.source.rec) === (src.file || src.rec);
+    (src.file ? openFile(src.file) : openRecording(src.rec)).then(() => {
+      const go = P.playAfter;
+      P.reloading = false; P.playAfter = false; again = null;
+      if (!same() || !P.node) return;
+      Object.assign(P, keep, { pos: Math.min(keep.pos, P.duration) });
+      showZoom();
+      show();
+      if (go) play();
+    });
+  }
   // The sound switch and the volume of Settings work for the player too.
   A.onVolume = () => { if (P.playing || P.holding) loud(A.volume); };
 

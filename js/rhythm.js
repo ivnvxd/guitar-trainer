@@ -218,20 +218,37 @@
   const rampBpm = (bpm, bar, ramp) => ramp ? Math.min(ramp.max, bpm + ramp.step * Math.floor(bar / ramp.every)) : bpm;
 
   // ---------- tapping ----------
+  // Which tap answers which expected time: for each expected time the place of its tap in times, or -1. Both
+  // lists run in time, and so do the pairs: a later note never takes an earlier tap. A tap counts only inside the
+  // window. Of all such ways the one with the most pairs wins, then the one with the smallest sum of the offsets.
+  // So taps that are all a little early stay with their own notes, also when the next note is nearer.
+  function pairs(expected, times, windowSec) {
+    const n = expected.length, w = times.length + 1;
+    const count = new Int32Array((n + 1) * w), cost = new Float64Array((n + 1) * w), step = new Uint8Array((n + 1) * w);
+    for (let i = 1; i <= n; i++) for (let j = 1; j < w; j++) {
+      // The best way for the first i notes and the first j taps. Step 0: the note has no tap. 1: the tap is extra.
+      // 2: the tap answers the note.
+      const at = i * w + j, up = at - w, d = Math.abs(times[j - 1] - expected[i - 1]);
+      const better = (c, sum) => c > count[at] || (c === count[at] && sum < cost[at]);
+      count[at] = count[up]; cost[at] = cost[up];
+      if (better(count[at - 1], cost[at - 1])) { count[at] = count[at - 1]; cost[at] = cost[at - 1]; step[at] = 1; }
+      if (d <= windowSec && better(count[up - 1] + 1, cost[up - 1] + d)) { count[at] = count[up - 1] + 1; cost[at] = cost[up - 1] + d; step[at] = 2; }
+    }
+    const to = new Array(n).fill(-1);
+    for (let i = n, j = w - 1; i > 0 && j > 0;) {
+      const k = step[i * w + j];
+      if (k === 2) to[i - 1] = j - 1;
+      if (k !== 1) i--;
+      if (k !== 0) j--;
+    }
+    return to;
+  }
   // Taps against the times you should tap (both in seconds, the taps already corrected by the calibration).
-  // Each expected time takes the nearest free tap inside the window. The rest are missed times and extra taps.
+  // Each expected time takes a tap inside the window (see pairs). The rest are missed times and extra taps.
   // each: one entry for each expected time, in order, with its offset in seconds or null for a miss.
   function scoreTaps(expected, taps, windowSec = 0.12) {
-    const free = taps.slice().sort((a, b) => a - b), hits = [], missed = [], each = [];
-    for (const t of expected) {
-      let best = -1;
-      free.forEach((tap, i) => { if (Math.abs(tap - t) <= windowSec && (best < 0 || Math.abs(tap - t) < Math.abs(free[best] - t))) best = i; });
-      if (best < 0) { missed.push(t); each.push({ at: t, offset: null }); continue; }
-      hits.push({ at: t, offset: free[best] - t });
-      each.push(hits[hits.length - 1]);
-      free.splice(best, 1);
-    }
-    return { hits, missed, extra: free, each, ok: !missed.length && !free.length };
+    const s = scoreStarts(expected, taps.map(t => ({ t, level: 1 })), windowSec);
+    return { hits: s.hits, missed: s.missed, extra: s.extra, each: s.each, ok: s.ok };
   }
   // The delay of your device, from taps on clicks: the offsets in milliseconds. The lowest and the highest drop out.
   function calibrate(offsets) {
@@ -320,16 +337,15 @@
   // and already corrected by the calibration. An extra start much quieter than the notes that count (under a
   // quarter of the typical one) is no mistake: a finger that leaves a string, a chair. quiet tells how many.
   function scoreStarts(expected, starts, windowSec = 0.12) {
-    const free = starts.slice().sort((a, b) => a.t - b.t), hits = [], missed = [], each = [], levels = [];
-    for (const t of expected) {
-      let best = -1;
-      free.forEach((s, i) => { if (Math.abs(s.t - t) <= windowSec && (best < 0 || Math.abs(s.t - t) < Math.abs(free[best].t - t))) best = i; });
-      if (best < 0) { missed.push(t); each.push({ at: t, offset: null }); continue; }
-      hits.push({ at: t, offset: free[best].t - t });
+    const all = starts.slice().sort((a, b) => a.t - b.t), hits = [], missed = [], each = [], levels = [];
+    const to = pairs(expected, all.map(s => s.t), windowSec);
+    expected.forEach((t, i) => {
+      if (to[i] < 0) { missed.push(t); each.push({ at: t, offset: null }); return; }
+      hits.push({ at: t, offset: all[to[i]].t - t });
       each.push(hits[hits.length - 1]);
-      levels.push(free[best].level);
-      free.splice(best, 1);
-    }
+      levels.push(all[to[i]].level);
+    });
+    const free = all.filter((s, j) => !to.includes(j));
     levels.sort((a, b) => a - b);
     const typical = levels.length ? levels[levels.length >> 1] : 0;
     const extra = free.filter(s => s.level >= typical / 4).map(s => s.t);

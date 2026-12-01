@@ -1389,10 +1389,13 @@
   }
 
   // Close voicing of chord tones near the previous chord, for smooth progressions (MIDI numbers).
+  // The notes stand inside one octave, in their order above the first one. So a chord with a 9, an 11 or a 13 fits
+  // on every root: these notes sit between the other notes of the chord.
   function voiceLead(pcs, prev, low = 52, high = 72) {
     const options = [];
-    for (let inv = 0; inv < pcs.length; inv++) {
-      const order = pcs.slice(inv).concat(pcs.slice(0, inv));
+    const close = [...new Set(pcs.map(pc => mod(pc)))].sort((a, b) => mod(a - pcs[0]) - mod(b - pcs[0]));
+    for (let inv = 0; inv < close.length; inv++) {
+      const order = close.slice(inv).concat(close.slice(0, inv));
       for (let start = low; start < low + 12; start++) {
         if (mod(start) !== order[0]) continue;
         const notes = [start];

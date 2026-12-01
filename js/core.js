@@ -142,8 +142,9 @@
 
   // Router: "#/library/scales/blues/a" calls the view registered for "library" with the rest.
   // The Library is the home page.
-  const views = {};
-  let current = null;
+  // The list has no names of its own, so a link such as #/constructor is an unknown page and opens the Library.
+  const views = Object.create(null);
+  let current = null, currentRest = [];
   function route(name, view) { views[name] = view; }
   // A choice on a page draws the page again. The control you tapped then stays where it was on the screen,
   // also when a part above it gets taller or shorter. The page remembers the last tap to find the control again.
@@ -193,7 +194,27 @@
   root.addEventListener('popstate', () => { traversed = true; });
   root.addEventListener('scroll', () => { const st = history.state; if (st && st.gt) places.set(st.gt, root.scrollY); }, { passive: true });
   const lastIn = {};
+  // The main menu: the tab of the open section is lit, and each other tab goes back to the page you left in its
+  // section. A tap on the section you are in opens its start page. Progress belongs to Train.
+  function markNav() {
+    const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+    const name = views[parts[0]] ? parts[0] : 'library', tab = name === 'progress' ? 'train' : name;
+    if (tab !== 'settings' && views[parts[0]] && parts.length > 1) lastIn[tab] = location.hash; else delete lastIn[tab];
+    document.querySelectorAll('[data-nav]').forEach(a => {
+      a.setAttribute('aria-current', String(a.dataset.nav === tab));
+      a.setAttribute('href', a.dataset.nav !== tab && lastIn[a.dataset.nav] ? lastIn[a.dataset.nav] : `#/${a.dataset.nav}`);
+    });
+  }
+  // A page changes its address without a redraw, for example after each tap in Name it. The main menu keeps the
+  // new address, so the section opens as you left it.
+  function setLink(hash) { history.replaceState(history.state, '', hash); markNav(); }
+  // The sounds stopped by themselves, for example on an iPhone that went to the background. The page is drawn
+  // again, so its buttons say Play. A page that holds a state keeps it: a drill in the middle of a session, and
+  // the player with its song.
+  function soundStopped() { if (current && current.quiet && current.quiet(currentRest)) return; render(); }
+  let renders = 0;
   function render() {
+    const my = ++renders;
     const came = traversed && history.state && history.state.gt;
     traversed = false;
     if (!history.state || !history.state.gt) history.replaceState({ gt: `${Date.now()}:${++marks}` }, '');
@@ -214,15 +235,12 @@
     const tools = document.getElementById('page-tools');
     if (tools) tools.replaceChildren();
     current = views[name];
-    // Progress belongs to Train: the Train tab stays lit on it.
-    const tab = name === 'progress' ? 'train' : name;
-    // The main menu goes back to the page you left in a section. A tap on the section you are in opens its start page.
-    if (tab !== 'settings' && rest.length) lastIn[tab] = location.hash; else delete lastIn[tab];
-    document.querySelectorAll('[data-nav]').forEach(a => {
-      a.setAttribute('aria-current', String(a.dataset.nav === tab));
-      a.setAttribute('href', a.dataset.nav !== tab && lastIn[a.dataset.nav] ? lastIn[a.dataset.nav] : `#/${a.dataset.nav}`);
-    });
+    currentRest = rest;
     current.render(main, rest);
+    // The page sent the reader on to another address and drew that one: this drawing ends here. The main menu
+    // then never keeps the address that only sends on.
+    if (my !== renders) return;
+    markNav();
     const title = main.querySelector('h1');
     document.title = (title ? title.textContent + ' · ' : '') + GT.siteName;
     if (!render.first) main.focus({ preventScroll: true });
@@ -374,5 +392,5 @@
     requestAnimationFrame(mark);
   }
 
-  Object.assign(GT, { h, store, settings, saveSettings, applyTheme, applySound, setMuted, instrument, otherSite, otherHref, siteMark, voice, strings, tunings, standard, extraStrings, sixFrets, stringsWord, stringNames, stringNumber, progressId, hearing, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, held, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
+  Object.assign(GT, { h, store, settings, saveSettings, setLink, soundStopped, applyTheme, applySound, setMuted, instrument, otherSite, otherHref, siteMark, voice, strings, tunings, standard, extraStrings, sixFrets, stringsWord, stringNames, stringNumber, progressId, hearing, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, held, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
 })(window);
