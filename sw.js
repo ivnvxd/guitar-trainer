@@ -1,6 +1,7 @@
 /* Offline cache. Change VERSION when you publish new files, so browsers fetch them again.
    It matches GT.version in js/core.js. */
-const VERSION = 'guitar-trainer-4.1.5';
+const VERSION = 'guitar-trainer-4.1.6';
+const CACHE_PREFIX = 'guitar-trainer-';
 // The start page is './' only: the server sends index.html on to './', and a browser refuses a stored answer that
 // was sent on when you open a page.
 const FILES = [
@@ -14,7 +15,7 @@ self.addEventListener('install', event => {
   event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith(CACHE_PREFIX) && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // Network first, so a new version shows at once. The stored copy answers when you are offline, when the network
 // gives an error, or when it takes more than 3 seconds. Only good answers are stored, never an error page.

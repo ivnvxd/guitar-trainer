@@ -2,14 +2,45 @@
 'use strict';
 const assert = require('assert');
 const fs = require('fs'), path = require('path');
+const vm = require('vm');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 let checks = 0;
 
+(async () => {
 // The version that Settings shows matches the cache name of the service worker.
 const sw = read('sw.js');
 const version = read('js/core.js').match(/GT\.version = '([^']+)';/)[1];
 assert.match(version, /^\d+\.\d+\.\d+$/, 'the version is major.minor.patch'); checks++;
 assert.strictEqual(version, sw.match(/VERSION = 'guitar-trainer-([^']+)'/)[1], 'version in core.js and sw.js'); checks++;
+// Activating this app only removes its own old caches, even when hosted beside another app.
+{
+  const deleted = [], listeners = {};
+  const names = ['guitar-trainer-4.1.5', 'another-app-v2', 'shared-font-cache'];
+  const context = {
+    self: { addEventListener: (type, listener) => { listeners[type] = listener; }, clients: { claim: () => Promise.resolve() } },
+    caches: { keys: () => Promise.resolve(names), delete: name => { deleted.push(name); return Promise.resolve(true); } },
+    URL, fetch: () => Promise.reject(new Error('unused')), Response, setTimeout
+  };
+  vm.runInNewContext(sw, context);
+  let activation;
+  listeners.activate({ waitUntil: promise => { activation = promise; } });
+  await activation;
+  assert.deepStrictEqual(deleted, ['guitar-trainer-4.1.5'], 'activation deletes only an older Guitar Trainer cache'); checks++;
+}
+// A failed navigation request returns the cached app shell, so an offline reload can reopen the app.
+{
+  const listeners = {}, shell = new Response('<!doctype html><title>Guitar Trainer</title>', { status: 200 });
+  const context = {
+    self: { addEventListener: (type, listener) => { listeners[type] = listener; }, location: { origin: 'https://guitar.example' } },
+    caches: { match: () => Promise.resolve(shell) },
+    URL, fetch: () => Promise.reject(new Error('offline')), Response, setTimeout: () => 0
+  };
+  vm.runInNewContext(sw, context);
+  let navigation;
+  listeners.fetch({ request: { method: 'GET', url: 'https://guitar.example/', mode: 'navigate' }, respondWith: promise => { navigation = promise; } });
+  const response = await navigation;
+  assert.strictEqual(await response.text(), '<!doctype html><title>Guitar Trainer</title>', 'offline navigation uses the cached app shell'); checks++;
+}
 // Every script the page loads is in the offline cache.
 const files = sw.match(/const FILES = \[([\s\S]*?)\];/)[1];
 for (const [, src] of read('index.html').matchAll(/<script src="([^"]+)"/g)) { assert.ok(files.includes(`'${src}'`), `${src} is not in FILES of sw.js`); checks++; }
@@ -82,3 +113,4 @@ assert.ok(!read('index.html').includes('data-instrument'), 'index.html of the re
 assert.ok(read('js/core.js').includes("document.documentElement.dataset.instrument === 'bass'"), 'core.js reads the mark'); checks++;
 
 console.log(`site: ${checks} checks passed`);
+})();
