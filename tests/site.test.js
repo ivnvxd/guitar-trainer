@@ -112,5 +112,34 @@ assert.ok(read('js/core.js').includes("href: 'https://guitar.ivnv.io/'") && read
 assert.ok(!read('index.html').includes('data-instrument'), 'index.html of the repo has no instrument mark'); checks++;
 assert.ok(read('js/core.js').includes("document.documentElement.dataset.instrument === 'bass'"), 'core.js reads the mark'); checks++;
 
+// Dot colors. Each theme has 12 note colors, C first, and the ink on a color is the more readable of dark and white.
+{
+  const core = read('js/core.js');
+  for (const theme of ['dark', 'light']) {
+    const list = core.match(new RegExp(`${theme}: \\[([^\\]]+)\\]`))[1].match(/'#[0-9a-f]{6}'/g);
+    assert.strictEqual(list.length, 12, `12 note colors in the ${theme} theme`); checks++;
+    assert.strictEqual(new Set(list).size, 12, `the note colors of the ${theme} theme differ`); checks++;
+  }
+  const inkOn = new Function(`${core.match(/  function inkOn\(hex\) \{[\s\S]*?\n  \}/)[0]}; return inkOn;`)();
+  for (const [color, ink] of [['#ffffff', '#11111b'], ['#000000', '#ffffff'], ['#f9e2af', '#11111b'], ['#1e66f5', '#ffffff'], ['#d20f39', '#ffffff'], ['#a6e3a1', '#11111b']]) {
+    assert.strictEqual(inkOn(color), ink, `the ink on ${color}`); checks++;
+  }
+  // A color chosen in Settings brings its own ink. Without one, each kind keeps the ink of the theme.
+  const css = read('css/app.css');
+  for (const k of ['root', 'third', 'fifth', 'seventh', 'other']) { assert.ok(css.includes(`--ink: var(--ink-${k}, `), `the ${k} dot reads --ink-${k}`); checks++; }
+  // By note, a dot of a degree takes the color of its note. A dot that marks an answer keeps its color.
+  const win = { GT: { settings: { dotColors: 'note' } } };
+  vm.runInNewContext(read('js/fretboard.js'), { window: win });
+  const FB = win.GT.fretboard;
+  assert.strictEqual(FB.dotClass('third', 64), 'fb-n4', 'E takes the fifth note color'); checks++;
+  assert.strictEqual(FB.dotClass(undefined, 11), 'fb-n11', 'a dot without a kind takes the color of B'); checks++;
+  for (const kind of ['correct', 'wrong', 'target', 'ghost', 'muted']) { assert.strictEqual(FB.dotClass(kind, 60), `fb-${kind}`, `a ${kind} dot keeps its color`); checks++; }
+  win.GT.settings.dotColors = 'degree';
+  assert.strictEqual(FB.dotClass('root', 60), 'fb-root', 'By degree, a dot keeps the color of its degree'); checks++;
+  assert.strictEqual(FB.dotClass(undefined, 60), 'fb-tone', 'By degree, a dot without a kind is a tone'); checks++;
+  for (let pc = 0; pc < 12; pc++) { assert.ok(css.includes(`.fb-n${pc} { --c: var(--n${pc}); --ink: var(--n${pc}-ink);`), `the color class of note ${pc}`); checks++; }
+  assert.strictEqual(FB.byNote('root', undefined), false, 'a tone without a pitch class keeps the color of its degree'); checks++;
+}
+
 console.log(`site: ${checks} checks passed`);
 })();

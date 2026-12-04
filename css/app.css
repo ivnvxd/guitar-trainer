@@ -185,8 +185,8 @@
   --fifth: #fe640b;
   --live: #6c2bc4;
 }
-:root[data-instrument="bass"] .fb-fifth { --ink: var(--root-ink); }
-:root[data-instrument="bass"][data-theme="light"] .fb-root { --ink: #ffffff; }
+:root[data-instrument="bass"] .fb-fifth { --ink: var(--ink-fifth, var(--root-ink)); }
+:root[data-instrument="bass"][data-theme="light"] .fb-root { --ink: var(--ink-root, #ffffff); }
 /* The marks of a right and a wrong answer sit on green and red, where the ink stays dark. */
 :root[data-instrument="bass"][data-theme="light"] :is(.answer-mark, .result-icon) { color: #11111b; }
 
@@ -379,18 +379,26 @@ input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px;
 .fb-num-strong { fill: var(--text); font-weight: 700; }
 .fb-strname { fill: var(--muted); font-size: 13px; font-weight: 700; }
 .fb-hit { fill: transparent; }
-.fb-pos, .pkey { --c: var(--other); --ink: var(--other-ink); --edge: var(--other-edge); }
+/* --ink-root and the others: the ink on a color that you chose in Settings (core.js sets them with the color). */
+.fb-pos, .pkey { --c: var(--other); --ink: var(--ink-other, var(--other-ink)); --edge: var(--other-edge); }
 .fb-pos[role="button"] { cursor: pointer; outline: none; }
 @media (hover: hover) { .fb-pos[role="button"]:hover .fb-hit { fill: color-mix(in srgb, var(--accent) 14%, transparent); } }
 .fb-pos[role="button"]:focus-visible .fb-hit { stroke: var(--accent-line); stroke-width: 2; }
-.fb-root { --c: var(--root); --ink: var(--root-ink); --edge: var(--board); }
-.fb-third { --c: var(--third); --ink: var(--dot-ink); --edge: var(--board); }
-.fb-fifth { --c: var(--fifth); --ink: var(--dot-ink); --edge: var(--board); }
-.fb-seventh { --c: var(--seventh); --ink: var(--root-ink); --edge: var(--board); }
+.fb-root { --c: var(--root); --ink: var(--ink-root, var(--root-ink)); --edge: var(--board); }
+.fb-third { --c: var(--third); --ink: var(--ink-third, var(--dot-ink)); --edge: var(--board); }
+.fb-fifth { --c: var(--fifth); --ink: var(--ink-fifth, var(--dot-ink)); --edge: var(--board); }
+.fb-seventh { --c: var(--seventh); --ink: var(--ink-seventh, var(--root-ink)); --edge: var(--board); }
 .fb-correct { --c: var(--ok); --ink: var(--root-ink); --edge: var(--board); }
 .fb-wrong { --c: var(--bad); --ink: var(--dot-ink); --edge: var(--board); }
 .fb-slow { --c: var(--slow); --ink: var(--root-ink); --edge: var(--board); }
 .fb-target { --c: var(--target); --ink: var(--board); --edge: var(--board); }
+/* Dot colors By note: each note has its color class, C to B. core.js sets the 12 colors and their inks. */
+.fb-n0 { --c: var(--n0); --ink: var(--n0-ink); --edge: var(--board); } .fb-n1 { --c: var(--n1); --ink: var(--n1-ink); --edge: var(--board); }
+.fb-n2 { --c: var(--n2); --ink: var(--n2-ink); --edge: var(--board); } .fb-n3 { --c: var(--n3); --ink: var(--n3-ink); --edge: var(--board); }
+.fb-n4 { --c: var(--n4); --ink: var(--n4-ink); --edge: var(--board); } .fb-n5 { --c: var(--n5); --ink: var(--n5-ink); --edge: var(--board); }
+.fb-n6 { --c: var(--n6); --ink: var(--n6-ink); --edge: var(--board); } .fb-n7 { --c: var(--n7); --ink: var(--n7-ink); --edge: var(--board); }
+.fb-n8 { --c: var(--n8); --ink: var(--n8-ink); --edge: var(--board); } .fb-n9 { --c: var(--n9); --ink: var(--n9-ink); --edge: var(--board); }
+.fb-n10 { --c: var(--n10); --ink: var(--n10-ink); --edge: var(--board); } .fb-n11 { --c: var(--n11); --ink: var(--n11-ink); --edge: var(--board); }
 .fb-dot { fill: var(--c); stroke: var(--edge); stroke-width: 1.6; }
 .fb-ring { fill: none; stroke: var(--c); stroke-width: 2; stroke-dasharray: 3 2.5; }
 .fb-label { fill: var(--ink); font-size: 12.5px; font-weight: 700; pointer-events: none; }
@@ -804,6 +812,24 @@ input.bpm:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px;
 
 /* Settings page */
 .settings { max-width: 760px; }
+/* Dot colors in Settings: each color is a dot as on the neck, with its name inside, a rounded square for the root.
+   The color input lies on top of the dot and is invisible. Five dots for the degrees. The 12 notes: two rows of six,
+   one row on a wide screen. */
+.color-edit { margin-top: 0; }
+.color-picks { display: grid; grid-template-columns: repeat(5, 46px); gap: 12px; margin: 6px 0 14px; }
+.color-picks.is-notes { grid-template-columns: repeat(6, 46px); }
+@media (min-width: 760px) { .color-picks.is-notes { grid-template-columns: repeat(12, 46px); gap: 10px; } }
+.color-pick { position: relative; width: 46px; height: 46px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.color-pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+:where(.color-dot) { --c: var(--other); --ink: var(--ink-other, var(--other-ink)); --edge: var(--other-edge); }
+.color-dot { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 50%; background: var(--c); color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--edge) 60%, transparent); font-size: 15px; font-weight: 700; line-height: 1.05; transition: transform .12s; }
+.color-dot.is-root { border-radius: 12px; }
+.color-dot.is-two, .color-dot.is-long { font-size: 12px; }
+.color-dot.is-two span + span { font-weight: 600; opacity: .8; }
+@media (hover: hover) { .color-pick:hover .color-dot { transform: scale(1.08); } }
+.color-pick:has(input:focus-visible) .color-dot { outline: 2px solid var(--accent-line); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .color-dot { transition: none; } }
 @media (min-width: 661px) { .settings .field { grid-template-columns: 180px minmax(0, 1fr); align-items: center; gap: 6px 16px; } }
 
 /* Progress table */

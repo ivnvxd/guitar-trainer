@@ -83,7 +83,7 @@
     setTimeout(done, 4000);
   };
   // A printout is light, whatever the theme on screen.
-  root.addEventListener('beforeprint', () => document.documentElement.setAttribute('data-theme', 'light'));
+  root.addEventListener('beforeprint', () => { document.documentElement.setAttribute('data-theme', 'light'); applyColors(); });
   root.addEventListener('afterprint', () => applyTheme());
   // Theme: 'auto' follows the device. index.html sets it once before the first paint.
   const lightQuery = root.matchMedia ? root.matchMedia('(prefers-color-scheme: light)') : null;
@@ -92,7 +92,39 @@
     document.documentElement.dataset.theme = theme;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = theme === 'light' ? '#eff1f5' : '#1e1e2e';
+    applyColors();
   }
+  // The colors of the dots on a neck and on the piano. Dot colors By degree: a dot has the color of its degree, and a
+  // color that you choose in Settings replaces the color of the theme. By note: each of the 12 notes has its own color
+  // (--n0 for C to --n11 for B), Catppuccin in color order, Mocha in the dark theme and Latte in the light one, until
+  // you choose your own. A color that you choose applies in both themes. The text on a dot is dark or white, whichever
+  // is easier to read on its color.
+  const NOTE_COLORS = {
+    dark: ['#f38ba8', '#eba0ac', '#fab387', '#f9e2af', '#a6e3a1', '#94e2d5', '#89dceb', '#74c7ec', '#89b4fa', '#b4befe', '#cba6f7', '#f5c2e7'],
+    light: ['#d20f39', '#e64553', '#fe640b', '#df8e1d', '#40a02b', '#179299', '#04a5e5', '#209fb5', '#1e66f5', '#7287fd', '#8839ef', '#ea76cb']
+  };
+  const DEGREE_COLORS = ['root', 'third', 'fifth', 'seventh', 'other'];
+  const isColor = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+  function inkOn(hex) {
+    const lum = c => { const v = parseInt(c, 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    const l = 0.2126 * lum(hex.slice(1, 3)) + 0.7152 * lum(hex.slice(3, 5)) + 0.0722 * lum(hex.slice(5, 7));
+    // The contrast with the dark ink (#11111b, luminance 0.006) against the contrast with white.
+    return (l + 0.05) / 0.056 >= 1.05 / (l + 0.05) ? '#11111b' : '#ffffff';
+  }
+  function applyColors() {
+    const style = document.documentElement.style, own = Array.isArray(settings.noteColors) ? settings.noteColors : [];
+    NOTE_COLORS[document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'].forEach((c, pc) => {
+      const v = isColor(own[pc]) ? own[pc] : c;
+      style.setProperty(`--n${pc}`, v);
+      style.setProperty(`--n${pc}-ink`, inkOn(v));
+    });
+    const degrees = settings.degreeColors || {};
+    for (const k of DEGREE_COLORS) {
+      if (isColor(degrees[k])) { style.setProperty(`--${k}`, degrees[k]); style.setProperty(`--ink-${k}`, inkOn(degrees[k])); }
+      else { style.removeProperty(`--${k}`); style.removeProperty(`--ink-${k}`); }
+    }
+  }
+  applyColors();
   if (lightQuery) lightQuery.addEventListener('change', () => { if (settings.theme === 'auto') applyTheme(); });
   // One set of files is two sites, for the guitar and for the bass. The start file of the bass site says
   // data-instrument="bass" on its html tag: tools/bass-site.js writes that when the bass site is built.
@@ -392,5 +424,5 @@
     requestAnimationFrame(mark);
   }
 
-  Object.assign(GT, { h, store, settings, saveSettings, setLink, soundStopped, applyTheme, applySound, setMuted, instrument, otherSite, otherHref, siteMark, voice, strings, tunings, standard, extraStrings, sixFrets, stringsWord, stringNames, stringNumber, progressId, hearing, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, held, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
+  Object.assign(GT, { h, store, settings, saveSettings, inkOn, setLink, soundStopped, applyTheme, applySound, setMuted, instrument, otherSite, otherHref, siteMark, voice, strings, tunings, standard, extraStrings, sixFrets, stringsWord, stringNames, stringNumber, progressId, hearing, tuning, capo, a4, openStrings, rootSlug, rootFromSlug, route, go, render, shelfNav, held, keepPlace, shuffle, pick, segmented, subnav, fadeEdges });
 })(window);

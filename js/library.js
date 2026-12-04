@@ -133,13 +133,15 @@
   const onlyPosition = pos => !pos ? {} : Object.assign({ onTurn: () => rerender() },
     FB.isUpright(settings.orientation) && !FB.sideways() ? { from: Math.max(0, pos.low - 1), to: Math.min(lastFret(), pos.high + 1) } : {});
   const kindOf = t => t.kind || FB.degreeKind(t.label);
+  // The color of a tone in the color key: its note color with Dot colors By note, else the color of its degree.
+  const swatchColor = t => FB.byNote(kindOf(t), t.pc) ? `var(--n${t.pc})` : `var(--${kindOf(t)})`;
   // The tones of a scale or chord as a row of equal tiles. The row is also the color key of the neck.
   function toneRow(tones, tile, label) {
     const n = tones.length;
     return h('div', { class: 'formula', role: label ? 'group' : null, 'aria-label': label, style: `--n:${n};--cols:${n <= 7 ? n : Math.ceil(n / 2)}` }, tones.map(tile));
   }
   const toneInside = t => [
-    h('i', { class: 'swatch' + (kindOf(t) === 'root' ? ' is-root' : ''), style: `background:var(--${kindOf(t)})` }),
+    h('i', { class: 'swatch' + (kindOf(t) === 'root' ? ' is-root' : ''), style: `background:${swatchColor(t)}` }),
     h('b', null, lib.labels === 'degrees' ? t.label : t.name), h('span', null, lib.labels === 'degrees' ? t.name : t.label)];
   // A two-octave keyboard from C, with the tones of the page from the root up. A key plays its note.
   // On a keyboard a semitone is the very next key, so the steps of a scale or chord are easy to see.
@@ -150,7 +152,7 @@
     const at = new Map(tones.map(t => { let k = base + t.semi; while (k > 23) k -= 12; return [k, t]; }));
     const key = (k, x, w, height, cls) => {
       const t = at.get(k);
-      const g = el('g', { class: `pkey ${cls}${t ? ' is-on fb-' + kindOf(t) : ''}`, role: 'button', tabindex: '0', 'aria-label': t ? `${t.name}, ${t.label}` : T.PC_PLAIN[k % 12] }, svg);
+      const g = el('g', { class: `pkey ${cls}${t ? ' is-on ' + FB.dotClass(kindOf(t), k) : ''}`, role: 'button', tabindex: '0', 'aria-label': t ? `${t.name}, ${t.label}` : T.PC_PLAIN[k % 12] }, svg);
       el('rect', { x, y: 1, width: w, height, rx: 3 }, g);
       if (t) {
         const text = lib.labels !== 'degrees' || t.kind ? t.name : t.label;
@@ -2486,7 +2488,7 @@
         else {
           // In the row the notes go up from the first one in the intervals mode, and from the lowest one in the other modes.
           const inRow = mode === 'intervals' ? pcs.slice().sort((a, b) => T.mod(a - first.midi) - T.mod(b - first.midi)) : pcs;
-          out.push(toneRow(inRow.map(toneOf), t => h('div', { class: 'tone is-still', title: t.long || null }, h('i', { class: 'swatch' + (kindOf(t) === 'root' ? ' is-root' : ''), style: `background:var(--${kindOf(t)})` }), h('b', null, mode === 'notes' || !t.label ? t.name : t.label), h('span', null, mode === 'notes' ? t.label || ' ' : t.label ? t.name : ' ')), 'The notes you chose'));
+          out.push(toneRow(inRow.map(toneOf), t => h('div', { class: 'tone is-still', title: t.long || null }, h('i', { class: 'swatch' + (kindOf(t) === 'root' ? ' is-root' : ''), style: `background:${swatchColor(t)}` }), h('b', null, mode === 'notes' || !t.label ? t.name : t.label), h('span', null, mode === 'notes' ? t.label || ' ' : t.label ? t.name : ' ')), 'The notes you chose'));
           if (pcs.length === 1) out.push(h('p', { class: 'muted named-note' }, 'One note. Tap one more for an interval, or two more for a chord.'),
             h('div', { class: 'found-list' }, row(notesView.link({ mode: 'one', note: T.PC_PLAIN[pcs[0]] }), `Every ${T.PC_PLAIN[pcs[0]]} on the neck`, null, 'Notes')));
           if (mode === 'intervals' && pcs.length > 1) {

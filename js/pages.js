@@ -175,12 +175,41 @@
       return { string, fret, kind: semi === 0 ? 'root' : semi === 3 || semi === 4 ? 'third' : semi === 7 ? 'fifth' : 'other', label: T.PC_PLAIN[T.mod(open[string] + fret)] };
     });
     GT.fretboard.render(preview, { from: 0, to: 7, tuning: open, capo: GT.capo(), leftHanded: settings.leftHanded, orientation: settings.orientation, markers: shape, label: 'Preview' });
+    // Dot colors: by degree or by note. The panel holds one color field for each color of the mode in use. A new
+    // color shows at once on every dot: the dots take their colors from the page, so the page is not drawn again.
+    const byNote = settings.dotColors === 'note', page = getComputedStyle(document.documentElement);
+    const now = name => page.getPropertyValue(name).trim().toLowerCase();
+    // A color field looks like a dot on the neck, with its name inside: a square for the root, a circle for the
+    // others. The color input lies on top of it, invisible, so a tap opens the color picker of the browser.
+    const pickColor = (name, text, dot, value, onPick) => {
+      const input = h('input', { type: 'color', value, 'aria-label': `Color of ${name}` });
+      input.addEventListener('input', () => { onPick(input.value); startColors.disabled = false; });
+      return h('label', { class: 'color-pick', title: name },
+        h('span', Object.assign({ class: 'color-dot', 'aria-hidden': 'true' }, dot), [].concat(text).map(t => h('span', null, t))), input);
+    };
+    const NOTE_LABELS = [['C'], ['C♯', 'D♭'], ['D'], ['D♯', 'E♭'], ['E'], ['F'], ['F♯', 'G♭'], ['G'], ['G♯', 'A♭'], ['A'], ['A♯', 'B♭'], ['B']];
+    const DEGREE_LABELS = [['root', 'the root', '1'], ['third', 'the 3rd', '3'], ['fifth', 'the 5th', '5'], ['seventh', 'the 7th', '7'], ['other', 'the other notes', '2 4 6']];
+    const own = byNote ? (settings.noteColors || []).some(Boolean) : Object.keys(settings.degreeColors || {}).length > 0;
+    const startColors = h('button', { type: 'button', class: 'btn', disabled: !own, onclick: () => set(byNote ? { noteColors: null } : { degreeColors: null }) }, 'Start colors');
+    const colorEdit = h('details', { class: 'drill-help color-edit', open: colorsOpen || null },
+      h('summary', null, byNote ? 'Change the note colors' : 'Change the degree colors'),
+      h('div', { class: 'color-picks' + (byNote ? ' is-notes' : ''), role: 'group', 'aria-label': byNote ? 'Note colors' : 'Degree colors' }, byNote
+        ? NOTE_LABELS.map((n, pc) => pickColor(n.join(' or '), n, { class: `color-dot fb-n${pc}${n.length > 1 ? ' is-two' : ''}` }, now(`--n${pc}`),
+          v => { const next = Array.from({ length: 12 }, (_, i) => (settings.noteColors || [])[i] || null); next[pc] = v; GT.saveSettings({ noteColors: next }); }))
+        : DEGREE_LABELS.map(([k, n, text]) => pickColor(n, text, { class: `color-dot fb-${k}${k === 'root' ? ' is-root' : ''}${text.length > 2 ? ' is-long' : ''}` }, now(`--${k}`),
+          v => GT.saveSettings({ degreeColors: Object.assign({}, settings.degreeColors, { [k]: v }) })))),
+      h('p', null, 'A color that you choose applies in the light and in the dark theme.'),
+      h('div', null, startColors));
+    colorEdit.addEventListener('toggle', () => { colorsOpen = colorEdit.open; });
     const block = (title, ...rows) => h('section', { class: 'lib-section' }, h('h2', null, title), h('div', { style: 'display:grid;gap:16px' }, rows));
     main.append(h('div', { class: 'settings' },
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Settings'), h('p', null, 'Saved in this browser. They apply to the library and to every drill.'))),
       block('Look',
         D.field('Theme', GT.segmented('Theme', [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], settings.theme, v => set({ theme: v }))),
-        h('p', { class: 'small muted' }, 'Automatic follows the light or dark setting of your device.')),
+        h('p', { class: 'small muted' }, 'Automatic follows the light or dark setting of your device.'),
+        D.field('Dot colors', GT.segmented('Dot colors', [['degree', 'By degree'], ['note', 'By note']], byNote ? 'note' : 'degree', v => set({ dotColors: v }))),
+        h('p', { class: 'small muted' }, 'The colors of the notes on a neck and on the piano. By degree: the color shows the root, the 3rd, the 5th, the 7th or another note of the chord or scale. By note: each of the 12 notes has its own color. In both, the root is a square.'),
+        colorEdit),
       block('Neck',
         D.field('Hand', GT.segmented('Hand', [[false, 'Right-handed'], [true, 'Left-handed']], settings.leftHanded, v => set({ leftHanded: v }))),
         D.field('Direction', GT.segmented('Direction', [['horizontal', 'Horizontal'], ['vertical', 'Vertical']], GT.fretboard.isUpright(settings.orientation) ? 'vertical' : 'horizontal', v => set({ orientation: v }))),
@@ -222,6 +251,8 @@
         h('a', { class: 'coffee', href: COFFEE, target: '_blank', rel: 'noopener' }, h('img', { src: 'css/bmc-button.png', alt: 'Buy me a coffee', width: 171, height: 48 })),
         h('p', { class: 'small faint site-version' }, h('a', { href: `${REPO}/releases/tag/v${GT.version}`, target: '_blank', rel: 'noopener', title: 'What changed in this version' }, `Version ${GT.version}`)))));
   }
+  // The color panel in Settings stays open when the page is drawn again after a change.
+  let colorsOpen = false;
   const REPO = 'https://github.com/ivnvxd/guitar-trainer';
   const COFFEE = 'https://www.buymeacoffee.com/ivnvxd';
   const COFFEE_TEXT = "The site is free and has no ads. If it helps your playing, I'd really appreciate a coffee.";

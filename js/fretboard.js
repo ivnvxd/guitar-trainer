@@ -228,8 +228,8 @@
         const pressable = o.onPress && (!o.pressMarkersOnly || m);
         if (!m && !pressable) continue;
         const p = xy(along(f), across(s));
-        const g = el('g', { class: `fb-pos${m ? ' fb-' + (m.kind || 'tone') : ''}${m && m.dim ? ' fb-dim' : ''}${m && m.small ? ' fb-small' : ''}`, transform: `translate(${p.x} ${p.y})` }, svg);
         const midi = o.tuning[s] + f;
+        const g = el('g', { class: `fb-pos${m ? ' ' + dotClass(m.kind, midi) : ''}${m && m.dim ? ' fb-dim' : ''}${m && m.small ? ' fb-small' : ''}`, transform: `translate(${p.x} ${p.y})` }, svg);
         // The place of a marked note, so that a sound can light it (see light).
         if (m) g.dataset.at = `${s}:${f}`;
         if (pressable) {
@@ -372,6 +372,18 @@
     return 'other';
   }
 
+  // Dot colors By note (Settings): a dot of a degree takes the color of its note in place of the color of its degree.
+  // core.js puts the 12 colors on the page. A dot that marks an answer, a target or a muted string keeps its color.
+  const BY_NOTE = ['root', 'third', 'fifth', 'seventh', 'other', 'tone'];
+  const byNote = (kind, pc) => !!GT.settings && GT.settings.dotColors === 'note' && BY_NOTE.includes(kind || 'tone') && Number.isInteger(pc);
+  // The color class of a dot for a MIDI number or a pitch class: fb-n0 (C) to fb-n11 (B) By note, else the class of
+  // its kind (fb-root, fb-correct ...). A class and not an inline style: Safari can ignore a custom property in the
+  // style attribute of an SVG element.
+  function dotClass(kind, midi) {
+    const pc = ((midi % 12) + 12) % 12;
+    return byNote(kind, pc) ? `fb-n${pc}` : `fb-${kind || 'tone'}`;
+  }
+
   // A note that sounds sends out a ring that spreads and fades: a copy of its dot, so the ring of a root is square.
   function pulse(g) {
     const dot = g && g.querySelector('.fb-dot');
@@ -405,5 +417,5 @@
     const each = A.spacing(mode, places.length, gap);
     light(scope, places.map((p, i) => ({ string: p.string, fret: p.fret, at: i * each })), mode === 'strum' ? 0.3 : Math.max(0.2, Math.min(0.4, each)));
   }
-  GT.fretboard = { render, degreeKind, ordinal, el, isUpright, sideways, light, sound, pulse };
+  GT.fretboard = { render, degreeKind, byNote, dotClass, ordinal, el, isUpright, sideways, light, sound, pulse };
 })(window);
