@@ -27,6 +27,8 @@
   // Each time signature keeps its own set of groups: a change puts the set away and takes the one of the new signature.
   const meterPick = (c, set) => D.field('Time signature', GT.segmented('Time signature', R.METERS.map(m => [m.id, m.id]), meterOf(c).id,
     v => set({ sig: v, set: (c.sets && c.sets[v]) || [METER[v].stages[0].id], sets: Object.assign({}, c.sets, { [meterOf(c).id]: c.set }) })));
+  // The harder form of a rhythm drill: the same bars at a higher tempo.
+  const faster = c => [90, 100].map(bpm => ({ id: 'tempo:' + bpm, kind: 'harder', name: `tempo ${bpm}`, done: c.tempo >= bpm, patch: { tempo: bpm } }));
   const tempoPick = (c, set) => D.field('Tempo', GT.segmented('Tempo', [[50, '50'], [60, '60'], [72, '72'], [90, '90'], [100, '100']], c.tempo, v => set({ tempo: v })));
   // The clicks before a bar: one bar of them, and two bars in 6/8, which has only two beats. The count-in of
   // Settings can switch them off where the bar is only heard.
@@ -53,6 +55,9 @@
     ],
     defaults: { auto: true, set: ['quarters'], tempo: 72, sig: '4/4' },
     stages: stageGroups,
+    noun: 'rhythms',
+    nameOf: stageName,
+    grow: faster,
     // The clock starts when the bar ends, so this is the time to choose.
     fastMs: 6000,
     pool: c => poolOf(c),
@@ -81,6 +86,7 @@
       return (R.beatsIn(q.sig) + countIn(q.sig)) * 60 / bpm;
     },
     check: (q, v) => v === q.item,
+    confused: (q, v) => v,
     feedback(q, v, correct, ui) {
       const bpm = ui.config.tempo;
       return {
@@ -94,7 +100,7 @@
     },
     stop() { A.stopRhythm(); },
     options(c, set) {
-      return h('div', { class: 'opts' }, meterPick(c, set), tempoPick(c, set), stagePick(c, set), D.autoRow(this, c, set, 'rhythms', stageName));
+      return h('div', { class: 'opts' }, meterPick(c, set), tempoPick(c, set), stagePick(c, set));
     }
   });
 
@@ -336,6 +342,9 @@
     ],
     defaults: { mode: 'read', auto: true, set: ['quarters'], tempo: 72, input: 'tap', sig: '4/4' },
     stages: stageGroups,
+    noun: 'rhythms',
+    nameOf: stageName,
+    grow: faster,
     statsKey: c => c.mode,
     // Keeping the pulse has no groups of rhythms: a good round there adds none.
     canUnlock: c => c.mode !== 'pulse',
@@ -447,7 +456,6 @@
         c.mode === 'pulse' ? null : meterPick(c, set),
         c.mode === 'pulse' ? null : tempoPick(c, set),
         c.mode === 'pulse' ? null : stagePick(c, set),
-        c.mode === 'pulse' ? null : D.autoRow(this, c, set, 'rhythms', stageName),
         D.field(c.input === 'play' ? 'Delay when you play' : 'Delay of this device', h('div', { class: 'row' },
           h('span', { class: 'stepper' }, h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': '10 ms less', onclick: () => { GT.saveSettings({ [key]: (settings[key] || 0) - 10 }); set({}); } }, '−'),
           h('output', null, delay === undefined ? 'not measured' : `${delay} ms`),

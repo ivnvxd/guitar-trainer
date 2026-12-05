@@ -62,6 +62,7 @@ The tests need Node.js.
 node tests/theory.test.js
 node tests/rhythm.test.js
 node tests/site.test.js
+node tests/progress.test.js
 node tests/player.test.js
 ```
 

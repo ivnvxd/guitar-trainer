@@ -24,6 +24,10 @@
   // The results of a note drill belong to the open strings in use: another tuning or a capo puts other notes on
   // the same places. The key is the pitches of the open strings. Standard tuning without a capo has no key, so
   // its results keep the name from before.
+  // Steps of the note drills. Sharps and flats are the harder form of the natural notes.
+  const allNotes = c => ({ id: 'all-notes', kind: 'harder', name: 'sharps and flats', done: !c.naturals, patch: { naturals: false } });
+  // One more string, from the low strings to the high ones.
+  const moreStrings = c => allStrings().map(s => ({ id: 'string:' + s, kind: 'more', name: `the ${ord(s)} string`, done: c.strings.includes(s), patch: { strings: c.strings.concat(s).sort((a, b) => a - b) } }));
   const tuningKey = () => { const t = GT.openStrings(), usual = GT.standard(); return t.every((m, s) => m === usual[s]) ? '' : t.join('-'); };
 
   // ---------- name the note ----------
@@ -38,6 +42,10 @@
       'Anchors help: fret 5 and fret 7 of each string, the octave shapes, and fret 12.'
     ],
     defaults: { strings: [0, 1], frets: '0-12', naturals: true },
+    noun: 'strings',
+    // A string at a time, then sharps and flats, then the frets above 12. The step to more frets is for the usual
+    // range only: a range you chose yourself stays.
+    grow: c => moreStrings(c).concat(allNotes(c), { id: 'frets:15', kind: 'harder', name: `frets ${span(0, 15)}`, done: c.frets !== '0-12', patch: { frets: '0-15' } }),
     statsKey: tuningKey,
     fastMs: 2500,
     autoPlay: false,
@@ -99,6 +107,9 @@
       'Try one note around the cycle of fourths: C, F, B♭, E♭ and so on.'
     ],
     defaults: () => ({ frets: 12, naturals: false, strings: allStrings() }),
+    // A new user starts with the natural notes.
+    start: () => ({ naturals: true }),
+    grow: c => [allNotes(c), { id: 'frets:15', kind: 'harder', name: `frets ${span(0, 15)}`, done: c.frets !== 12, patch: { frets: 15 } }],
     statsKey: tuningKey,
     fastMs: 14000,
     autoPlay: false,
@@ -185,6 +196,8 @@ D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: G
         : 'Landmarks: the bottom line E is the D string at fret 2, the top line F is the high e string at fret 1, and the middle line B is the open B string.'
     ],
     defaults: () => ({ frets: 4, naturals: true, strings: allStrings() }),
+    noun: 'frets',
+    grow: c => [7, 12].map(n => ({ id: 'frets:' + n, kind: 'more', name: `frets ${span(0, n)}`, done: c.frets >= n, patch: { frets: n } })).concat(allNotes(c)),
     statsKey: tuningKey,
     fastMs: 4000,
     autoPlay: false,
@@ -304,6 +317,7 @@ D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: G
       `Use a quiet room and hold the phone near the ${GT.instrument}. With a ${GT.instrument} plugged into a sound card, choose the card in the Input list, which shows after Start listening when the device has more than one input. The page plays no sound while it listens, and it asks for the microphone at the first question.`
     ],
     defaults: () => ({ mode: 'any', frets: 12, naturals: true, strings: allStrings() }),
+    grow: c => [allNotes(c)],
     statsKey: c => [c.mode, tuningKey()].filter(Boolean).join(':'),
     fastMs: c => c.mode === 'octaves' ? 15000 : c.mode === 'staff' ? 5000 : c.mode === 'string' ? 4500 : 3500,
     autoPlay: false,
@@ -448,6 +462,10 @@ D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: G
       'Start with the triad tones, then the sevenths, then the scale. The root moves every question.'
     ],
     defaults: { set: ['3', '5', '8'], strings: [0, 1, 2, 3] },
+    // The triad tones, the minor third, the sevenths, the rest of the major scale, then the notes outside it.
+    stages: [['3', '5', '8'], ['♭3'], ['♭7', '7'], ['2', '4', '6'], ['♭2', '♭5', '♭6']],
+    noun: 'degrees',
+    unlockText: added => `New degrees added: ${added.join(', ')}.`,
     fastMs: 3000,
     autoPlay: false,
     pool: c => c.set,
@@ -473,6 +491,11 @@ D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: G
     check: (q, v) => {
       const [s, f] = String(v).split(':').map(Number);
       return T.mod(GT.openStrings()[s] + f - q.root) === T.mod(q.semi) && !(s === q.string && f === q.fret);
+    },
+    // The degree of the note you tapped, from the same root.
+    confused(q, v) {
+      const [s, f] = String(v).split(':').map(Number), semi = T.mod(GT.openStrings()[s] + f - q.root);
+      return semi === 0 ? '8' : DEGREES.find(l => l !== '8' && T.parseDegree(l).semi === semi) || null;
     },
     feedback(q, v, correct, ui) {
       const t = GT.openStrings(), rootName = T.PC_PLAIN[T.mod(q.root)];
@@ -514,6 +537,13 @@ D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: G
       'In a tuning with a dropped or an open string, some inversions have no shape within four frets on a string set. The drill leaves those out.'
     ],
     defaults: { qualities: ['major', 'minor'], sets: ['123', '234'], inversions: [0, 1, 2] },
+    // A new user starts with root position. More: the lower string sets. Harder: the inversions, then the
+    // diminished and augmented triads.
+    start: () => ({ inversions: [0] }),
+    noun: 'string sets',
+    grow: c => T.triadSets(GT.tuning()).map(s => ({ id: 'set:' + s.id, kind: 'more', name: `strings ${s.id.split('').reverse().join('–')}`, done: c.sets.includes(s.id), patch: { sets: c.sets.concat(s.id) } }))
+      .concat([1, 2].map(i => ({ id: 'inv:' + i, kind: 'harder', name: T.INVERSIONS[i].toLowerCase(), done: c.inversions.includes(i), patch: { inversions: c.inversions.concat(i).sort() } })),
+        [['dim', 'diminished triads'], ['aug', 'augmented triads']].map(([q, name]) => ({ id: 'q:' + q, kind: 'harder', name, done: c.qualities.includes(q), patch: { qualities: c.qualities.concat(q) } }))),
     fastMs: 6000,
     autoPlay: false,
     pool(c) { return c.qualities.flatMap(q => c.inversions.flatMap(i => c.sets.map(s => `${q}:${i}:${s}`))).filter(item => triadRoots(item).length); },
@@ -613,6 +643,7 @@ D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: G
       'Use CAGED as a map of the neck: each shape joins the next one, and the five cover the whole neck. This drill uses standard tuning without a capo.'
     ],
     defaults: { mode: 'name', quality: 'major' },
+    grow: c => [{ id: 'minor', kind: 'harder', name: 'minor chords', done: c.quality === 'minor', patch: { quality: 'minor' } }],
     fastMs: 3500,
     autoPlay: false,
     statsKey: c => `${c.mode}:${c.quality}`,
@@ -664,6 +695,7 @@ D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: G
     },
     onKey(e, q) { if (q && q.mode === 'roots') { const i = D.KEYS.indexOf(e.key); if (i >= 0 && i < 5) { e.preventDefault(); q.toggle(['C', 'A', 'G', 'E', 'D'][i]); } } },
     check: (q, v) => q.mode === 'name' ? v === q.letter : v === q.expected.slice().sort().join(','),
+    confused: (q, v) => q.mode === 'name' ? v : null,
     feedback(q, v, correct, ui) {
       if (q.mode === 'name') {
         const strings = andList(rootStrings(q.quality, q.letter).map(s => ord6(s)));

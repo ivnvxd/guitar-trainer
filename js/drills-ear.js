@@ -12,6 +12,7 @@
 
   // ---------- intervals ----------
   const INTERVAL_STAGES = [[7, 4, 12, 5], [3, 2, 1], [9, 8, 6], [10, 11]];
+  const DIRECTIONS = ['up', 'down', 'harmonic', 'mixed'];
   const intervalLabel = semi => semi === 12 ? '8' : semi === 6 ? '♭5' : T.intervalBySemi(semi).label;
   // Spell both notes from the lower one, so a minor 3rd always looks like a third.
   function intervalNames(q) {
@@ -99,6 +100,14 @@
     ],
     defaults: { mode: 'identify', direction: 'up', root: 'each', auto: true, set: [7, 4, 12, 5] },
     stages: INTERVAL_STAGES,
+    noun: 'intervals',
+    nameOf: s => T.intervalBySemi(s).short,
+    // The harder forms, in the order of the research notes: up first, then down, then both notes at once, then all three.
+    grow(c) {
+      const at = DIRECTIONS.indexOf(c.direction);
+      return [['down', 'intervals downward'], ['harmonic', 'both notes together'], ['mixed', 'up, down and together in one session']]
+        .map(([dir, name], i) => ({ id: 'dir:' + dir, kind: 'harder', name, done: at > i, patch: { direction: dir } }));
+    },
     // Singing and playing take longer than naming. Self-graded singing has no speed limit.
     fastMs: c => ({ identify: 3000, sing: 60000, guitar: 7000 })[c.mode] || 3000,
     statsKey: c => c.mode,
@@ -237,18 +246,17 @@
       return {
         title: correct ? iv.name : `It was ${an(iv.name.toLowerCase())}`,
         sub: correct ? null : `You chose ${T.intervalBySemi(Number(v)).name.toLowerCase()}. Hear yours, then the right one.`,
-        text, visual, actions,
-        // A mixed-up pair comes back sooner: the interval you chose is asked again soon as well.
-        requeue: correct ? [] : [`${v}:${q.dir}`]
+        text, visual, actions
       };
     },
+    // The interval you chose in place of the right one: the runner asks it again soon and keeps the pair.
+    confused: (q, v) => q.mode === 'identify' ? `${v}:${q.dir}` : null,
     options(c, set) {
       return h('div', { class: 'opts' },
         D.field('Mode', GT.segmented('Mode', [['identify', 'Name it'], ['sing', 'Sing it'], ['guitar', 'On the neck']], c.mode, v => set({ mode: v }))),
         D.field('Direction', GT.segmented('Direction', [['up', 'Up'], ['down', 'Down'], ['harmonic', 'Together'], ['mixed', 'Mixed']], c.direction, v => set({ direction: v }))),
         D.field('First note', GT.segmented('First note', [['each', 'Changes'], ['same', 'Stays']], c.root === 'same' ? 'same' : 'each', v => set({ root: v }))),
-        D.pickset('Intervals', T.INTERVALS.map(i => ({ value: i.semi, main: i.short, sub: i.name })), c.set, v => set({ set: v })),
-        D.autoRow(this, c, set, 'intervals', s => T.intervalBySemi(s).short));
+        D.pickset('Intervals', T.INTERVALS.map(i => ({ value: i.semi, main: i.short, sub: i.name })), c.set, v => set({ set: v })));
     }
   });
 
@@ -276,6 +284,7 @@
     ],
     defaults: { auto: true, set: ['1', '3', '5'], keyChange: 'each' },
     stages: DEGREE_STAGES,
+    noun: 'degrees',
     fastMs: 3500,
     labels(c) {
       return c.set.slice().sort((a, b) => T.parseDegree(a).semi - T.parseDegree(b).semi);
@@ -304,6 +313,7 @@
       return len + 0.35;
     },
     check: (q, v) => v === q.label,
+    confused: (q, v) => v,
     feedback(q, v, correct) {
       const noteName = T.spell(KEY_NAMES[q.keyPc], q.label);
       const resolve = () => RESOLVE[q.label].forEach((s, i) => A.note(q.tonic + s, i * 0.42, i === RESOLVE[q.label].length - 1 ? 1.2 : 0.4));
@@ -317,8 +327,7 @@
     options(c, set) {
       return h('div', { class: 'opts' },
         D.field('New key', GT.segmented('New key', [['each', 'Every question'], ['ten', 'Every 10 questions']], c.keyChange, v => set({ keyChange: v }))),
-        D.pickset('Degrees', Object.keys(SOLFEGE).sort((a, b) => T.parseDegree(a).semi - T.parseDegree(b).semi).map(l => ({ value: l, main: l, sub: SOLFEGE[l] })), c.set, v => set({ set: v })),
-        D.autoRow(this, c, set, 'degrees'));
+        D.pickset('Degrees', Object.keys(SOLFEGE).sort((a, b) => T.parseDegree(a).semi - T.parseDegree(b).semi).map(l => ({ value: l, main: l, sub: SOLFEGE[l] })), c.set, v => set({ set: v })));
     }
   });
 
@@ -336,6 +345,9 @@
     ],
     defaults: { auto: true, set: ['major', 'minor'], inversions: false },
     stages: CHORD_STAGES,
+    noun: 'chords',
+    nameOf: id => T.chordById(id).name.toLowerCase(),
+    grow: c => [{ id: 'inversions', kind: 'harder', name: 'inverted triads', done: !!c.inversions, patch: { inversions: true } }],
     fastMs: 3500,
     statsKey: c => c.inversions ? 'inv' : 'root',
     ids(c) { return CHORD_STAGES.flat().filter(id => c.set.includes(id)); },
@@ -362,6 +374,7 @@
     // A slow strum from the low note up, as the chords of the Library: in one block of sound the notes merge.
     play(q) { if (q) A.notes(q.midis, 'strum', 0, 1.8); return 0.25; },
     check: (q, v) => v === q.id,
+    confused: (q, v) => v,
     feedback(q, v, correct) {
       const c = T.chordById(q.id);
       const rootName = name(q.rootMidi);
@@ -379,8 +392,7 @@
     options(c, set) {
       return h('div', { class: 'opts' },
         h('label', { class: 'row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: c.inversions, onchange: e => set({ inversions: e.target.checked }) }), 'Invert triads'),
-        D.pickset('Chords', CHORD_STAGES.flat().map(id => ({ value: id, main: T.chordById(id).name, sub: T.chordById(id).tones })), c.set, v => set({ set: v })),
-        D.autoRow(this, c, set, 'chords', id => T.chordById(id).name.toLowerCase()));
+        D.pickset('Chords', CHORD_STAGES.flat().map(id => ({ value: id, main: T.chordById(id).name, sub: T.chordById(id).tones })), c.set, v => set({ set: v })));
     }
   });
 
@@ -401,6 +413,8 @@
     ],
     defaults: { auto: true, set: ['major', 'minor'] },
     stages: SCALE_STAGES,
+    noun: 'scales',
+    nameOf: id => scaleName(id).toLowerCase(),
     fastMs: 6000,
     ids(c) { return SCALE_STAGES.flat().filter(id => c.set.includes(id)); },
     pool(c) { return this.ids(c); },
@@ -417,6 +431,7 @@
     // The clock starts when the scale has reached its top.
     play(q) { if (!q) return 0; A.notes(q.midis, 'up', 0.26, 0.4); return (q.midis.length + 1) / 2 * 0.26; },
     check: (q, v) => v === q.id,
+    confused: (q, v) => v,
     feedback(q, v, correct) {
       const sc = T.scaleById(q.id), rootName = name(q.rootMidi);
       return {
@@ -431,8 +446,7 @@
     },
     options(c, set) {
       return h('div', { class: 'opts' },
-        D.pickset('Scales', SCALE_STAGES.flat().map(id => ({ value: id, main: scaleName(id), sub: T.scaleById(id).tones })), c.set, v => set({ set: v })),
-        D.autoRow(this, c, set, 'scales', id => scaleName(id).toLowerCase()));
+        D.pickset('Scales', SCALE_STAGES.flat().map(id => ({ value: id, main: scaleName(id), sub: T.scaleById(id).tones })), c.set, v => set({ set: v })));
     }
   });
 
@@ -472,6 +486,9 @@
     ],
     defaults: { auto: true, set: ['I', 'IV', 'V'], key: 'major', count: 4 },
     stages: NUMERAL_STAGES,
+    noun: 'chords',
+    nameOf: (n, c) => numeralIn(n, c),
+    grow: c => [{ id: 'minor', kind: 'harder', name: 'minor keys', done: c.key === 'minor', patch: { key: 'minor' } }],
     fastMs: 12000,
     advanceMs: 1600,
     numerals(c) { return MAJOR_NUMERALS.filter(n => c.set.includes(n)).map(n => numeralIn(n, c)); },
@@ -519,6 +536,7 @@
     },
     play(q) { if (!q) return 0; return A.chordSequence(q.chords, 96, 2); },
     check: (q, v) => v === q.numerals.join('-'),
+    confused: (q, v) => v,
     feedback(q, v, correct, ui) {
       const inKey = T.diatonic(keyName(q.keyPc, q.mode), q.mode);
       const chordNames = q.numerals.map(n => inKey[NUMERAL_DEGREE[n]].name);
@@ -535,8 +553,7 @@
       return h('div', { class: 'opts' },
         D.field('Key', GT.segmented('Key', [['major', 'Major'], ['minor', 'Minor']], c.key === 'minor' ? 'minor' : 'major', v => set({ key: v }))),
         D.field('Length', GT.segmented('Length', [[3, '3 chords'], [4, '4 chords']], c.count === 3 ? 3 : 4, v => set({ count: v }))),
-        D.pickset('Chords', MAJOR_NUMERALS.map(n => ({ value: n, main: numeralIn(n, c) })), c.set, v => set({ set: v.includes('I') ? v : ['I'].concat(v) }), 2),
-        D.autoRow(this, c, set, 'chords', n => numeralIn(n, c)));
+        D.pickset('Chords', MAJOR_NUMERALS.map(n => ({ value: n, main: numeralIn(n, c) })), c.set, v => set({ set: v.includes('I') ? v : ['I'].concat(v) }), 2));
     }
   });
 })(window);

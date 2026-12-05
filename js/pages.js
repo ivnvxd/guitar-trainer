@@ -48,7 +48,26 @@
         rows.length ? h('div', { style: 'overflow-x:auto' }, h('table', { class: 'table table-stack' }, h('thead', null, h('tr', null, ['Drill', 'Answers', 'Right', 'Typical time', 'Solid'].map(t => h('th', null, t)))), h('tbody', null, rows))) : null,
         rows.length ? h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Solid: answered right and fast at least three times in a row. Counts are for the current options of each drill.') : null,
         unused.length ? h('p', { class: 'small', style: 'margin-top:10px' }, h('span', { class: 'muted' }, 'Not started: '), unused.map(({ d }, i) => [i ? ', ' : '', h('a', { href: '#/train/' + d.id }, d.title)])) : null),
-      ...[timingTable(last14[0].key), intervalTable(), noteMap(), backup()].filter(Boolean));
+      ...[weakSpots(used), timingTable(last14[0].key), intervalTable(), noteMap(), backup()].filter(Boolean));
+  }
+  // For each drill you use: its weakest items and the pairs you mix up, with a short round on them.
+  function weakSpots(used) {
+    const blocks = used.map(({ d }) => {
+      const config = D.loadConfig(d), id = D.statsId(d, config), pool = d.pool(config);
+      const name = item => d.itemName ? d.itemName(item, config) : item;
+      const weak = P.weakest(id, pool), pairs = P.pairs(id, pool).slice(0, 3);
+      if (!weak.length && !pairs.length) return null;
+      const items = [...new Set(weak.concat(pairs.flatMap(p => [p.item, p.chosen])))];
+      return h('div', { class: 'weak' },
+        h('h3', null, h('a', { href: '#/train/' + d.id }, d.title)),
+        weak.length ? h('div', { class: 'chips' }, weak.map(item => h('span', { class: 'chip' }, name(item)))) : null,
+        pairs.length ? h('p', { class: 'small' }, h('span', { class: 'muted' }, 'You mix up: '), pairs.map((p, i) => [i ? ', ' : '', `${name(p.chosen)} for ${name(p.item)}`])) : null,
+        h('button', { type: 'button', class: 'btn', onclick: () => { D.ask = { drill: d.id, items }; GT.go('train/' + d.id); } }, items.length === 1 ? 'Practice it' : `Practice these ${items.length}`));
+    }).filter(Boolean);
+    if (!used.length) return null;
+    return h('section', { class: 'lib-section' }, h('h2', null, 'Weak spots'),
+      h('p', null, blocks.length ? 'The items of each drill that you miss or answer slowly, the weakest first. An item that you did not practice for some days counts as weaker.' : 'Nothing is weak in the drills that you use. An item comes here when you miss it, answer it slowly, or leave it for some days.'),
+      blocks.length ? h('div', { class: 'weak-list' }, blocks) : null);
   }
   // How early or late your taps and your played notes were in the drill Tap in time, by their place in the beat.
   function timingTable(since) {
@@ -120,6 +139,13 @@
       for (const d of D.list) for (const key of new Set(T.INSTRUMENTS[GT.instrument].counts.map(n => 'config.' + T.progressId(d.id, GT.instrument, n)))) {
         const config = d.stages && store.get(key);
         if (config && config.auto !== false) store.set(key, Object.assign(config, { set: D.defaultsOf(d).set }));
+      }
+      // The other options that the steps of a drill changed go back to their start values too, for each kind of
+      // step that is on. This is for the string count in use: the start values of a neck drill belong to it.
+      for (const d of D.list) {
+        const config = D.loadConfig(d), begin = Object.assign({}, D.defaultsOf(d), d.start ? d.start() : {}), back = {};
+        for (const s of P.ladder(d, config)) if (s.kind === 'more' ? config.auto : config.harder) for (const k of Object.keys(s.patch)) back[k] = begin[k];
+        if (Object.keys(back).length) store.set('config.' + GT.progressId(d.id), Object.assign(config, back, { skip: [] }));
       }
       status.textContent = 'Progress deleted.';
       setTimeout(() => GT.render(), 600);

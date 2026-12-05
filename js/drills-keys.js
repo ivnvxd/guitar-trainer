@@ -24,6 +24,11 @@
   const keyChoices = list => list.map(k => ({ value: T.pcOf(k), main: k }));
   const COUNT_CHOICES = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map(n => ({ value: n, main: n === 0 ? '0' : `${Math.abs(n)}${n > 0 ? '♯' : '♭'}` }));
 
+  // The keys in three groups, by the number of sharps or flats: up to 2, then 3 or 4, then 5 or 6. A new user starts
+  // with the first group, and the "more" steps of the key drills add the others.
+  const KEY_GROUPS = [[0, 2], [3, 4], [5, 6]].map(([lo, hi]) => MAJORS.filter(k => Math.abs(entryOf(k).count) >= lo && Math.abs(entryOf(k).count) <= hi));
+  const moreKeys = c => KEY_GROUPS.slice(1).map((group, i) => ({ id: 'keys:' + i, kind: 'more', name: `the keys with ${i ? '5 or 6' : '3 or 4'} sharps or flats`, done: group.every(k => c.keys.includes(k)), patch: { keys: c.keys.concat(group.filter(k => !c.keys.includes(k))) } }));
+
   // ---------- key facts ----------
   const FACTS = {
     V: { name: 'V of a key', ask: k => `What is V of ${k} major?`, answer: k => neighbor(k, 1), choices: () => keyChoices(MAJORS), explain: (k, a) => `${a} is one step clockwise from ${k}.` },
@@ -44,6 +49,9 @@
       'The Library has the circle under Keys.'
     ],
     defaults: { types: ['V', 'IV', 'rel', 'sig', 'from'], keys: MAJORS.slice() },
+    start: () => ({ types: ['V', 'IV', 'sig'], keys: KEY_GROUPS[0].slice() }),
+    noun: 'keys',
+    grow: c => moreKeys(c).concat([['rel', 'the relative minor'], ['from', 'the key from its signature']].map(([t, name]) => ({ id: 'q:' + t, kind: 'harder', name, done: c.types.includes(t), patch: { types: c.types.concat(t) } }))),
     fastMs: 3500,
     autoPlay: false,
     pool: c => c.types.flatMap(t => MAJORS.filter(k => c.keys.includes(k)).map(k => `${t}:${k}`)),
@@ -79,6 +87,10 @@
       'In major keys: I, IV and V are major. ii, iii and vi are minor. vii° is diminished. Minor keys are off by default. Turn them on in Options. You can also choose the keys there: a key brings its relative minor.'
     ],
     defaults: { modes: ['major'], degrees: [1, 2, 3, 4, 5, 6, 7], keys: MAJORS.slice() },
+    start: () => ({ degrees: [1, 4, 5], keys: KEY_GROUPS[0].slice() }),
+    noun: 'chords and keys',
+    grow: c => [[[6, 2], 'vi and ii'], [[3, 7], 'iii and vii°']].map(([ds, name]) => ({ id: 'deg:' + ds.join(','), kind: 'more', name, done: ds.every(n => c.degrees.includes(n)), patch: { degrees: c.degrees.concat(ds.filter(n => !c.degrees.includes(n))).sort() } }))
+      .concat(moreKeys(c), { id: 'minor', kind: 'harder', name: 'minor keys', done: c.modes.includes('minor'), patch: { modes: c.modes.concat('minor') } }),
     fastMs: 3500,
     autoPlay: false,
     // A chosen key brings its relative minor: C brings A minor.
@@ -99,6 +111,8 @@
       ui.choices(names.map((n, pc) => ({ value: pc, main: n })));
     },
     check: (q, v) => Number(v) === q.chord.pc,
+    // The chord of the key that has the root you chose.
+    confused(q, v) { const i = T.diatonic(q.key, q.mode).findIndex(c => c.pc === Number(v)); return i < 0 ? null : `${q.mode}:${q.key}:${i + 1}`; },
     feedback(q) {
       const midis = q.chord.chord.toneList.map(t => 48 + T.mod(q.chord.pc - 48) + t.semi);
       A.notes(midis, 'strum');
@@ -125,6 +139,9 @@
       'This is the Nashville number system: the same numbers work in any key, so you can move a song to another key on the spot.'
     ],
     defaults: { keys: MAJORS.slice() },
+    start: () => ({ keys: KEY_GROUPS[0].slice() }),
+    noun: 'keys',
+    grow: moreKeys,
     fastMs: 9000,
     autoPlay: false,
     pool: c => c.keys,

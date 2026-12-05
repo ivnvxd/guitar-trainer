@@ -145,7 +145,7 @@
   const defaultsOf = d => typeof d.defaults === 'function' ? d.defaults() : d.defaults;
   // The groups of a drill, in the order they join. A drill can give a function of its options, for example other
   // groups for each time signature.
-  const stagesOf = (d, config) => typeof d.stages === 'function' ? d.stages(config) : d.stages;
+  const stagesOf = P.stagesOf;
   function loadConfig(d) {
     const saved = store.get('config.' + GT.progressId(d.id), {});
     const config = Object.assign({}, defaultsOf(d), saved);
@@ -155,15 +155,18 @@
       config.grows = true;
       if (stage || Object.keys(saved).length) saveConfig(d, config);
     }
-    return config;
-  }
-  // The items the automatic mode adds next: what is missing from the first group that is not complete.
-  function nextGroup(d, config) {
-    for (const group of stagesOf(d, config) || []) {
-      const missing = group.filter(item => !config.set.includes(item));
-      if (missing.length) return missing;
+    // The two switches of a drill, decided once. A drill you did not start begins small (its start values) and
+    // grows: "more" and "harder" are on. A drill you started keeps your options, and the new switches are off:
+    // its "harder", and its "more" where the drill had no automatic mode before.
+    if (config.grow === undefined) {
+      const base = 'stats.' + GT.progressId(d.id);
+      const started = Object.keys(saved).length > 0 || store.keys().some(k => k === base || k.startsWith(base + ':'));
+      if (started) Object.assign(config, { harder: false }, d.stages && config.auto !== undefined ? {} : { auto: false });
+      else Object.assign(config, d.start ? d.start() : {}, { auto: true, harder: true });
+      Object.assign(config, { grow: 1, skip: [] });
+      saveConfig(d, config);
     }
-    return [];
+    return config;
   }
   function saveConfig(d, config) { store.set('config.' + GT.progressId(d.id), config); }
   // The neck drills keep their data for each string count: GT.progressId puts the count into the name.
@@ -171,12 +174,15 @@
   // name is the plain data of the drill.
   const statsId = (d, config) => { const key = d.statsKey ? d.statsKey(config) : ''; return GT.progressId(key ? `${d.id}:${key}` : d.id); };
 
+  const GROW_HELP = 'Options has the switches for what the site adds by itself. With a switch on, the next step comes when about 85 percent of your recent answers are right. The line under the switches names the next step and how far it is. "Add now" takes the step at once, and "Skip" leaves it out. The first questions of a visit are the items that you missed last time, and "Skip" on that line gives the normal mix.';
+
   // ---------- runner ----------
   function run(main, d) {
     A.setCalm(d.track === 'ear');
     const config = loadConfig(d);
     // only: the items of a review round, after "Practice the missed ones". length: its number of questions.
-    const session = { count: 0, correct: 0, streak: 0, times: [], missed: {}, requeue: [], last: null, q: null, answered: false, started: 0, done: false, only: null, length: 0, backTo: null };
+    // first: the items you missed at your last visit, asked before the normal mix. repair: how many they were.
+    const session = { count: 0, correct: 0, streak: 0, times: [], missed: {}, requeue: [], first: [], repair: 0, last: null, q: null, answered: false, started: 0, done: false, only: null, length: 0, backTo: null };
     let advanceTimer = null;
     // The values of the answer buttons, in their order: a number stays a number and a text stays a text.
     let tileValues = [];
@@ -246,6 +252,9 @@
     };
     const title = h('h2', { id: 'q-title' });
     const sub = h('p', { class: 'sub' });
+    // The start of a visit: the line that says the first questions are your last misses, with a way out.
+    const repairLine = h('p', { class: 'repair-line', hidden: true });
+    const skipRepair = () => { const open = session.fromRepair && !session.answered; session.first = []; session.repair = 0; session.fromRepair = false; repairLine.hidden = true; if (open) next(); };
     const promptActions = h('div', { class: 'prompt-actions' });
     const board = h('div', { class: 'prompt-board' });
     const answers = h('div', { class: 'answers', role: 'group', 'aria-labelledby': 'q-title' });
@@ -313,9 +322,15 @@
     function pool() { const all = d.pool(config); return session.only ? all.filter(item => session.only.includes(item)) : all; }
     const sessionLength = () => session.only ? session.length : timed() ? 0 : config.length || 0;
     function nextItem() {
+      session.fromRepair = false;
+      while (session.first.length) { const item = session.first.shift(); if (pool().includes(item)) { session.fromRepair = true; return item; } }
       const due = session.requeue.findIndex(r => r.at <= session.count);
       if (due >= 0) { const [r] = session.requeue.splice(due, 1); if (pool().includes(r.item)) return r.item; }
-      return P.choose(statsId(d, config), pool(), session.last);
+      const id = statsId(d, config), item = P.choose(id, pool(), session.last);
+      // An item of a pair that you mix up: the other one comes right after it, most of the time.
+      const mate = item === null ? null : P.partner(id, item, pool());
+      if (mate !== null && !session.requeue.some(r => r.item === mate) && Math.random() < 0.7) session.requeue.push({ item: mate, at: session.count + 1 + Math.floor(Math.random() * 2) });
+      return item;
     }
     function next() {
       spent();
@@ -328,6 +343,8 @@
       if (item === null) { stage.replaceChildren(h('p', null, 'Choose at least one item in Options.')); return; }
       session.q = d.make(item, config, session);
       session.q.item = item;
+      repairLine.hidden = !session.fromRepair;
+      if (session.fromRepair) repairLine.replaceChildren(`First: ${session.repair} ${session.repair === 1 ? 'item' : 'items'} that you missed last time`, h('button', { type: 'button', class: 'btn btn-text', onclick: skipRepair }, 'Skip'));
       session.answered = false;
       session.last = item;
       feedback.className = 'feedback';
@@ -372,7 +389,10 @@
       // After help such as Hear all, a right answer still counts, but as slow: it is not learned yet.
       const ms = Math.max(0, performance.now() - session.started, q.assisted ? fast * 2 : 0);
       const id = statsId(d, config);
-      P.record(id, q.item, correct, ms, fast);
+      // The item that the wrong answer stands for, when the drill can name it and it is in the set.
+      const other = !correct && d.confused ? d.confused(q, value, config) : null;
+      const chosen = other === null || other === undefined ? null : pool().find(p => String(p) === String(other) && p !== q.item);
+      const kept = P.record(id, q.item, correct, ms, fast, chosen);
       session.count++;
       if (timed() && !ends) startClock();
       if (correct) { session.correct++; session.streak++; if (!q.assisted) session.times.push(ms); }
@@ -391,10 +411,12 @@
       let fb = {};
       try { fb = d.feedback(q, value, correct, ui) || {}; } catch (e) { console.error(e); }
       // A mixed-up item, such as the interval you chose instead, comes back sooner too.
-      for (const item of fb.requeue || []) if (item !== q.item && pool().includes(item)) session.requeue.push({ item, at: session.count + 2 + Math.floor(Math.random() * 3) });
+      if (chosen !== undefined && chosen !== null) session.requeue.push({ item: chosen, at: session.count + 2 + Math.floor(Math.random() * 3) });
+      const nameOf = item => d.itemName ? d.itemName(item, config) : item;
+      const mixLine = chosen !== undefined && chosen !== null && P.mixedUp(kept, chosen) ? `You often choose ${nameOf(chosen)} when the answer is ${nameOf(q.item)}. The two come together for a while.` : null;
       let unlocked = null;
-      // New items join after a right answer, not after a miss.
-      if (d.stages && config.auto && correct && (!d.canUnlock || d.canUnlock(config))) unlocked = maybeUnlock(d, config);
+      // The next step of the drill comes after a right answer, not after a miss.
+      if (correct) unlocked = maybeGrow();
       // Go on by itself after a right answer, once the feedback sound has finished. A picture gets more time.
       const wait = Math.max(d.advanceMs || 1100, (fb.hold || 0) * 1000 + 400, fb.visual ? 2600 : 0);
       const auto = correct && settings.autoAdvance !== false && d.autoAdvance !== false && !unlocked;
@@ -416,6 +438,7 @@
         h('div', { class: 'actions' }, (fb.actions || []).map(([label, fn]) => h('button', { type: 'button', class: 'btn', onclick: () => { stay(); fn(); } }, label)),
           h('button', { type: 'button', class: 'btn btn-primary', onclick: next }, 'Next', h('span', { class: 'kbd' }, 'Space'))),
         fb.text ? h('p', { class: 'result-text' }, fb.text) : null,
+        mixLine ? h('p', { class: 'result-text result-mix' }, mixLine) : null,
         unlocked ? h('p', { class: 'result-new' }, icon('plus'), unlocked) : null,
         fb.visual ? h('div', { class: 'result-visual' }, fb.visual) : null,
         timerBar].filter(Boolean));
@@ -458,14 +481,45 @@
       keysLine.replaceChildren('Keys: ', ...((!answers.hidden || d.onKey) ? [kbd('1'), '–', kbd('9'), ' answer, '] : []),
         kbd('Space'), d.play ? ' replay or next' : ' next', ...(d.play ? [', ', kbd('R'), ' replay'] : []), '.');
     }
-    // The automatic mode: when your set is solid, the next group joins it, whatever set you started with.
-    function maybeUnlock(def, cfg) {
-      const added = nextGroup(def, cfg);
-      if (!added.length || !P.ready(statsId(def, cfg), def.pool(cfg))) return null;
-      cfg.set = cfg.set.concat(added);
-      saveConfig(def, cfg);
+    // A step of the drill: its options change, and the result names what is new.
+    function take(step) {
+      Object.assign(config, step.patch);
+      saveConfig(d, config);
       buildSettings();
-      return def.unlockText ? def.unlockText(added, cfg) : 'New items added.';
+      return step.text || `New: ${step.name}.`;
+    }
+    // When what you practice is solid, the drill takes its next step, whatever options you started with.
+    function maybeGrow() {
+      const step = P.nextStep(d, config);
+      return step && P.ready(statsId(d, config), d.pool(config)) ? take(step) : null;
+    }
+    // The next step and how far it is, in words. Null when the drill has no step that is on.
+    function nextLine() {
+      const step = P.nextStep(d, config);
+      if (!step) return null;
+      const t = P.toward(statsId(d, config), d.pool(config)), nameOf = item => d.itemName ? d.itemName(item, config) : item;
+      const answers = n => `${n} more ${n === 1 ? 'answer' : 'answers'}`;
+      const hold = t.pct >= 100 ? 'It comes with your next right answer.'
+        : t.short === 1 ? `${nameOf(t.item)} needs ${answers(t.more)}.`
+          : t.short ? `${t.short} items need more answers.`
+            : `${Math.round(t.share * 100)} percent of your last answers are right. The step comes at ${Math.round(t.threshold * 100)}.`;
+      return { step, pct: t.pct, text: `Next: ${step.name}.`, far: `${t.pct} percent of the way. ${hold}` };
+    }
+    // The switches of the two kinds of step, and the line for the next step with "Add now" and "Skip".
+    function growRows() {
+      const kinds = P.kindsOf(d, config);
+      if (!kinds.length) return null;
+      const flip = (key, on) => { Object.assign(config, { [key]: on }, on ? { skip: [] } : {}); saveConfig(d, config); buildSettings(); };
+      const line = nextLine();
+      return h('div', { class: 'opts grow' },
+        kinds.includes('more') ? h('label', { class: 'row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: !!config.auto, onchange: e => flip('auto', e.target.checked) }), `Add ${d.noun || 'more'} for me as I improve`) : null,
+        kinds.includes('harder') ? h('label', { class: 'row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: !!config.harder, onchange: e => flip('harder', e.target.checked) }), 'Make it harder for me as I improve') : null,
+        line ? h('div', { class: 'grow-next' },
+          h('p', null, h('b', null, line.text), h('span', { class: 'small muted' }, line.far)),
+          h('div', { class: 'row' },
+            h('button', { type: 'button', class: 'btn', onclick: () => { take(line.step); restart(); } }, 'Add now'),
+            h('button', { type: 'button', class: 'btn btn-text', onclick: () => { config.skip = (config.skip || []).concat(line.step.id); saveConfig(d, config); buildSettings(); } }, 'Skip')))
+          : h('p', { class: 'small muted' }, (kinds.includes('more') && config.auto) || (kinds.includes('harder') && config.harder) ? 'This drill has no step left to add.' : 'Your options change only when you change them.'));
     }
     function finish() {
       session.done = true;
@@ -477,10 +531,12 @@
       if (minute && session.correct > was) store.set(bestKey, session.correct);
       ends = 0;
       const missed = Object.entries(session.missed).sort((a, b) => b[1] - a[1]);
+      const upNext = nextLine();
       stage.replaceChildren(h('div', { class: 'prompt done-panel' },
         h('h2', null, minute ? `${session.correct} right in one minute` : acc >= 85 ? 'Good session' : 'Session done'),
         minute ? h('p', { class: 'result-new' }, session.correct > was ? (was ? `A new best. Before, it was ${was}.` : 'That is your first number for this drill.') : `Your best is ${was}.`) : null,
         h('p', { class: 'muted' }, acc >= 85 ? 'Most answers were right. Slow answers still come back more often.' : 'The items you missed come back more often next time.'),
+        upNext && !session.only ? h('p', { class: 'grow-line' }, h('b', null, upNext.text), ' ', upNext.far) : null,
         h('div', { class: 'stats-row' },
           h('div', null, h('b', null, `${acc}%`), h('span', null, 'right')),
           h('div', null, h('b', null, session.count), h('span', null, 'answers')),
@@ -496,7 +552,7 @@
     }
     function begin(only, length) {
       clearTimeout(advanceTimer);
-      Object.assign(session, { count: 0, correct: 0, streak: 0, times: [], missed: {}, requeue: [], last: null, q: null, answered: false, done: false, only, length, backTo: null });
+      Object.assign(session, { count: 0, correct: 0, streak: 0, times: [], missed: {}, requeue: [], first: [], repair: 0, last: null, q: null, answered: false, done: false, only, length, backTo: null });
       promptBox.style.minHeight = '';
       stage.replaceChildren(promptBox);
       clearInterval(clock);
@@ -538,6 +594,7 @@
     function buildSettings() {
       settingsPanel.replaceChildren(
         d.options ? d.options(config, patch => { Object.assign(config, patch); saveConfig(d, config); buildSettings(); restart(); }) : null,
+        growRows(),
         h('div', { class: 'opts' },
           h('div', { class: 'field' }, h('span', null, 'Session length'), GT.segmented('Session length', [[10, '10'], [20, '20'], [40, '40'], ['min', '1 minute'], [0, 'No end']], config.length, v => { const clockChange = (v === 'min') !== (config.length === 'min'); config.length = v; saveConfig(d, config); buildSettings(); if (clockChange) restart(); else updateStats(); })),
           config.length === 'min' ? h('p', { class: 'small muted' }, `One minute: as many right answers as you can. The minute starts with your first answer. The page keeps your best number${store.get('minute.' + statsId(d, config), 0) ? `: ${store.get('minute.' + statsId(d, config), 0)}` : ''}.`) : null),
@@ -549,7 +606,7 @@
 
     const promptBox = h('div', { class: 'prompt-wrap' },
       h('div', { class: 'prompt' },
-        h('div', { class: 'prompt-top' }, h('div', null, title, sub), promptActions),
+        h('div', { class: 'prompt-top' }, h('div', null, repairLine, title, sub), promptActions),
         board, answers, timer),
       feedback);
     stage.append(promptBox);
@@ -558,12 +615,17 @@
       h('div', { class: 'drill-bar' }, h('h1', null, d.title), h('div', { class: 'row' }, statLine, settingsBtn)),
       settingsPanel,
       stage,
-      d.help ? h('details', { class: 'drill-help' }, h('summary', null, 'How this drill works'), d.help.map(p => h('p', null, p))) : null,
+      d.help ? h('details', { class: 'drill-help' }, h('summary', null, 'How this drill works'), d.help.concat(P.kindsOf(d, config).length ? GROW_HELP : []).map(p => h('p', null, p))) : null,
       keysLine));
     document.addEventListener('keydown', onKey);
     const onResize = () => document.querySelectorAll('.answers, .pickset').forEach(even);
     root.addEventListener('resize', onResize);
-    next();
+    // Progress asked for a round on some items ("Practice these"): the visit starts with it.
+    const ask = drills.ask && drills.ask.drill === d.id ? drills.ask.items.filter(item => d.pool(config).includes(item)) : [];
+    drills.ask = null;
+    // A visit starts with the items you missed last time, five at most. A round of one minute does not: it is a race.
+    if (!ask.length && !timed()) { session.first = GT.shuffle(P.missed(statsId(d, config), pool())); session.repair = session.first.length; }
+    if (ask.length) review(ask); else next();
     onResize();
     // The phone was turned: an open question is drawn again with the neck that fits the new shape of the screen.
     redraw = () => { if (session.q && !session.answered && !session.done) { d.render(session.q, ui); onResize(); } };
@@ -692,15 +754,5 @@
     return h('div', { class: 'field' }, h('span', null, label), box);
   }
   function field(label, control) { return h('div', { class: 'field' }, h('span', null, label), control); }
-  // The switch of the automatic mode, with the names of the items that join next.
-  function autoRow(d, config, set, noun, nameOf = x => x) {
-    const next = nextGroup(d, config).map(nameOf);
-    return [
-      h('label', { class: 'row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: config.auto, onchange: e => set({ auto: e.target.checked }) }), `Add ${noun} for me as I improve`),
-      h('p', { class: 'small muted' }, !config.auto ? 'Your set changes only when you change it.'
-        : next.length ? `Start with any set. When about 85 percent of your answers are right, the next ones join: ${next.join(', ')}.`
-          : `Your set has all the ${noun} of this drill.`)];
-  }
-
-  GT.drills = Object.assign(drills, { pickset, field, autoRow, nextGroup, statsId, loadConfig, defaultsOf, TRACKS, KEYS, icon });
+  GT.drills = Object.assign(drills, { pickset, field, statsId, loadConfig, defaultsOf, TRACKS, KEYS, icon });
 })(window);
