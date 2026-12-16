@@ -352,6 +352,8 @@ input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px;
 .neck.is-scrolling .neck-scroll { -webkit-mask-image: linear-gradient(to right, transparent, #000 26px, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to right, transparent, #000 26px, #000 calc(100% - 26px), transparent); }
 .neck.is-scrolling.at-start .neck-scroll { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); }
 .neck.is-scrolling.at-end .neck-scroll { -webkit-mask-image: linear-gradient(to right, transparent, #000 26px); mask-image: linear-gradient(to right, transparent, #000 26px); }
+/* Room for the scrollbar. On a touch screen it lies on top of the content, and the fret numbers are the bottom line of the picture. */
+.neck.is-scrolling .neck-scroll { padding-bottom: 10px; }
 .neck svg.fb { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .neck svg.fb-vertical { max-width: min(100%, 400px); }
 /* The row under the neck: chips that switch faint layers on and off, then the switch between flat and upright. */
