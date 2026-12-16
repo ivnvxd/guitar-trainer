@@ -1,6 +1,6 @@
 /* Offline cache. Change VERSION when you publish new files, so browsers fetch them again.
    It matches GT.version in js/core.js. */
-const VERSION = 'guitar-trainer-4.2.0';
+const VERSION = 'guitar-trainer-4.2.1';
 const CACHE_PREFIX = 'guitar-trainer-';
 // The start page is './' only: the server sends index.html on to './', and a browser refuses a stored answer that
 // was sent on when you open a page.
