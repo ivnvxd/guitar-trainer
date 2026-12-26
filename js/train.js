@@ -86,6 +86,7 @@
         h('div', { class: 'stat' }, h('b', null, day.q), h('span', null, 'answers today')),
         h('div', { class: 'stat' }, h('b', null, streak), h('span', null, streak === 1 ? 'day in a row' : 'days in a row')),
         h('a', { class: 'btn btn-primary btn-big', href: '#/train/' + last.id }, saved ? `Resume ${saved.state.count + 1}/${saved.length} · ${last.title}` : day.q ? `Practice again: ${last.title}` : `Start: ${last.title}`)),
+      GT.studio.pathCard(),
       routineCard(),
       // Today shows what to do now. The full lists of drills are on the track pages.
       next.length ? h('section', { class: 'today-section' }, h('h2', null, 'Next up'),
@@ -417,6 +418,9 @@
       spent(true);
       const q = session.q;
       const correct = d.check(q, value);
+      if (GT.settings.haptics === true && navigator.vibrate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        try { navigator.vibrate(correct ? 12 : [14, 45, 14]); } catch { /* Optional device feedback. */ }
+      }
       const fast = typeof d.fastMs === 'function' ? d.fastMs(config) : d.fastMs || 4000;
       // After help such as Hear all, a right answer still counts, but as slow: it is not learned yet.
       const ms = Math.max(0, performance.now() - session.started, q.assisted ? fast * 2 : 0);
@@ -554,6 +558,7 @@
           : h('p', { class: 'small muted' }, (kinds.includes('more') && config.auto) || (kinds.includes('harder') && config.harder) ? 'This drill has no step left to add.' : 'Your options change only when you change them.'));
     }
     function finish() {
+      if (session.done) return;
       session.done = true;
       clearInterval(clock);
       if (d.stop) d.stop();
@@ -563,9 +568,11 @@
       if (minute && session.correct > was) store.set(bestKey, session.correct);
       ends = 0;
       const missed = Object.entries(session.missed).sort((a, b) => b[1] - a[1]);
+      const recap = GT.studio.recap(d, config, session, !!minute);
       const upNext = nextLine();
       stage.replaceChildren(h('div', { class: 'prompt done-panel' },
         h('h2', null, minute ? `${session.correct} right in one minute` : acc >= 85 ? 'Good session' : 'Session done'),
+        recap,
         minute ? h('p', { class: 'result-new' }, session.correct > was ? (was ? `A new best. Before, it was ${was}.` : 'That is your first number for this drill.') : `Your best is ${was}.`) : null,
         h('p', { class: 'muted' }, acc >= 85 ? 'Most answers were right. Slow answers still come back more often.' : 'The items you missed come back more often next time.'),
         upNext && !session.only ? h('p', { class: 'grow-line' }, h('b', null, upNext.text), ' ', upNext.far) : null,
@@ -769,6 +776,7 @@
     render(main, parts) {
       if (cleanup) { cleanup(); cleanup = null; }
       const d = byId[parts[0]], track = TRACKS.find(t => t.id === parts[0]);
+      if (parts[0] === 'path') { GT.studio.course(main, parts[1]); return; }
       if (parts[0] === 'routine') routinePage(main); else if (d) cleanup = run(main, d); else if (track) trackPage(main, track); else hub(main);
     },
     leave() { if (cleanup) { cleanup(); cleanup = null; } },

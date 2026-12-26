@@ -316,7 +316,8 @@
   // The notes of a shape with their places, and the large neck of a page: a strum lights each note as it sounds.
   const shapePlaces = frets => frets.map((f, s) => f === null ? null : { string: s, fret: f, midi: openStrings()[s] + f }).filter(Boolean);
   const mainNeck = () => document.querySelector('#main .lib-stage .neck');
-  function playButton(text, fn, primary = false) { return h('button', { type: 'button', class: primary ? 'btn btn-primary' : 'btn', onclick: fn }, '▶ ', text); }
+  const transport = (type, mark) => h('span', { class: 'transport-mark ' + type, 'aria-hidden':'true' }, mark);
+  function playButton(text, fn, primary = false) { return h('button', { type: 'button', class: primary ? 'btn btn-primary' : 'btn', onclick: fn }, transport('play-mark','▶'), ' ', text); }
   // The places of a chord shape on the neck, and the five CAGED shapes as faint outlines behind another picture.
   const placesOf = sh => sh.frets.map((f, s) => f === null ? null : { string: s, fret: f }).filter(Boolean);
   const cagedBehind = (r, quality) => T.cagedMap(r, quality, lastFret(), openStrings()).map(sh => ({ points: placesOf(sh), label: sh.shape, cls: 'is-faint shape-' + sh.shape }));
@@ -1065,7 +1066,7 @@
       const text = typed.value.trim(), { chords: got, unread } = T.parseChords(text);
       if (!text) return;
       if (!got.length) { said.textContent = `No chord read in "${text}". Write for example Am, F#m7 or Bb7.`; return; }
-      chordSaid = unread.length ? `Not read: ${unread.join(', ')}.` : '';
+      chordSaid = [progressionNote(text), unread.length ? `Not read: ${unread.join(', ')}.` : ''].filter(Boolean).join(' ');
       addAll(got);
     } }, typed, h('button', { type: 'submit', class: 'btn btn-primary', disabled: full }, 'Add'),
       chords.length ? h('button', { type: 'button', class: 'btn btn-text', onclick: () => o.clear() }, 'Clear') : null);
@@ -1742,8 +1743,8 @@
         return h('span', { class: 'chip fit-chord', role: 'listitem' }, b, h('button', { type: 'button', class: 'fit-remove', 'aria-label': `Remove ${name(c)}`, onclick: () => go({ chords: chords.filter((_, k) => k !== i) }) }, '×'));
       }));
       const steps = path.length > 1 ? h('div', { class: 'row changes-steps' },
-        h('button', { type: 'button', class: 'btn', onclick: () => show((at + path.length - 1) % path.length) }, '◀ Back'),
-        h('button', { type: 'button', class: 'btn', onclick: () => show((at + 1) % path.length) }, 'Next ▶')) : null;
+        h('button', { type: 'button', class: 'btn', onclick: () => show((at + path.length - 1) % path.length) }, transport('step-mark back-mark','◀'), ' Back'),
+        h('button', { type: 'button', class: 'btn', onclick: () => show((at + 1) % path.length) }, 'Next ', transport('step-mark','▶'))) : null;
       top.append(h('div', { class: 'row lib-play changes-play' }, playButton('Play', playAll, true), steps));
       path.forEach((v, i) => {
         const low = Math.min(...v.frets), high = Math.max(...v.frets);
@@ -1896,8 +1897,8 @@
         return h('span', { class: 'chip fit-chord', role: 'listitem' }, b);
       }));
       const steps = line.length > 1 ? h('div', { class: 'row changes-steps' },
-        h('button', { type: 'button', class: 'btn', onclick: () => show((at + line.length - 1) % line.length) }, '◀ Back'),
-        h('button', { type: 'button', class: 'btn', onclick: () => show((at + 1) % line.length) }, 'Next ▶')) : null;
+        h('button', { type: 'button', class: 'btn', onclick: () => show((at + line.length - 1) % line.length) }, transport('step-mark back-mark','◀'), ' Back'),
+        h('button', { type: 'button', class: 'btn', onclick: () => show((at + 1) % line.length) }, 'Next ', transport('step-mark','▶'))) : null;
       top.append(h('div', { class: 'row lib-play changes-play' }, playButton('Play', playAll, true), steps,
         many || variant ? h('button', { type: 'button', class: 'btn', title: 'Another line through the same chords', onclick: () => go({ variant: (variant + 1) % 12 }) }, 'New line') : null,
         variant ? h('button', { type: 'button', class: 'btn btn-text', onclick: () => go({ variant: 0 }) }, 'Plain line') : null));
@@ -2775,7 +2776,7 @@
         if (!got.length) { grooveSaid.textContent = `No chord read in "${grooveTyped.value.trim()}". Write for example Am, F#m7 or Bb7.`; return; }
         saveLib({ grooveChords: got.slice(0, GROOVE_MAX).map(c => T.chordName(c.root, c.chord)).join(' ') });
         // The remark shows on the page that is drawn next.
-        grooveNote = `${unread.length ? `Not read: ${unread.join(', ')}. ` : ''}${got.length > GROOVE_MAX ? `${GROOVE_MAX} chords is the most.` : ''}`;
+        grooveNote = `${progressionNote(grooveTyped.value)} ${unread.length ? `Not read: ${unread.join(', ')}. ` : ''}${got.length > GROOVE_MAX ? `${GROOVE_MAX} chords is the most.` : ''}`;
         rerender();
       } }, grooveTyped, h('button', { type: 'submit', class: 'btn btn-primary' }, 'Set'));
       const GROOVE_PROGRESSIONS = ['C G Am F', 'Am F C G', 'G Em C D', 'A7 D7 E7 D7', 'Dm7 G7 Cmaj7 Cmaj7', 'Em C G D', 'C Am Dm G7', 'E A B A'];
@@ -2899,6 +2900,12 @@
       .replace(new RegExp(`^\\s*${ROOT}M(?=\\d|\\s|$)`), (_, r, a) => `${r}${a || ''}maj`)
       .replace(/^\s*([A-Ga-g](?:#|b|♯|♭)?)maj$/, '$1 major');
   }
+  function progressionNote(text) {
+    const changes = [];
+    if (/\/[a-g][#b♯♭]?(?=$|[\s,;|→>–—-])/i.test(text)) changes.push('slash bass notes');
+    if (/(?:^|[\s,;|→>–—-])n\.?c\.?(?=$|[\s,;|→>–—-])/i.test(text)) changes.push('N.C. rests');
+    return changes.length ? 'Progression ignores ' + changes.join(' and ') + '.' : '';
+  }
   function find(query) {
     query = guitaristWords(query);
     // A slash chord such as "C/E" or "Am7/G" opens the chord with that note in the bass.
@@ -2917,10 +2924,10 @@
     // A line of two or more chords, such as "Em C G D", opens the two pages that take chords.
     const line = T.parseChords(query);
     if (line.chords.length >= 2 && !line.unread.length) {
-      const names = line.chords.map(c => T.chordName(c.root, c.chord)).join(' ');
+      const names = [line.chords.map(c => T.chordName(c.root, c.chord)).join(' '), progressionNote(query)].filter(Boolean).join(' · ');
       return [{ title: `Scales for ${names}`, kind: 'Scales for chords', href: fitView.link({ chords: line.chords.slice(0, FIT_MAX) }), type: 'line:fit', rank: 0 }].concat(!VIEWS.changes ? [] :
         onBass ? { title: `A bass line through ${names}`, kind: 'Bass line', href: lineView.link({ chords: line.chords.slice(0, LINE_MAX) }), type: 'line:changes', rank: 0 }
-          : { title: `${names} as triads`, kind: 'Chord to chord', href: changesView.link({ chords: line.chords.slice(0, CHANGE_MAX).map(c => ({ root: c.root, chord: triadOf(c.chord) })), set: '123' }), type: 'line:changes', rank: 0 });
+          : { title: `As triads: ${names}`, kind: 'Chord to chord', href: changesView.link({ chords: line.chords.slice(0, CHANGE_MAX).map(c => ({ root: c.root, chord: triadOf(c.chord) })), set: '123' }), type: 'line:changes', rank: 0 });
     }
     const tokens = plain(query.replace(/\s*sharp\b/gi, '#').replace(/\s*flat\b/gi, 'b')).split(' ').filter(Boolean);
     if (!tokens.length) return [];
@@ -3073,9 +3080,9 @@
   }
   function home(main) {
     const results = h('div', { class: 'found-list', role: 'listbox', 'aria-label': 'Search results' });
-    const input = h('input', { type: 'search', class: 'search', placeholder: 'Find a scale, chord or key', 'aria-label': 'Find a scale, chord or key', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go' });
+    const input = h('input', { type: 'search', class: 'search', placeholder: 'Chords, scales, terms, tools…', 'aria-label': 'Find music, drills and tools', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go' });
     const show = () => {
-      const hits = find(input.value);
+      const hits = GT.studio.search(input.value, find(input.value));
       results.replaceChildren(...(hits.length ? hits.map(e => h('a', { class: 'found', href: '#/' + e.href, role: 'option' }, h('b', null, e.title), h('span', null, e.kind)))
         : input.value.trim() ? [h('p', { class: 'small muted found-none' }, 'Nothing found. Try a root and a name, for example "A minor pentatonic", "F#m7" or "Bb major".')] : []));
     };
@@ -3085,6 +3092,7 @@
     main.append(h('div', { class: 'lib-home' },
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Library'), h('p', null, 'Every note, scale, chord and key, shown on the neck.', h('span', { class: 'lede-more' }, ' Choose a topic, then change the root and the type with one tap.')))),
       h('div', { class: 'search-box' }, input, h('p', { class: 'small muted search-hint' }, onBass ? 'For example: Am7, D dorian, F# minor. ' : 'For example: Am7, D dorian, F# minor, E major triads. ', VIEWS.read ? h('a', { href: '#/library/read' }, 'New here? How to read the pictures') : null), results),
+      GT.studio.desk(),
       // A shelf is a name and its pages. A page opens where you left it. The two tools of the last shelf keep
       // their own name, so they show no "You looked at".
       h('div', { class: 'shelves', style: `--shelves:${SHELVES.length}` }, SHELVES.map(sh => h('section', { class: 'shelf', 'aria-label': sh.name, style: `--n:${sh.items.length}` }, h('h2', { class: 'shelf-name' }, sh.name),
@@ -3110,6 +3118,10 @@
     main.replaceChildren();
     // The microphone is on only while the tuner is on the screen.
     stopTuner();
+    if (!inTools && parts[0] === 'glossary') {
+      stopBacking(); A.stopDrone(); rerender = () => {}; lastRender = null;
+      GT.studio.glossary(main, parts[1]); return;
+    }
     if (!VIEWS[parts[0]]) { stopBacking(); A.stopDrone(); rerender = () => {}; lastRender = null; home(main); return; }
     const tab = parts[0];
     const view = VIEWS[tab];
@@ -3190,6 +3202,9 @@
     if (tools) tools.replaceChildren(shareMenu());
     document.title = `${view.title(state)} · ${GT.siteName}`;
     // The start page opens each topic where you left it.
+    if (['scales','chords','keys','triads','thirds','arpeggios','notes','intervals'].includes(tab)) {
+      GT.studio.bookmark(main, view.link(state), view.title(state));
+    }
     if (tab !== LOOKUP.id) saveLib({ last: Object.assign({}, lib.last, { [tab]: { href: view.link(state), title: view.title(state) } }) });
     lastRender = rerender;
   }

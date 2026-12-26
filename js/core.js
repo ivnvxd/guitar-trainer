@@ -59,6 +59,14 @@
       for (const [key, value] of Object.entries(json.data)) {
         if (key === 'routine') {
           if (!Array.isArray(value) || value.length > 12 || value.some(s => !object(s) || typeof s.title !== 'string' || typeof s.href !== 'string' || !s.href.startsWith('#/') || !Number.isFinite(s.min) || s.min <= 0)) invalid();
+        } else if (key === 'desk') {
+          for (const [k, max] of [['saved',24],['recent',5]]) {
+            if (!object(value) || !Array.isArray(value[k]) || value[k].length > max || value[k].some(i => !object(i) || typeof i.title !== 'string' || typeof i.href !== 'string' || !/^(library|tools)\/[a-z-]+(?:\/|$)/.test(i.href))) invalid();
+          }
+        } else if (key === 'course') {
+          if (!object(value) || !count(value.selected) || value.selected > 2 || !Array.isArray(value.done) || value.done.some(id => typeof id !== 'string' || !/^[0-2]\.[0-5]$/.test(id))) invalid();
+        } else if (key === 'roundLog') {
+          if (!object(value) || !Array.isArray(value.rows) || value.rows.length > 100 || value.rows.some(r => !object(r) || !count(r.at) || !count(r.ms) || !count(r.ok) || !count(r.n) || !r.n || r.ok > r.n || typeof r.id !== 'string' || typeof r.key !== 'string' || !['Round','Review','Minute'].includes(r.type))) invalid();
         } else if (key === 'lastDrill') {
           if (typeof value !== 'string') invalid();
         } else if (/^(stage|minute)\./.test(key)) {
@@ -73,7 +81,7 @@
       }
       if (!writes.size) invalid();
       if (replaceProgress) for (const key of Object.keys(localStorage)) {
-        if (/^gt\.(days$|timing$|lastDrill$|stats\.|stage\.|minute\.)/.test(key) && !writes.has(key)) writes.set(key, null);
+        if (/^gt\.(course$|roundLog$|days$|timing$|lastDrill$|stats\.|stage\.|minute\.)/.test(key) && !writes.has(key)) writes.set(key, null);
       }
       const before = new Map();
       const apply = (key, value) => {
@@ -424,7 +432,7 @@
   // The version of the site: major.minor.patch. The first number goes up for a redesign, the middle one for new
   // features, the last one for fixes only. Give VERSION in sw.js the same version when you publish new files.
   // Each version has a release with its notes on GitHub, tagged v and the version.
-  GT.version = '4.3.0';
+  GT.version = '5.0.0';
   // A submenu row as in the Library: a round button to the start page of the section (or none), then its pages.
   // items: [{ href, text, current, apart }]. An item with apart: true stands after a thin line.
   // The chosen page scrolls to the middle of the row when the row is wider than the screen.
