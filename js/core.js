@@ -33,16 +33,67 @@
     },
     exportAll() {
       const data = {};
-      for (const k of store.keys()) data[k] = store.get(k);
+      // Never silently export an empty backup when storage is disabled.
+      for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) {
+        data[key.slice(PREFIX.length)] = JSON.parse(localStorage.getItem(key));
+      }
       return { app: 'guitar-trainer', instrument, version: 1, saved: new Date().toISOString(), data };
     },
-    importAll(json) {
-      if (!json || json.app !== 'guitar-trainer' || typeof json.data !== 'object') throw new Error('This file is not a progress file from this site.');
-      // A file from before the bass site names no instrument: it is a guitar file. The progress of one instrument
-      // names strings and drills that the other one does not have.
-      const from = json.instrument === 'bass' ? 'bass' : 'guitar';
+    importAll(json, replaceProgress = false) {
+      const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+      const invalid = () => { throw new Error('Unsupported or damaged backup. Nothing was imported.'); };
+      if (!object(json) || json.app !== 'guitar-trainer' || json.version !== 1 || !object(json.data)) invalid();
+      const from = json.instrument === undefined ? 'guitar' : json.instrument;
+      if (!['guitar', 'bass'].includes(from)) invalid();
       if (from !== instrument) throw new Error(`This file is from the ${from} site. The ${instrument} site cannot load it.`);
-      for (const [k, v] of Object.entries(json.data)) store.set(k, v);
+      const safe = (value, depth = 0) => {
+        if (depth > 32 || (typeof value === 'number' && !Number.isFinite(value))) invalid();
+        if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) {
+          if (['__proto__', 'prototype', 'constructor'].includes(k)) invalid();
+          safe(v, depth + 1);
+        }
+      };
+      safe(json.data);
+      const count = v => Number.isSafeInteger(v) && v >= 0;
+      const writes = new Map();
+      for (const [key, value] of Object.entries(json.data)) {
+        if (key === 'routine') {
+          if (!Array.isArray(value) || value.length > 12 || value.some(s => !object(s) || typeof s.title !== 'string' || typeof s.href !== 'string' || !s.href.startsWith('#/') || !Number.isFinite(s.min) || s.min <= 0)) invalid();
+        } else if (key === 'lastDrill') {
+          if (typeof value !== 'string') invalid();
+        } else if (/^(stage|minute)\./.test(key)) {
+          if (!count(value)) invalid();
+        } else {
+          if (!object(value)) invalid();
+          if (key === 'days' && Object.values(value).some(d => !object(d) || !count(d.q) || !count(d.ms))) invalid();
+          if (key === 'settings' && (('theme' in value && !['light','dark','auto'].includes(value.theme)) || ('goal' in value && (!count(value.goal) || value.goal > 1440)))) invalid();
+          if (key.startsWith('config.')) for (const field of ['strings','set','skip']) if (field in value && !Array.isArray(value[field])) invalid();
+        }
+        writes.set(PREFIX + key, JSON.stringify(value));
+      }
+      if (!writes.size) invalid();
+      if (replaceProgress) for (const key of Object.keys(localStorage)) {
+        if (/^gt\.(days$|timing$|lastDrill$|stats\.|stage\.|minute\.)/.test(key) && !writes.has(key)) writes.set(key, null);
+      }
+      const before = new Map();
+      const apply = (key, value) => {
+        if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
+        if (localStorage.getItem(key) !== value) throw new Error('Write failed');
+      };
+      try {
+        for (const [key, value] of writes) {
+          const old = localStorage.getItem(key);
+          if (value === old) continue;
+          before.set(key, old);
+          apply(key, value);
+        }
+      } catch {
+        let restored = true;
+        for (const [key, old] of [...before].reverse()) {
+          try { if (localStorage.getItem(key) !== old) apply(key, old); } catch { restored = false; }
+        }
+        throw new Error(restored ? 'Import failed. Check browser storage and free space. Previous data kept.' : 'Import incomplete. Check your data before continuing.');
+      }
     }
   };
 
@@ -373,7 +424,7 @@
   // The version of the site: major.minor.patch. The first number goes up for a redesign, the middle one for new
   // features, the last one for fixes only. Give VERSION in sw.js the same version when you publish new files.
   // Each version has a release with its notes on GitHub, tagged v and the version.
-  GT.version = '4.2.1';
+  GT.version = '4.3.0';
   // A submenu row as in the Library: a round button to the start page of the section (or none), then its pages.
   // items: [{ href, text, current, apart }]. An item with apart: true stands after a thin line.
   // The chosen page scrolls to the middle of the row when the row is wider than the screen.

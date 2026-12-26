@@ -1852,3 +1852,53 @@ body.has-click-bar.has-routine .result-dock { bottom: calc(128px + env(safe-area
 .seg.player-tabs { gap: 0; padding: 0; border-radius: 0; background: none; border-bottom: 1px solid var(--line-strong); }
 .seg.player-tabs button { min-height: 40px; margin-bottom: -1px; border-radius: 0; border-bottom: 3px solid transparent; background: none; }
 .seg.player-tabs button[aria-checked="true"] { background: none; border-bottom-color: var(--accent); color: var(--text); }
+
+/* Practice: keep the question, answers and feedback together on short screens. */
+.round-exit { display: none; }
+.round-meter { height: 4px; background: var(--surface-2); border-radius: 6px; overflow: hidden; margin: 0 0 14px; }
+.round-meter i { display: block; height: 100%; background: var(--accent); }
+.drill:has(.done-panel) .round-meter { display: none; }
+.jump-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 16px; }
+.jump-row .btn { font-size: 14px; min-height: 42px; padding: 8px 13px; }
+.quick-tools .btn { flex: 1; }
+.settings .lib-section, .lib-main .controls, .lib-main .lib-section { scroll-margin-top: 78px; }
+.theory-more { margin-top: 18px; padding: 15px; background: var(--surface); border-radius: var(--radius); }
+.theory-more summary { cursor: pointer; font-weight: 650; }
+.answers[data-caption="true"] { --min: 110px; }
+.answers[data-caption="true"] .answer span:not(.kbd) { white-space: normal; font-size: 13px; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .jump-row .btn { font-size: 13px; padding: 7px 10px; }
+  .scale-jumps .btn { flex: 1 0 auto; }
+  .lib-nav-two .lib-shelves { margin-right: 0; padding-right: 4px; }
+  .lib-stage > .changes-stage:has(svg.fb-horizontal) { position: relative; }
+  .lib-stage > .changes-stage:has(svg.fb-horizontal)::after { display: none; }
+  .changes-steps { margin: 0 0 10px; }
+  .answers[data-caption="true"] .answer { justify-items: center; padding: 8px 6px; min-height: 62px; }
+  .answers[data-caption="true"]:has(> :nth-child(5)) { --min: 78px; }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  body:has(.drill)::after { display: none; }
+  .drill[data-drill="neck-notes"] .answers:has(> :nth-child(10)) .answer { min-height: 46px; padding: 5px 1px; }
+  .drill[data-drill="neck-notes"] .answers:has(> :nth-child(10)) b { font-size: clamp(13px, 4vw, 17px); }
+  .drill[data-drill="neck-notes"]:has(.answer:nth-child(10)) .prompt-board svg.fb-horizontal { max-height: clamp(140px, calc(100dvh - 418px), 250px); }
+  body:has(.drill) .topbar, .drill > .page-subnav { display: none; }
+  main:has(.drill) { padding: calc(12px + env(safe-area-inset-top)) 12px calc(88px + env(safe-area-inset-bottom)); }
+  .drill .round-exit { display: inline-flex; min-height: 42px; padding: 8px 12px; }
+  .drill .drill-bar { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 9px; }
+  .drill .drill-bar > .row { display: contents; }
+  .drill .drill-bar h1 { font-size: 17px; text-align: center; line-height: 1.15; }
+  .drill .drill-bar .btn[aria-controls] { padding: 8px 10px; min-height: 42px; }
+  .drill .drill-bar .btn[aria-controls] svg { display: none; }
+  .drill .drill-stats { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; }
+  .drill .round-meter { margin-bottom: 10px; }
+  .drill .prompt-top { position: static; margin: 0; padding: 0; gap: 6px; }
+  .drill .prompt { padding: 12px; }
+  .drill .answers { margin-top: 10px; }
+  .drill[data-drill="neck-notes"] .answers { --min: 55px; }
+  .drill[data-drill="neck-notes"] .answer { min-height: 50px; justify-items: center; }
+  .drill[data-drill="neck-notes"] .prompt-top h2 { font-size: 22px; }
+  .drill[data-drill="neck-notes"] .prompt-board svg.fb-horizontal { max-height: clamp(155px, calc(100dvh - 374px), 250px); min-width: 0 !important; }
+  .drill[data-drill="neck-staff"] .staff { max-height: 135px; }
+  .drill .result-head { overflow-wrap: anywhere; }
+  body:has(.drill) .result-dock { bottom: calc(10px + env(safe-area-inset-bottom)); }
+}

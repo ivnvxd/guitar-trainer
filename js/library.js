@@ -1377,7 +1377,7 @@
           if (tuner === me) tuner = null;
           start.textContent = 'Start the tuner';
           start.classList.add('btn-primary');
-          say(micError(e));
+          say(micError(e) + ' Tap a string to tune by ear.');
         }
       } }, 'Start the tuner');
       act.append(start);
@@ -1772,7 +1772,7 @@
           ctl('Key', h('span', { class: 'stepper' }, h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret lower', onclick: () => shift(-1) }, '−'), h('output', null, key ? keyName(key) : ''),
             h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret higher', onclick: () => shift(1) }, '+')), 'ctl-plain ctl-named'),
           fretsCtl(rerender)),
-        h('div', { class: 'changes-stage' }, strip, neckSlot, stepLine, steps),
+        h('div', { class: 'changes-stage' }, steps, strip, neckSlot, stepLine),
         cap,
         h('p', { class: 'small muted lib-note' }, path.length ? `The bright notes are the chord of this moment. The faint notes are the next chord, and an arrow shows where each finger goes. A ringed note is in both chords: keep that finger down. ${set === 'all' ? 'With "All" a chord can go to another string set, so the hand stays in one place. ' : ''}The hand moves over ${Math.max(...frets) - Math.min(...frets) + 1} frets for the whole progression.`
           : `These chords do not fit the frets shown${set === 'all' ? '' : ' on this string set'}.`),
@@ -1948,7 +1948,7 @@
           ctl('Key', h('span', { class: 'stepper' }, h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret lower', onclick: () => shift(-1) }, '−'), h('output', null, key ? keyName(key) : ''),
             h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret higher', onclick: () => shift(1) }, '+')), 'ctl-plain ctl-named'),
           fretsCtl(rerender)),
-        h('div', { class: 'changes-stage' }, strip, neckSlot, stepLine, steps, forChord),
+        h('div', { class: 'changes-stage' }, steps, strip, neckSlot, stepLine, forChord),
         cap,
         h('p', { class: 'small muted lib-note' }, `${KIND_TEXT[kind]} A line joins the notes of the bar in the order of the beats. The faint note is the root of the next chord, and the arrow shows the way to it. The hand stays in one place of the neck for the whole line. Tap a chord, then "Half a bar": two chords of half a bar side by side share one bar.`),
         section('The whole line', 'One column for each beat. The chords are over the tab, and the degree of each note is under it: 1 is the root, → leads into the next root.', h('pre', { class: 'tab', 'aria-label': 'The bass line as tab' }, lineTab(line, name))),
@@ -3164,6 +3164,27 @@
     // The panel and the neck travel together: on a phone held sideways the neck comes first.
     const panel = body.querySelector(':scope > .controls');
     if (panel && panel.nextElementSibling) { const stage = h('div', { class: 'lib-stage' }); panel.before(stage); stage.append(panel, panel.nextElementSibling); }
+    if (view === scalesView && panel) {
+      const sections = [...body.querySelectorAll(':scope > .lib-section')];
+      const backing = sections.find(s => s.querySelector('h2')?.textContent === 'Play along');
+      const theory = sections.find(s => s.querySelector('h2')?.textContent === 'Steps');
+      const jump = (name, target) => target && h('button', { type: 'button', class: 'btn', onclick: () => {
+        if (target === panel) {
+          const board = panel.nextElementSibling;
+          panel.style.scrollMarginTop = board && getComputedStyle(board).position === 'sticky'
+            ? `${board.offsetHeight + (parseFloat(getComputedStyle(board).top) || 0) + 14}px` : '';
+        }
+        target.tabIndex = -1; target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'start' });
+      } }, name);
+      const shortcuts = h('div', { class: 'jump-row scale-jumps', role: 'group', 'aria-label': 'Scale sections' },
+        jump('Position & notes', panel), jump('Play along', backing), jump('Theory', theory));
+      panel.parentElement.before(shortcuts);
+      if (theory) {
+        const more = h('details', { class: 'theory-more' }, h('summary', null, 'Chords, modes & related scales'));
+        while (theory.nextElementSibling) more.append(theory.nextElementSibling);
+        theory.after(more);
+      }
+    }
     main.append(h('div', { class: 'lib' }, nav, body));
     const tools = document.getElementById('page-tools');
     if (tools) tools.replaceChildren(shareMenu());

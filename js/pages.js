@@ -39,8 +39,8 @@
       head,
       h('section', { class: 'lib-section', style: 'margin-top:0' }, h('h2', null, 'Last 14 days'),
         // A bar per day with its minutes on top. A day with practice is never thinner than 8 px.
-        h('div', { class: 'day-bars' }, last14.map(d => h('div', { class: 'day-bar' + (d.min >= goal ? ' is-goal' : d.min ? ' is-some' : ''), title: `${d.key}: ${Math.round(d.min)} min` },
-          h('span', { class: 'day-min' }, d.min ? String(Math.max(1, Math.round(d.min))) : ''),
+        h('div', { class: 'day-bars' }, last14.map(d => h('div', { class: 'day-bar' + (d.min >= goal ? ' is-goal' : d.min ? ' is-some' : ''), title: `${d.key}: ${P.minutesLabel(d.min * 60000)} min` },
+          h('span', { class: 'day-min' }, d.min ? P.minutesLabel(d.min * 60000) : ''),
           h('i', { style: `height:${d.min ? Math.max(8, d.min / maxMin * 90) : 3}px` }),
           h('span', { class: 'small muted' }, d.label)))),
         h('p', { class: 'small muted', style: 'margin-top:8px' }, `Minutes of practice per day. A bar turns green on a day you reach your goal of ${goal} minutes. ${P.streak()} ${P.streak() === 1 ? 'day' : 'days'} in a row.`)),
@@ -117,19 +117,30 @@
   }
   function backup() {
     const status = h('p', { class: 'small muted', role: 'status', style: 'margin-top:8px' });
+    const replace = h('input', { type: 'checkbox' });
     const file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
     file.addEventListener('change', async () => {
       const f = file.files[0]; if (!f) return;
       // The page loads again, so the settings and the Library choices in memory come from the file too.
-      try { store.importAll(JSON.parse(await f.text())); status.textContent = 'Progress loaded from the file.'; setTimeout(() => location.reload(), 600); }
+      try {
+        const data = JSON.parse(await f.text());
+        if (replace.checked && !confirm('Replace practice history? Results missing from the file will be removed. Save a copy first.')) return;
+        store.importAll(data, replace.checked);
+        GT.clearRounds();
+        status.textContent = 'Progress loaded from the file.';
+        setTimeout(() => location.reload(), 600);
+      }
       catch (e) { status.textContent = e.message || 'The file could not be read.'; }
       file.value = '';
     });
     const save = () => {
-      const blob = new Blob([JSON.stringify(store.exportAll(), null, 1)], { type: 'application/json' });
+      let copy;
+      try { copy = store.exportAll(); } catch { status.textContent = 'Cannot read browser storage. Backup not saved.'; return; }
+      const blob = new Blob([JSON.stringify(copy, null, 1)], { type: 'application/json' });
       const a = h('a', { href: URL.createObjectURL(blob), download: `${GT.instrument}-progress-${P.today()}.json` });
       document.body.append(a); a.click(); a.remove();
-      status.textContent = 'Progress saved to your downloads.';
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      status.textContent = 'Download requested. Check your downloads.';
     };
     const reset = () => {
       if (!confirm('Delete all progress in this browser? Your settings stay. This cannot be undone unless you saved a file.')) return;
@@ -147,6 +158,7 @@
         for (const s of P.ladder(d, config)) if (s.kind === 'more' ? config.auto : config.harder) for (const k of Object.keys(s.patch)) back[k] = begin[k];
         if (Object.keys(back).length) store.set('config.' + GT.progressId(d.id), Object.assign(config, back, { skip: [] }));
       }
+      GT.clearRounds();
       status.textContent = 'Progress deleted.';
       setTimeout(() => GT.render(), 600);
     };
@@ -155,7 +167,8 @@
         h('button', { type: 'button', class: 'btn', onclick: save }, 'Save progress to a file'),
         h('button', { type: 'button', class: 'btn', onclick: () => file.click() }, 'Load progress from a file'),
         h('button', { type: 'button', class: 'btn', onclick: reset }, 'Delete all progress')),
-      file, status);
+      h('p', { class: 'small muted' }, 'Loading overwrites matching entries, including settings. Other results stay unless you choose Replace. Audio files are not included.'),
+      h('label', { class: 'row' }, replace, 'Replace practice history when loading'), file, status);
   }
 
   function settingsPage(main) {
@@ -227,9 +240,14 @@
       h('p', null, 'A color that you choose applies in the light and in the dark theme.'),
       h('div', null, startColors));
     colorEdit.addEventListener('toggle', () => { colorsOpen = colorEdit.open; });
-    const block = (title, ...rows) => h('section', { class: 'lib-section' }, h('h2', null, title), h('div', { style: 'display:grid;gap:16px' }, rows));
+    const block = (title, ...rows) => h('section', { class: 'lib-section', id: 'prefs-' + title, tabindex: '-1' }, h('h2', null, title), h('div', { style: 'display:grid;gap:16px' }, rows));
     main.append(h('div', { class: 'settings' },
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Settings'), h('p', null, 'Saved in this browser. They apply to the library and to every drill.'))),
+      h('div', { class: 'jump-row', role: 'group', 'aria-label': 'Settings sections' }, ['Neck', 'Sound', 'Practice', 'Look', 'About'].map(label =>
+        h('button', { type: 'button', class: 'btn', onclick: () => {
+          const to = document.getElementById('prefs-' + label);
+          to.focus({ preventScroll: true }); to.scrollIntoView({ block: 'start' });
+        } }, label))),
       block('Look',
         D.field('Theme', GT.segmented('Theme', [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], settings.theme, v => set({ theme: v }))),
         h('p', { class: 'small muted' }, 'Automatic follows the light or dark setting of your device.'),

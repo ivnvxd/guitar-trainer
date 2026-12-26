@@ -264,6 +264,9 @@
     const songs = Object.values((store.get('player', {}).songs) || {}).filter(s => s && s.name && s.at).sort((a, b) => b.at - a.at);
     main.append(h('div', { class: 'lib-home tools-home' },
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Tools'), h('p', null, `For practice with the ${GT.instrument} in your hands.`))),
+      h('div', { class: 'jump-row quick-tools' },
+        h('a', { class: 'btn', href: '#/tools/tune' }, 'Tuner'),
+        h('a', { class: 'btn', href: '#/tools/metronome' }, 'Metronome')),
       h('a', { class: 'topic tool-feature', href: '#/tools/play' }, GT.library.thumb('play'),
         h('div', { class: 'topic-text' }, h('h2', null, SONGS.title), h('p', null, SONGS.line),
           h('p', { class: 'topic-last' }, songs.length ? `Go on with: ${songs[0].name}` : 'Open your first song'))),

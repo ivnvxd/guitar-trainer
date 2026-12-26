@@ -85,7 +85,7 @@
       const markers = [];
       for (let s = 0; s < t.length; s++) for (let f = from; f <= to; f++) if (T.mod(t[s] + f) === T.mod(q.midi)) markers.push({ string: s, fret: f, kind: s === q.string && f === q.fret ? 'correct' : 'ghost', label: T.PC_PLAIN[T.mod(q.midi)] });
       ui.board.replaceChildren(ui.neck(markers, { from, to, label: 'The same note in other places' }));
-      return { hold: 0.8, text: `${correct ? '' : `You chose ${DUAL[Number(v)]}. `}It is ${DUAL[T.mod(q.midi)]} on the ${where(q.string, q.fret)}. The faint dots show the other places of this note.` };
+      return { hold: 0.8, title: `${DUAL[T.mod(q.midi)]} · ${where(q.string, q.fret)}`, text: `${correct ? '' : `You chose ${DUAL[Number(v)]}. `}The faint dots show the other places of this note.` };
     },
     options(c, set) {
       return h('div', { class: 'opts' },
@@ -178,7 +178,14 @@ D.pickset('Strings', highFirst().map(s => ({ value: s, main: `${ord(s)}`, sub: G
     // Ledger lines above and below the staff.
     for (let s = -2; s >= step; s -= 2) el('line', { x1: x - 13, x2: x + 13, y1: y(s), y2: y(s), class: 'staff-line' });
     for (let s = 10; s <= step; s += 2) el('line', { x1: x - 13, x2: x + 13, y1: y(s), y2: y(s), class: 'staff-line' });
-    el('text', { x: 12, y: onBass ? 90 : 108, class: 'staff-clef' + (onBass ? ' staff-clef-bass' : '') }).textContent = onBass ? '𝄢' : '𝄞';
+    // Draw the clef on its reference line even without a system music font.
+    if (onBass) {
+      el('path', { d: 'M15 68 C15 53 39 53 37 70 Q36 85 15 94 Q31 82 31 68 C31 55 18 56 17 68 Z', fill: 'currentColor' });
+      for (const [cx, cy, r] of [[18,68,4],[42,63,1.8],[42,73,1.8]]) el('circle', { cx, cy, r, fill: 'currentColor' });
+    } else {
+      el('path', { d: 'M22 94 C12 85 29 75 35 86 C43 102 12 108 12 89 C12 77 40 62 26 45 C13 56 33 97 30 108 C28 118 16 114 19 108', stroke: 'currentColor', 'stroke-width': 2.8, fill: 'none', 'stroke-linecap': 'round' });
+      el('circle', { cx: 21, cy: 108, r: 3.2, fill: 'currentColor' });
+    }
     if (name.length > 1) el('text', { x: x - 21, y: y(step) + 5, class: 'staff-acc', 'text-anchor': 'middle' }).textContent = name.slice(1);
     el('ellipse', { cx: x, cy: y(step), rx: 6.6, ry: 4.9, transform: `rotate(-20 ${x} ${y(step)})`, class: 'staff-note' });
     return svg;
