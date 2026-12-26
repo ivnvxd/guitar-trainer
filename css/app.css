@@ -1133,7 +1133,10 @@ input.bpm:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px;
 .changes-pick { border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; flex: 1; }
 .fit-chord[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft-2); }
 .changes-step { margin: 6px 0 0; min-height: 1.5em; }
-.changes-steps { gap: 8px; margin-top: 8px; }
+.lib-title:has(.changes-play) { flex-wrap: wrap; }
+.lib-title .changes-play { flex-wrap: wrap; max-width: 100%; gap: 8px; margin-bottom: 10px; }
+.changes-play .changes-steps { flex-wrap: nowrap; gap: 8px; }
+.changes-play .btn { min-height: 44px; padding-inline: 12px; white-space: nowrap; }
 .fb-link.is-move { stroke: var(--accent-line); stroke-width: 2.6; }
 .fb-arrow { fill: var(--accent-line); }
 /* The answer: the one scale to play, in large type, and the notes that change. */
@@ -1872,7 +1875,10 @@ body.has-click-bar.has-routine .result-dock { bottom: calc(128px + env(safe-area
   .lib-nav-two .lib-shelves { margin-right: 0; padding-right: 4px; }
   .lib-stage > .changes-stage:has(svg.fb-horizontal) { position: relative; }
   .lib-stage > .changes-stage:has(svg.fb-horizontal)::after { display: none; }
-  .changes-steps { margin: 0 0 10px; }
+  .lib-title .changes-play { width: 100%; }
+  .changes-play > .btn-primary, .changes-play .changes-steps .btn { flex: 1; }
+  .changes-play .changes-steps { flex: 2 0 34px; min-width: max-content; }
+  .changes-play > .btn:not(.btn-primary) { flex: 1 0 auto; }
   .answers[data-caption="true"] .answer { justify-items: center; padding: 8px 6px; min-height: 62px; }
   .answers[data-caption="true"]:has(> :nth-child(5)) { --min: 78px; }
 }

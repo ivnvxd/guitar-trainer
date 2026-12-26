@@ -316,7 +316,7 @@
   // The notes of a shape with their places, and the large neck of a page: a strum lights each note as it sounds.
   const shapePlaces = frets => frets.map((f, s) => f === null ? null : { string: s, fret: f, midi: openStrings()[s] + f }).filter(Boolean);
   const mainNeck = () => document.querySelector('#main .lib-stage .neck');
-  function playButton(text, fn) { return h('button', { type: 'button', class: 'btn', onclick: fn }, '▶ ', text); }
+  function playButton(text, fn, primary = false) { return h('button', { type: 'button', class: primary ? 'btn btn-primary' : 'btn', onclick: fn }, '▶ ', text); }
   // The places of a chord shape on the neck, and the five CAGED shapes as faint outlines behind another picture.
   const placesOf = sh => sh.frets.map((f, s) => f === null ? null : { string: s, fret: f }).filter(Boolean);
   const cagedBehind = (r, quality) => T.cagedMap(r, quality, lastFret(), openStrings()).map(sh => ({ points: placesOf(sh), label: sh.shape, cls: 'is-faint shape-' + sh.shape }));
@@ -1735,7 +1735,6 @@
         A.silence(); stopBacking();
         path.forEach((v, i) => { strum(v, i * 1.1); A.later(() => { at = i; drawNeck(); glow(v); }, i * 1100); });
       };
-      top.append(h('div', { class: 'row lib-play' }, playButton('Play', playAll)));
       // The chords in a row. A tap shows a chord on the neck and plays it. The cross takes it out.
       const strip = h('div', { class: 'chips fit-chords changes-strip', role: 'list', 'aria-label': 'Your chords', style: `--cols:${chords.length <= 4 ? chords.length : Math.ceil(chords.length / Math.ceil(chords.length / 4))}` }, chords.map((c, i) => {
         const b = h('button', { type: 'button', class: 'fit-chord-name changes-pick', 'aria-label': `Show ${name(c)}, chord ${i + 1}`, onclick: () => show(i) }, key ? h('small', null, key.numerals[i]) : null, h('span', null, name(c)));
@@ -1745,6 +1744,7 @@
       const steps = path.length > 1 ? h('div', { class: 'row changes-steps' },
         h('button', { type: 'button', class: 'btn', onclick: () => show((at + path.length - 1) % path.length) }, '◀ Back'),
         h('button', { type: 'button', class: 'btn', onclick: () => show((at + 1) % path.length) }, 'Next ▶')) : null;
+      top.append(h('div', { class: 'row lib-play changes-play' }, playButton('Play', playAll, true), steps));
       path.forEach((v, i) => {
         const low = Math.min(...v.frets), high = Math.max(...v.frets);
         const m = placesOfStep(v).map(n => { const t = tone(i, n); return { string: n.string, fret: n.fret, label: lib.labels === 'degrees' ? t.label : t.name, kind: FB.degreeKind(t.label) }; });
@@ -1772,7 +1772,7 @@
           ctl('Key', h('span', { class: 'stepper' }, h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret lower', onclick: () => shift(-1) }, '−'), h('output', null, key ? keyName(key) : ''),
             h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret higher', onclick: () => shift(1) }, '+')), 'ctl-plain ctl-named'),
           fretsCtl(rerender)),
-        h('div', { class: 'changes-stage' }, steps, strip, neckSlot, stepLine),
+        h('div', { class: 'changes-stage' }, strip, neckSlot, stepLine),
         cap,
         h('p', { class: 'small muted lib-note' }, path.length ? `The bright notes are the chord of this moment. The faint notes are the next chord, and an arrow shows where each finger goes. A ringed note is in both chords: keep that finger down. ${set === 'all' ? 'With "All" a chord can go to another string set, so the hand stays in one place. ' : ''}The hand moves over ${Math.max(...frets) - Math.min(...frets) + 1} frets for the whole progression.`
           : `These chords do not fit the frets shown${set === 'all' ? '' : ' on this string set'}.`),
@@ -1888,9 +1888,6 @@
       const show = i => { A.silence(); playBar(i); };
       const playAll = () => { A.silence(); stopBacking(); line.forEach((bar, i) => playBar(i, i * 4 * beat())); };
       const many = T.bassLine(chords, kind, openStrings(), lastFret(), start, { approach, variant: variant + 1, scale }).some((bar, b) => bar.notes.some((n, k) => !line[b].notes[k] || line[b].notes[k].midi !== n.midi));
-      top.append(h('div', { class: 'row lib-play' }, playButton('Play', playAll),
-        many || variant ? h('button', { type: 'button', class: 'btn', title: 'Another line through the same chords', onclick: () => go({ variant: (variant + 1) % 12 }) }, 'New line') : null,
-        variant ? h('button', { type: 'button', class: 'btn btn-text', onclick: () => go({ variant: 0 }) }, 'Plain line') : null));
       // The chords in a row. A tap shows the bar of a chord and plays it. The two buttons under the neck change that chord.
       const strip = h('div', { class: 'chips fit-chords changes-strip', role: 'list', 'aria-label': 'Your chords', style: `--cols:${chords.length <= 4 ? chords.length : Math.ceil(chords.length / Math.ceil(chords.length / 4))}` }, chords.map((c, i) => {
         const b = h('button', { type: 'button', class: 'fit-chord-name changes-pick', 'aria-label': `Show the bar of ${name(c)}, chord ${i + 1}${c.beats === 2 ? ', half a bar' : ''}`, onclick: () => { chosen = i; show(barOf[i]); } },
@@ -1901,6 +1898,9 @@
       const steps = line.length > 1 ? h('div', { class: 'row changes-steps' },
         h('button', { type: 'button', class: 'btn', onclick: () => show((at + line.length - 1) % line.length) }, '◀ Back'),
         h('button', { type: 'button', class: 'btn', onclick: () => show((at + 1) % line.length) }, 'Next ▶')) : null;
+      top.append(h('div', { class: 'row lib-play changes-play' }, playButton('Play', playAll, true), steps,
+        many || variant ? h('button', { type: 'button', class: 'btn', title: 'Another line through the same chords', onclick: () => go({ variant: (variant + 1) % 12 }) }, 'New line') : null,
+        variant ? h('button', { type: 'button', class: 'btn btn-text', onclick: () => go({ variant: 0 }) }, 'Plain line') : null));
       drawNeck();
       // The band: a loop of the bars with the chords, the drums and the bass line. The Bass switch takes the line out,
       // so you play it. The chords of the band keep near each other from bar to bar.
@@ -1948,7 +1948,7 @@
           ctl('Key', h('span', { class: 'stepper' }, h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret lower', onclick: () => shift(-1) }, '−'), h('output', null, key ? keyName(key) : ''),
             h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret higher', onclick: () => shift(1) }, '+')), 'ctl-plain ctl-named'),
           fretsCtl(rerender)),
-        h('div', { class: 'changes-stage' }, steps, strip, neckSlot, stepLine, forChord),
+        h('div', { class: 'changes-stage' }, strip, neckSlot, stepLine, forChord),
         cap,
         h('p', { class: 'small muted lib-note' }, `${KIND_TEXT[kind]} A line joins the notes of the bar in the order of the beats. The faint note is the root of the next chord, and the arrow shows the way to it. The hand stays in one place of the neck for the whole line. Tap a chord, then "Half a bar": two chords of half a bar side by side share one bar.`),
         section('The whole line', 'One column for each beat. The chords are over the tab, and the degree of each note is under it: 1 is the root, → leads into the next root.', h('pre', { class: 'tab', 'aria-label': 'The bass line as tab' }, lineTab(line, name))),
