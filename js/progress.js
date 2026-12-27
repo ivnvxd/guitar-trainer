@@ -178,18 +178,20 @@
   // The kinds of step a drill has at all, for its switches.
   const kindsOf = (d, config) => [...new Set(ladder(d, config).map(s => s.kind))];
   function day() { return store.get('days', {})[today()] || { ms: 0, q: 0 }; }
+  const minutesLabel = ms => ms > 0 && ms < 60000 ? '<1' : String(Math.floor(ms / 60000));
   function streak() {
     const days = store.get('days', {});
     let count = 0;
     const d = new Date();
-    if (!days[today()]) d.setDate(d.getDate() - 1);
+    const active = day => day && (day.q > 0 || day.ms >= 15000);
+    if (!active(days[today()])) d.setDate(d.getDate() - 1);
     for (;;) {
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      if (!days[key]) break;
+      if (!active(days[key])) break;
       count++; d.setDate(d.getDate() - 1);
     }
     return count;
   }
 
-  GT.progress = { stats, record, choose, summary, ready, median, day, streak, today, logTime, level, missed, pairs, partner, mixedUp, weakest, toward, ladder, nextStep, kindsOf, stagesOf, HOLD };
+  GT.progress = { minutesLabel, stats, record, choose, summary, ready, median, day, streak, today, logTime, level, missed, pairs, partner, mixedUp, weakest, toward, ladder, nextStep, kindsOf, stagesOf, HOLD };
 })(window);

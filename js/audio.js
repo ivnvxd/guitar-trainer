@@ -601,7 +601,7 @@
       if (m.idx === 0) {
         if (m.opts.ramp) m.bpm = GT.rhythm.rampBpm(m.base, m.bar - m.from, m.opts.ramp);
         m.plan = m.opts.plan ? m.opts.plan(m.bar) : null;
-        if (m.opts.onBar) { const bar = m.bar, bpm = m.bpm, delay = Math.max(0, (m.nextTime - ctx.currentTime) * 1000); setTimeout(() => m.running && m.run === run && m.opts.onBar(bar, bpm), delay); }
+        if (m.opts.onBar) { const bar = m.bar, bpm = m.bpm, delay = Math.max(0, (m.nextTime - ctx.currentTime) * 1000); setTimeout(() => m.running && m.run === run && typeof m.opts.onBar === 'function' && m.opts.onBar(bar, bpm), delay); }
       }
       const at = m.nextTime, beat = Math.floor(m.idx / m.sub), sub = m.idx % m.sub;
       const c = m.plan ? m.plan[m.idx] : { beat, sub, accent: beat === 0 && sub === 0, sound: true };

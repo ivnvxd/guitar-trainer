@@ -316,7 +316,8 @@
   // The notes of a shape with their places, and the large neck of a page: a strum lights each note as it sounds.
   const shapePlaces = frets => frets.map((f, s) => f === null ? null : { string: s, fret: f, midi: openStrings()[s] + f }).filter(Boolean);
   const mainNeck = () => document.querySelector('#main .lib-stage .neck');
-  function playButton(text, fn) { return h('button', { type: 'button', class: 'btn', onclick: fn }, '▶ ', text); }
+  const transport = (type, mark) => h('span', { class: 'transport-mark ' + type, 'aria-hidden':'true' }, mark);
+  function playButton(text, fn, primary = false) { return h('button', { type: 'button', class: primary ? 'btn btn-primary' : 'btn', onclick: fn }, transport('play-mark','▶'), ' ', text); }
   // The places of a chord shape on the neck, and the five CAGED shapes as faint outlines behind another picture.
   const placesOf = sh => sh.frets.map((f, s) => f === null ? null : { string: s, fret: f }).filter(Boolean);
   const cagedBehind = (r, quality) => T.cagedMap(r, quality, lastFret(), openStrings()).map(sh => ({ points: placesOf(sh), label: sh.shape, cls: 'is-faint shape-' + sh.shape }));
@@ -1065,7 +1066,7 @@
       const text = typed.value.trim(), { chords: got, unread } = T.parseChords(text);
       if (!text) return;
       if (!got.length) { said.textContent = `No chord read in "${text}". Write for example Am, F#m7 or Bb7.`; return; }
-      chordSaid = unread.length ? `Not read: ${unread.join(', ')}.` : '';
+      chordSaid = [progressionNote(text), unread.length ? `Not read: ${unread.join(', ')}.` : ''].filter(Boolean).join(' ');
       addAll(got);
     } }, typed, h('button', { type: 'submit', class: 'btn btn-primary', disabled: full }, 'Add'),
       chords.length ? h('button', { type: 'button', class: 'btn btn-text', onclick: () => o.clear() }, 'Clear') : null);
@@ -1276,32 +1277,38 @@
       const strings = GT.tuning();
       const name = m => `${T.PC_PLAIN[T.mod(m)]}${Math.floor(m / 12) - 1}`;
       const ordinal = s => FB.ordinal(GT.stringNumber(s));
-      const NS = 'http://www.w3.org/2000/svg';
-      const gauge = document.createElementNS(NS, 'svg');
-      gauge.setAttribute('viewBox', '-120 -112 240 140');
-      gauge.setAttribute('class', 'tuner-gauge');
-      gauge.setAttribute('aria-hidden', 'true');
-      const el = (n, attrs, text) => { const x = document.createElementNS(NS, n); for (const [k, v] of Object.entries(attrs)) x.setAttribute(k, v); if (text) x.textContent = text; gauge.appendChild(x); return x; };
-      // A half circle from 50 cents low (left) to 50 cents high (right). The green part is in tune: 5 cents either way.
-      const at = (c, r) => { const a = c * 1.8 * Math.PI / 180; return [r * Math.sin(a), -r * Math.cos(a)]; };
-      const arcPath = (c1, c2, r) => { const [x1, y1] = at(c1, r), [x2, y2] = at(c2, r); return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`; };
-      el('path', { d: arcPath(-50, 50, 92), class: 'tuner-arc' });
-      el('path', { d: arcPath(-5, 5, 92), class: 'tuner-zone' });
-      for (let c = -50; c <= 50; c += 10) { const big = c % 25 === 0 || c === 0; const [x1, y1] = at(c, big ? 74 : 79), [x2, y2] = at(c, 86); el('line', { x1, y1, x2, y2, class: big ? 'tuner-tick is-big' : 'tuner-tick' }); }
-      // Flat and sharp sit under the two ends of the scale.
-      el('text', { x: -92, y: 27, class: 'tuner-end' }, '♭');
-      el('text', { x: 92, y: 27, class: 'tuner-end' }, '♯');
-      const needle = el('line', { x1: 0, y1: 0, x2: 0, y2: -84, class: 'tuner-needle' });
-      el('circle', { r: 6, class: 'tuner-hub' });
-      const note = h('b', { class: 'tuner-name' }, '–');
-      const detail = h('p', { class: 'tuner-detail' }, 'Tap Start, then play one string.');
+      const mode = h('span', { class:'pitch-mode' });
+      const note = h('b', { class:'tuner-name' });
+      const reading = h('b', { class:'pitch-reading' });
+      const freq = h('span', { class:'pitch-hz' });
+      const detail = h('p', { class:'tuner-detail' });
+      const needle = h('i', { class:'pitch-cursor', hidden:true });
+      const gauge = h('div', { class:'pitch-scale', 'aria-hidden':'true' },
+        h('div',{class:'pitch-ruler'}, Array.from({length:51},(_,i)=>h('i',{class:i%5===0?'long':''})),needle),
+        h('div',{class:'pitch-labels'}, ['−50','−25','0','+25','+50'].map(v=>h('span',null,v))));
+      function display(m, hz, label, cents) {
+        mode.textContent = label;
+        note.replaceChildren(m == null ? '···' : T.PC_PLAIN[T.mod(m)], m == null ? '' : h('sub',null,Math.floor(m/12)-1));
+        reading.textContent = cents == null ? (m == null ? 'Listening' : 'Reference') : `${cents>0?'+':''}${cents} ct`;
+        freq.textContent = hz ? `${hz.toFixed(1)} Hz` : '— Hz';
+        needle.hidden = cents == null;
+        needle.style.left = `${50 + Math.max(-50,Math.min(50,cents || 0))}%`;
+      }
+      function reference(s) {
+        display(strings[s],GT.a4()*2**((strings[s]-69)/12),`String ${GT.stringNumber(s)}`);
+        chips.querySelectorAll('button').forEach((btn,i)=>btn.classList.toggle('is-ref',i===s));
+      }
       // A screen reader hears a message, a new string or a change in tune, not every reading.
       const live = h('p', { class: 'visually-hidden', 'aria-live': 'polite' });
       const level = h('i'), meter = h('div', { class: 'tuner-level', title: 'What the microphone hears' }, level);
       // The strings of your tuning. The string you play lights up, and a tuned string gets a check mark.
       // A tap plays the note of a string, to tune by ear.
       const chips = h('div', { class: 'tuner-strings', role: 'group', 'aria-label': 'Strings of your tuning. Tap one to hear it.', style: `--strings:${strings.length}` },
-        strings.map((m, s) => h('button', { type: 'button', class: 'tuner-string', dataset: { s }, 'aria-label': `${ordinal(s)} string, ${name(m)}. Play it.`, onclick: () => A.note(m, 0, 2.5) },
+        strings.map((m, s) => h('button', { type: 'button', class: 'tuner-string', dataset: { s }, 'aria-label': `${ordinal(s)} string, ${name(m)}. Play it.`, onclick: () => {
+            if (tuner) start.click();
+            A.silence(); A.note(m, 0, 2.5); reference(s);
+            say(`Reference · ${name(m)}. Match the open string by ear.`);
+          } },
           h('small', null, String(GT.stringNumber(s))), h('b', null, T.PC_PLAIN[T.mod(m)]), h('span', { class: 'tuner-check', 'aria-hidden': 'true' }, '✓'))));
       // Another input restarts the listening with the same reader.
       let frameNow = null;
@@ -1312,23 +1319,35 @@
         catch (e) { if (tuner === me) start.click(); say(micError(e)); }
       });
       // What the tuner shows, and what you tap. They sit side by side on a wide screen and on a phone held sideways.
-      const act = h('div', { class: 'tuner-act' }, input.el, chips);
-      const box = h('div', { class: 'tuner' }, h('div', { class: 'tuner-read' }, gauge, note, detail, live, meter), act);
+      const act = h('div', { class: 'tuner-act' }, input.el,
+        h('div',{class:'pitch-caption'},'Play a reference',h('a',{href:'#/settings'},'Tuning settings')), chips);
+      const box = h('div', { class: 'tuner' }, h('div', { class: 'tuner-read' },
+        h('div',{class:'pitch-caption'},mode,`A4 · ${GT.a4()} Hz`),
+        h('div',{class:'pitch-face'},note,h('div',null,reading,freq)), gauge, detail, live, meter), act);
       let spoken = '';
       const tell = (key, text) => { if (key !== spoken) { spoken = key; live.textContent = text; } };
       const say = (text, key = text) => { detail.textContent = text; tell(key, text); };
-      const reset = () => { note.textContent = '–'; needle.setAttribute('transform', 'rotate(0)'); box.classList.remove('is-on', 'is-in', 'is-near'); level.style.width = '0%'; chips.querySelectorAll('.tuner-string').forEach(b => b.classList.remove('is-heard')); };
+      const reset = () => {
+        box.classList.remove('is-on','is-in','is-near'); level.style.width='0%'; input.el.hidden=true;
+        chips.querySelectorAll('button').forEach(b=>b.classList.remove('is-heard','is-ref'));
+        reference(0);
+      };
+      reference(0); detail.textContent='Start the mic or tap a string.';
       const start = h('button', { type: 'button', class: 'btn btn-primary tuner-start', onclick: async () => {
         if (tuner) { stopTuner(); start.textContent = 'Start the tuner'; start.classList.add('btn-primary'); reset(); say('The tuner is off.'); return; }
+        A.silence();
         const me = tuner = {};
+        chips.querySelectorAll('button').forEach(b=>b.classList.remove('is-ref','is-tuned'));
+        display(null,null,'Microphone');
         me.onHide = () => { start.click(); say('The tuner stopped when you left the page. Tap Start to go on.'); };
         start.textContent = 'Stop';
         start.classList.remove('btn-primary');
         say('Waiting for the microphone…');
         const last = [];
-        let quiet = 0, silent = 0, inTune = 0, room = Infinity;
+        let quiet = 0, silent = 0, inTune = 0, previous = -1, room = Infinity;
         const frame = (buf, rate) => {
-          if (!buf) { say('The sound of the page is paused. Tap Stop, then Start.'); return; }
+          if (tuner !== me) return;
+          if (!buf) { start.click(); say('The sound of the page is paused. Tap Stop, then Start.'); return; }
           const { rms, peak } = A.levelOf(buf);
           // The bar grows fast at first, so a quiet guitar shows too.
           level.style.width = `${Math.min(100, Math.round(Math.sqrt(rms / 0.08) * 100))}%`;
@@ -1341,7 +1360,8 @@
           room = Math.max(0.0005, Math.min(room * 1.005, rms));
           const f = rms >= 0.008 || rms > room * 2 ? T.pitchOf(buf, rate, GT.hearing().lowest) : null;
           if (!f) {
-            quiet++;
+            quiet++; inTune=0;
+            if (quiet === 13) { display(null,null,'Microphone'); say('Listening. Pluck one open string.'); }
             if (quiet === 30 && peak > 0) say('No clear note. Play one string and let it ring, or hold the phone nearer.');
             if (quiet > 12) { box.classList.remove('is-in', 'is-near'); chips.querySelectorAll('.tuner-string').forEach(b => b.classList.remove('is-heard')); last.length = 0; inTune = 0; }
             return;
@@ -1355,36 +1375,41 @@
           const s = strings.reduce((k, m, i) => Math.abs(exact - m) < Math.abs(exact - strings[k]) ? i : k, 0);
           const off = Math.round((exact - strings[s]) * 100), near = Math.abs(off) <= 300;
           const cents = near ? off : Math.round((exact - midi) * 100);
-          note.textContent = near ? name(strings[s]) : name(midi);
-          needle.setAttribute('transform', `rotate(${Math.max(-50, Math.min(50, cents)) * 1.8})`);
+          display(near ? strings[s] : midi, hz, near ? `String ${GT.stringNumber(s)}` : 'Chromatic', cents);
+          if (previous !== s) inTune = 0;
+          previous = s;
           const good = Math.abs(cents) <= 5;
           box.classList.toggle('is-in', good);
           box.classList.toggle('is-near', !good && Math.abs(cents) <= 15);
           inTune = good && near ? inTune + 1 : 0;
           if (inTune === 8) { chips.querySelector(`[data-s="${s}"]`).classList.add('is-tuned'); }
           chips.querySelectorAll('.tuner-string').forEach(b => b.classList.toggle('is-heard', near && Number(b.dataset.s) === s));
-          say(near ? `${ordinal(s)} string: ${good ? 'in tune' : `${off < 0 ? 'tune up' : 'tune down'}, ${Math.abs(off)} cents ${off < 0 ? 'low' : 'high'}`}.`
+          say(near ? `${ordinal(s)} string · ${good ? 'In tune' : off < 0 ? 'Flat · Tune up ↑' : 'Sharp · Tune down ↓'}`
             : `${name(midi)}, ${Math.abs(cents) <= 5 ? 'in tune' : `${Math.abs(cents)} cents ${cents < 0 ? 'low' : 'high'}`}. No string of your tuning is near.`,
             near ? `${s}:${good ? 'in' : off < 0 ? 'low' : 'high'}` : `${midi}:${Math.abs(cents) <= 5}`);
         };
         try {
           frameNow = frame;
-          if (!await A.listen(frame, GT.hearing().samples) || tuner !== me) return;
+          const listening = await A.listen(frame, GT.hearing().samples);
+          if (tuner !== me) return;
+          if (!listening) { start.click(); say('Microphone unavailable. Tap a string to tune by ear.'); return; }
           box.classList.add('is-on');
           input.fill();
           say('Listening. Play one string and let it ring.');
         } catch (e) {
-          if (tuner === me) tuner = null;
+          if (tuner !== me) return;
+          tuner = null; reset();
           start.textContent = 'Start the tuner';
           start.classList.add('btn-primary');
-          say(micError(e));
+          say(micError(e) + ' Tap a string to tune by ear.');
         }
       } }, 'Start the tuner');
       act.append(start);
       return [
-        head(TUNE.title, `Tune to ${strings.map(m => T.PC_PLAIN[T.mod(m)]).join(' ')}, the tuning of Settings${GT.a4() === 440 ? '' : `, with A at ${GT.a4()} Hz`}.`),
-        box,
-        h('p', { class: 'small muted lib-note' }, 'Tap a string to hear its note. The tuner uses the microphone only while it is on, and nothing leaves this device. With a sound card or another input, choose it in the Input list that shows while the tuner is on. A capo does not change the tuner: tune the open strings, then put the capo on.')
+        head(TUNE.title, null, h('a',{class:'tune-return btn',href:'#/tools'},'All tools')), box,
+        h('details',{class:'pitch-help'},h('summary',null,'How to tune · Mic & privacy'),
+          h('p',null,'Remove your capo. Play one open string and mute the others. Check the string number before making small adjustments. The scale shows ±50 cents; the number shows the full difference. Hold within ±5 cents for a check mark.'),
+          h('p',null,'Tapping a reference stops the microphone. Listening stays on this device. Choose Input to switch between available microphones.'))
       ];
     }
   };
@@ -1735,7 +1760,6 @@
         A.silence(); stopBacking();
         path.forEach((v, i) => { strum(v, i * 1.1); A.later(() => { at = i; drawNeck(); glow(v); }, i * 1100); });
       };
-      top.append(h('div', { class: 'row lib-play' }, playButton('Play', playAll)));
       // The chords in a row. A tap shows a chord on the neck and plays it. The cross takes it out.
       const strip = h('div', { class: 'chips fit-chords changes-strip', role: 'list', 'aria-label': 'Your chords', style: `--cols:${chords.length <= 4 ? chords.length : Math.ceil(chords.length / Math.ceil(chords.length / 4))}` }, chords.map((c, i) => {
         const b = h('button', { type: 'button', class: 'fit-chord-name changes-pick', 'aria-label': `Show ${name(c)}, chord ${i + 1}`, onclick: () => show(i) }, key ? h('small', null, key.numerals[i]) : null, h('span', null, name(c)));
@@ -1743,8 +1767,9 @@
         return h('span', { class: 'chip fit-chord', role: 'listitem' }, b, h('button', { type: 'button', class: 'fit-remove', 'aria-label': `Remove ${name(c)}`, onclick: () => go({ chords: chords.filter((_, k) => k !== i) }) }, '×'));
       }));
       const steps = path.length > 1 ? h('div', { class: 'row changes-steps' },
-        h('button', { type: 'button', class: 'btn', onclick: () => show((at + path.length - 1) % path.length) }, '◀ Back'),
-        h('button', { type: 'button', class: 'btn', onclick: () => show((at + 1) % path.length) }, 'Next ▶')) : null;
+        h('button', { type: 'button', class: 'btn', onclick: () => show((at + path.length - 1) % path.length) }, transport('step-mark back-mark','◀'), ' Back'),
+        h('button', { type: 'button', class: 'btn', onclick: () => show((at + 1) % path.length) }, 'Next ', transport('step-mark','▶'))) : null;
+      top.append(h('div', { class: 'row lib-play changes-play' }, playButton('Play', playAll, true), steps));
       path.forEach((v, i) => {
         const low = Math.min(...v.frets), high = Math.max(...v.frets);
         const m = placesOfStep(v).map(n => { const t = tone(i, n); return { string: n.string, fret: n.fret, label: lib.labels === 'degrees' ? t.label : t.name, kind: FB.degreeKind(t.label) }; });
@@ -1772,7 +1797,7 @@
           ctl('Key', h('span', { class: 'stepper' }, h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret lower', onclick: () => shift(-1) }, '−'), h('output', null, key ? keyName(key) : ''),
             h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret higher', onclick: () => shift(1) }, '+')), 'ctl-plain ctl-named'),
           fretsCtl(rerender)),
-        h('div', { class: 'changes-stage' }, strip, neckSlot, stepLine, steps),
+        h('div', { class: 'changes-stage' }, strip, neckSlot, stepLine),
         cap,
         h('p', { class: 'small muted lib-note' }, path.length ? `The bright notes are the chord of this moment. The faint notes are the next chord, and an arrow shows where each finger goes. A ringed note is in both chords: keep that finger down. ${set === 'all' ? 'With "All" a chord can go to another string set, so the hand stays in one place. ' : ''}The hand moves over ${Math.max(...frets) - Math.min(...frets) + 1} frets for the whole progression.`
           : `These chords do not fit the frets shown${set === 'all' ? '' : ' on this string set'}.`),
@@ -1888,9 +1913,6 @@
       const show = i => { A.silence(); playBar(i); };
       const playAll = () => { A.silence(); stopBacking(); line.forEach((bar, i) => playBar(i, i * 4 * beat())); };
       const many = T.bassLine(chords, kind, openStrings(), lastFret(), start, { approach, variant: variant + 1, scale }).some((bar, b) => bar.notes.some((n, k) => !line[b].notes[k] || line[b].notes[k].midi !== n.midi));
-      top.append(h('div', { class: 'row lib-play' }, playButton('Play', playAll),
-        many || variant ? h('button', { type: 'button', class: 'btn', title: 'Another line through the same chords', onclick: () => go({ variant: (variant + 1) % 12 }) }, 'New line') : null,
-        variant ? h('button', { type: 'button', class: 'btn btn-text', onclick: () => go({ variant: 0 }) }, 'Plain line') : null));
       // The chords in a row. A tap shows the bar of a chord and plays it. The two buttons under the neck change that chord.
       const strip = h('div', { class: 'chips fit-chords changes-strip', role: 'list', 'aria-label': 'Your chords', style: `--cols:${chords.length <= 4 ? chords.length : Math.ceil(chords.length / Math.ceil(chords.length / 4))}` }, chords.map((c, i) => {
         const b = h('button', { type: 'button', class: 'fit-chord-name changes-pick', 'aria-label': `Show the bar of ${name(c)}, chord ${i + 1}${c.beats === 2 ? ', half a bar' : ''}`, onclick: () => { chosen = i; show(barOf[i]); } },
@@ -1899,8 +1921,11 @@
         return h('span', { class: 'chip fit-chord', role: 'listitem' }, b);
       }));
       const steps = line.length > 1 ? h('div', { class: 'row changes-steps' },
-        h('button', { type: 'button', class: 'btn', onclick: () => show((at + line.length - 1) % line.length) }, '◀ Back'),
-        h('button', { type: 'button', class: 'btn', onclick: () => show((at + 1) % line.length) }, 'Next ▶')) : null;
+        h('button', { type: 'button', class: 'btn', onclick: () => show((at + line.length - 1) % line.length) }, transport('step-mark back-mark','◀'), ' Back'),
+        h('button', { type: 'button', class: 'btn', onclick: () => show((at + 1) % line.length) }, 'Next ', transport('step-mark','▶'))) : null;
+      top.append(h('div', { class: 'row lib-play changes-play' }, playButton('Play', playAll, true), steps,
+        many || variant ? h('button', { type: 'button', class: 'btn', title: 'Another line through the same chords', onclick: () => go({ variant: (variant + 1) % 12 }) }, 'New line') : null,
+        variant ? h('button', { type: 'button', class: 'btn btn-text', onclick: () => go({ variant: 0 }) }, 'Plain line') : null));
       drawNeck();
       // The band: a loop of the bars with the chords, the drums and the bass line. The Bass switch takes the line out,
       // so you play it. The chords of the band keep near each other from bar to bar.
@@ -1948,7 +1973,7 @@
           ctl('Key', h('span', { class: 'stepper' }, h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret lower', onclick: () => shift(-1) }, '−'), h('output', null, key ? keyName(key) : ''),
             h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'All chords one fret higher', onclick: () => shift(1) }, '+')), 'ctl-plain ctl-named'),
           fretsCtl(rerender)),
-        h('div', { class: 'changes-stage' }, strip, neckSlot, stepLine, steps, forChord),
+        h('div', { class: 'changes-stage' }, strip, neckSlot, stepLine, forChord),
         cap,
         h('p', { class: 'small muted lib-note' }, `${KIND_TEXT[kind]} A line joins the notes of the bar in the order of the beats. The faint note is the root of the next chord, and the arrow shows the way to it. The hand stays in one place of the neck for the whole line. Tap a chord, then "Half a bar": two chords of half a bar side by side share one bar.`),
         section('The whole line', 'One column for each beat. The chords are over the tab, and the degree of each note is under it: 1 is the root, → leads into the next root.', h('pre', { class: 'tab', 'aria-label': 'The bass line as tab' }, lineTab(line, name))),
@@ -2775,7 +2800,7 @@
         if (!got.length) { grooveSaid.textContent = `No chord read in "${grooveTyped.value.trim()}". Write for example Am, F#m7 or Bb7.`; return; }
         saveLib({ grooveChords: got.slice(0, GROOVE_MAX).map(c => T.chordName(c.root, c.chord)).join(' ') });
         // The remark shows on the page that is drawn next.
-        grooveNote = `${unread.length ? `Not read: ${unread.join(', ')}. ` : ''}${got.length > GROOVE_MAX ? `${GROOVE_MAX} chords is the most.` : ''}`;
+        grooveNote = `${progressionNote(grooveTyped.value)} ${unread.length ? `Not read: ${unread.join(', ')}. ` : ''}${got.length > GROOVE_MAX ? `${GROOVE_MAX} chords is the most.` : ''}`;
         rerender();
       } }, grooveTyped, h('button', { type: 'submit', class: 'btn btn-primary' }, 'Set'));
       const GROOVE_PROGRESSIONS = ['C G Am F', 'Am F C G', 'G Em C D', 'A7 D7 E7 D7', 'Dm7 G7 Cmaj7 Cmaj7', 'Em C G D', 'C Am Dm G7', 'E A B A'];
@@ -2899,6 +2924,12 @@
       .replace(new RegExp(`^\\s*${ROOT}M(?=\\d|\\s|$)`), (_, r, a) => `${r}${a || ''}maj`)
       .replace(/^\s*([A-Ga-g](?:#|b|♯|♭)?)maj$/, '$1 major');
   }
+  function progressionNote(text) {
+    const changes = [];
+    if (/\/[a-g][#b♯♭]?(?=$|[\s,;|→>–—-])/i.test(text)) changes.push('slash bass notes');
+    if (/(?:^|[\s,;|→>–—-])n\.?c\.?(?=$|[\s,;|→>–—-])/i.test(text)) changes.push('N.C. rests');
+    return changes.length ? 'Progression ignores ' + changes.join(' and ') + '.' : '';
+  }
   function find(query) {
     query = guitaristWords(query);
     // A slash chord such as "C/E" or "Am7/G" opens the chord with that note in the bass.
@@ -2917,10 +2948,10 @@
     // A line of two or more chords, such as "Em C G D", opens the two pages that take chords.
     const line = T.parseChords(query);
     if (line.chords.length >= 2 && !line.unread.length) {
-      const names = line.chords.map(c => T.chordName(c.root, c.chord)).join(' ');
+      const names = [line.chords.map(c => T.chordName(c.root, c.chord)).join(' '), progressionNote(query)].filter(Boolean).join(' · ');
       return [{ title: `Scales for ${names}`, kind: 'Scales for chords', href: fitView.link({ chords: line.chords.slice(0, FIT_MAX) }), type: 'line:fit', rank: 0 }].concat(!VIEWS.changes ? [] :
         onBass ? { title: `A bass line through ${names}`, kind: 'Bass line', href: lineView.link({ chords: line.chords.slice(0, LINE_MAX) }), type: 'line:changes', rank: 0 }
-          : { title: `${names} as triads`, kind: 'Chord to chord', href: changesView.link({ chords: line.chords.slice(0, CHANGE_MAX).map(c => ({ root: c.root, chord: triadOf(c.chord) })), set: '123' }), type: 'line:changes', rank: 0 });
+          : { title: `As triads: ${names}`, kind: 'Chord to chord', href: changesView.link({ chords: line.chords.slice(0, CHANGE_MAX).map(c => ({ root: c.root, chord: triadOf(c.chord) })), set: '123' }), type: 'line:changes', rank: 0 });
     }
     const tokens = plain(query.replace(/\s*sharp\b/gi, '#').replace(/\s*flat\b/gi, 'b')).split(' ').filter(Boolean);
     if (!tokens.length) return [];
@@ -3073,9 +3104,9 @@
   }
   function home(main) {
     const results = h('div', { class: 'found-list', role: 'listbox', 'aria-label': 'Search results' });
-    const input = h('input', { type: 'search', class: 'search', placeholder: 'Find a scale, chord or key', 'aria-label': 'Find a scale, chord or key', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go' });
+    const input = h('input', { type: 'search', class: 'search', placeholder: 'Chords, scales, terms, tools…', 'aria-label': 'Find music, drills and tools', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go' });
     const show = () => {
-      const hits = find(input.value);
+      const hits = GT.studio.search(input.value, find(input.value));
       results.replaceChildren(...(hits.length ? hits.map(e => h('a', { class: 'found', href: '#/' + e.href, role: 'option' }, h('b', null, e.title), h('span', null, e.kind)))
         : input.value.trim() ? [h('p', { class: 'small muted found-none' }, 'Nothing found. Try a root and a name, for example "A minor pentatonic", "F#m7" or "Bb major".')] : []));
     };
@@ -3085,6 +3116,7 @@
     main.append(h('div', { class: 'lib-home' },
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Library'), h('p', null, 'Every note, scale, chord and key, shown on the neck.', h('span', { class: 'lede-more' }, ' Choose a topic, then change the root and the type with one tap.')))),
       h('div', { class: 'search-box' }, input, h('p', { class: 'small muted search-hint' }, onBass ? 'For example: Am7, D dorian, F# minor. ' : 'For example: Am7, D dorian, F# minor, E major triads. ', VIEWS.read ? h('a', { href: '#/library/read' }, 'New here? How to read the pictures') : null), results),
+      GT.studio.desk(),
       // A shelf is a name and its pages. A page opens where you left it. The two tools of the last shelf keep
       // their own name, so they show no "You looked at".
       h('div', { class: 'shelves', style: `--shelves:${SHELVES.length}` }, SHELVES.map(sh => h('section', { class: 'shelf', 'aria-label': sh.name, style: `--n:${sh.items.length}` }, h('h2', { class: 'shelf-name' }, sh.name),
@@ -3110,6 +3142,10 @@
     main.replaceChildren();
     // The microphone is on only while the tuner is on the screen.
     stopTuner();
+    if (!inTools && parts[0] === 'glossary') {
+      stopBacking(); A.stopDrone(); rerender = () => {}; lastRender = null;
+      GT.studio.glossary(main, parts[1]); return;
+    }
     if (!VIEWS[parts[0]]) { stopBacking(); A.stopDrone(); rerender = () => {}; lastRender = null; home(main); return; }
     const tab = parts[0];
     const view = VIEWS[tab];
@@ -3164,11 +3200,35 @@
     // The panel and the neck travel together: on a phone held sideways the neck comes first.
     const panel = body.querySelector(':scope > .controls');
     if (panel && panel.nextElementSibling) { const stage = h('div', { class: 'lib-stage' }); panel.before(stage); stage.append(panel, panel.nextElementSibling); }
+    if (view === scalesView && panel) {
+      const sections = [...body.querySelectorAll(':scope > .lib-section')];
+      const backing = sections.find(s => s.querySelector('h2')?.textContent === 'Play along');
+      const theory = sections.find(s => s.querySelector('h2')?.textContent === 'Steps');
+      const jump = (name, target) => target && h('button', { type: 'button', class: 'btn', onclick: () => {
+        if (target === panel) {
+          const board = panel.nextElementSibling;
+          panel.style.scrollMarginTop = board && getComputedStyle(board).position === 'sticky'
+            ? `${board.offsetHeight + (parseFloat(getComputedStyle(board).top) || 0) + 14}px` : '';
+        }
+        target.tabIndex = -1; target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'start' });
+      } }, name);
+      const shortcuts = h('div', { class: 'jump-row scale-jumps', role: 'group', 'aria-label': 'Scale sections' },
+        jump('Position & notes', panel), jump('Play along', backing), jump('Theory', theory));
+      panel.parentElement.before(shortcuts);
+      if (theory) {
+        const more = h('details', { class: 'theory-more' }, h('summary', null, 'Chords, modes & related scales'));
+        while (theory.nextElementSibling) more.append(theory.nextElementSibling);
+        theory.after(more);
+      }
+    }
     main.append(h('div', { class: 'lib' }, nav, body));
     const tools = document.getElementById('page-tools');
     if (tools) tools.replaceChildren(shareMenu());
     document.title = `${view.title(state)} · ${GT.siteName}`;
     // The start page opens each topic where you left it.
+    if (['scales','chords','keys','triads','thirds','arpeggios','notes','intervals'].includes(tab)) {
+      GT.studio.bookmark(main, view.link(state), view.title(state));
+    }
     if (tab !== LOOKUP.id) saveLib({ last: Object.assign({}, lib.last, { [tab]: { href: view.link(state), title: view.title(state) } }) });
     lastRender = rerender;
   }

@@ -18,9 +18,7 @@
     const maxMin = Math.max(settings.goal || 10, ...last14.map(d => d.min));
     const head = h('div', null, GT.trainNav('progress'), h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Progress'), h('p', null, 'Your results stay in this browser. Save them to a file to keep a copy or to move them to another device.'))));
     if (!Object.keys(days).length) {
-      main.append(head,
-        h('div', { class: 'empty' }, h('p', null, 'No practice yet. After your first drill, this page shows your minutes per day, your right answers and your times.'),
-          h('a', { class: 'btn btn-primary', href: '#/train' }, 'Choose a drill')),
+      main.append(head, GT.studio.pathCard(), GT.insight(),
         backup());
       return;
     }
@@ -36,17 +34,17 @@
     const rows = used.map(({ d, s }) => h('tr', null, h('td', null, h('a', { href: '#/train/' + d.id }, d.title)), cell('Answers', s.n), cell('Right', pct(s.ok, s.n)), cell('Typical time', secs(s.median)), cell('Solid', `${s.mastered} of ${s.total}`)));
     const goal = settings.goal || 10;
     main.append(
-      head,
+      head, GT.insight(),
       h('section', { class: 'lib-section', style: 'margin-top:0' }, h('h2', null, 'Last 14 days'),
         // A bar per day with its minutes on top. A day with practice is never thinner than 8 px.
-        h('div', { class: 'day-bars' }, last14.map(d => h('div', { class: 'day-bar' + (d.min >= goal ? ' is-goal' : d.min ? ' is-some' : ''), title: `${d.key}: ${Math.round(d.min)} min` },
-          h('span', { class: 'day-min' }, d.min ? String(Math.max(1, Math.round(d.min))) : ''),
+        h('div', { class: 'day-bars' }, last14.map(d => h('div', { class: 'day-bar' + (d.min >= goal ? ' is-goal' : d.min ? ' is-some' : ''), title: `${d.key}: ${P.minutesLabel(d.min * 60000)} min` },
+          h('span', { class: 'day-min' }, d.min ? P.minutesLabel(d.min * 60000) : ''),
           h('i', { style: `height:${d.min ? Math.max(8, d.min / maxMin * 90) : 3}px` }),
           h('span', { class: 'small muted' }, d.label)))),
         h('p', { class: 'small muted', style: 'margin-top:8px' }, `Minutes of practice per day. A bar turns green on a day you reach your goal of ${goal} minutes. ${P.streak()} ${P.streak() === 1 ? 'day' : 'days'} in a row.`)),
       h('section', { class: 'lib-section' }, h('h2', null, 'Drills'),
         rows.length ? h('div', { style: 'overflow-x:auto' }, h('table', { class: 'table table-stack' }, h('thead', null, h('tr', null, ['Drill', 'Answers', 'Right', 'Typical time', 'Solid'].map(t => h('th', null, t)))), h('tbody', null, rows))) : null,
-        rows.length ? h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Solid: answered right and fast at least three times in a row. Counts are for the current options of each drill.') : null,
+        rows.length ? h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Solid means review level 3 or higher for the current options. Fast correct answers raise the level, a miss resets it and time away can lower it. This measures drill recall, not playing technique.') : null,
         unused.length ? h('p', { class: 'small', style: 'margin-top:10px' }, h('span', { class: 'muted' }, 'Not started: '), unused.map(({ d }, i) => [i ? ', ' : '', h('a', { href: '#/train/' + d.id }, d.title)])) : null),
       ...[weakSpots(used), timingTable(last14[0].key), intervalTable(), noteMap(), backup()].filter(Boolean));
   }
@@ -117,23 +115,41 @@
   }
   function backup() {
     const status = h('p', { class: 'small muted', role: 'status', style: 'margin-top:8px' });
+    const replace = h('input', { type: 'checkbox' });
     const file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
     file.addEventListener('change', async () => {
       const f = file.files[0]; if (!f) return;
       // The page loads again, so the settings and the Library choices in memory come from the file too.
-      try { store.importAll(JSON.parse(await f.text())); status.textContent = 'Progress loaded from the file.'; setTimeout(() => location.reload(), 600); }
+      try {
+        const data = JSON.parse(await f.text());
+        if (replace.checked && !confirm('Replace practice history? Results missing from the file will be removed. Save a copy first.')) return;
+        store.importAll(data, replace.checked);
+        GT.clearRounds();
+        status.textContent = 'Progress loaded from the file.';
+        setTimeout(() => location.reload(), 600);
+      }
       catch (e) { status.textContent = e.message || 'The file could not be read.'; }
       file.value = '';
     });
     const save = () => {
-      const blob = new Blob([JSON.stringify(store.exportAll(), null, 1)], { type: 'application/json' });
+      let copy;
+      try { copy = store.exportAll(); } catch { status.textContent = 'Cannot read browser storage. Backup not saved.'; return; }
+      const blob = new Blob([JSON.stringify(copy, null, 1)], { type: 'application/json' });
       const a = h('a', { href: URL.createObjectURL(blob), download: `${GT.instrument}-progress-${P.today()}.json` });
       document.body.append(a); a.click(); a.remove();
-      status.textContent = 'Progress saved to your downloads.';
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      status.textContent = 'Download requested. Check your downloads.';
     };
     const reset = () => {
       if (!confirm('Delete all progress in this browser? Your settings stay. This cannot be undone unless you saved a file.')) return;
-      for (const k of store.keys()) if (k.startsWith('stats.') || k.startsWith('stage.') || k.startsWith('minute.') || k === 'days' || k === 'timing' || k === 'lastDrill') { try { localStorage.removeItem('gt.' + k); } catch { /* storage blocked */ } }
+      try {
+        for (const key of Object.keys(localStorage)) {
+          if (/^gt\.(course$|roundLog$|days$|timing$|lastDrill$|stats\.|stage\.|minute\.)/.test(key)) localStorage.removeItem(key);
+        }
+      } catch {
+        status.textContent = 'Could not finish deleting progress. Check storage access.';
+        return;
+      }
       // A set that the automatic mode grew goes back to the first group.
       // A neck drill has a set for each string count.
       for (const d of D.list) for (const key of new Set(T.INSTRUMENTS[GT.instrument].counts.map(n => 'config.' + T.progressId(d.id, GT.instrument, n)))) {
@@ -147,6 +163,7 @@
         for (const s of P.ladder(d, config)) if (s.kind === 'more' ? config.auto : config.harder) for (const k of Object.keys(s.patch)) back[k] = begin[k];
         if (Object.keys(back).length) store.set('config.' + GT.progressId(d.id), Object.assign(config, back, { skip: [] }));
       }
+      GT.clearRounds();
       status.textContent = 'Progress deleted.';
       setTimeout(() => GT.render(), 600);
     };
@@ -155,7 +172,8 @@
         h('button', { type: 'button', class: 'btn', onclick: save }, 'Save progress to a file'),
         h('button', { type: 'button', class: 'btn', onclick: () => file.click() }, 'Load progress from a file'),
         h('button', { type: 'button', class: 'btn', onclick: reset }, 'Delete all progress')),
-      file, status);
+      h('p', { class: 'small muted' }, 'Loading overwrites matching entries, including settings. Other results stay unless you choose Replace. Audio files are not included.'),
+      h('label', { class: 'row' }, replace, 'Replace practice history when loading'), file, status);
   }
 
   function settingsPage(main) {
@@ -227,9 +245,14 @@
       h('p', null, 'A color that you choose applies in the light and in the dark theme.'),
       h('div', null, startColors));
     colorEdit.addEventListener('toggle', () => { colorsOpen = colorEdit.open; });
-    const block = (title, ...rows) => h('section', { class: 'lib-section' }, h('h2', null, title), h('div', { style: 'display:grid;gap:16px' }, rows));
+    const block = (title, ...rows) => h('section', { class: 'lib-section', id: 'prefs-' + title, tabindex: '-1' }, h('h2', null, title), h('div', { style: 'display:grid;gap:16px' }, rows));
     main.append(h('div', { class: 'settings' },
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Settings'), h('p', null, 'Saved in this browser. They apply to the library and to every drill.'))),
+      h('div', { class: 'jump-row', role: 'group', 'aria-label': 'Settings sections' }, ['Neck', 'Sound', 'Practice', 'Look', 'About'].map(label =>
+        h('button', { type: 'button', class: 'btn', onclick: () => {
+          const to = document.getElementById('prefs-' + label);
+          to.focus({ preventScroll: true }); to.scrollIntoView({ block: 'start' });
+        } }, label))),
       block('Look',
         D.field('Theme', GT.segmented('Theme', [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], settings.theme, v => set({ theme: v }))),
         h('p', { class: 'small muted' }, 'Automatic follows the light or dark setting of your device.'),
@@ -259,6 +282,7 @@
         h('p', { class: 'small muted' }, 'The pitch that the tuner, the listening drill and the sounds of the site take for the note A. Most music uses 440 Hz. Slow down does not change the pitch of a song.'),
         h('div', null, h('button', { type: 'button', class: 'btn', disabled: !!settings.muted, onclick: () => bass ? A.notes([28, 35, 40, 43], 'up', 0.35, 0.9) : A.notes([40, 47, 52, 56, 59, 64], 'strum') }, '▶ Test sound'))),
       block('Practice',
+        'vibrate' in navigator ? D.field('Touch feedback', GT.segmented('Touch feedback', [[false, 'Off'], [true, 'On']], settings.haptics === true, v => set({ haptics: v }))) : null,
         D.field('Daily goal', GT.segmented('Daily goal', [[5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20 min']], settings.goal || 10, v => set({ goal: v }))),
         D.field('After a right answer', GT.segmented('After a right answer', [[true, 'Go on by itself'], [false, 'Wait for me']], settings.autoAdvance !== false, v => set({ autoAdvance: v }))),
         D.field('Page after an answer', GT.segmented('Page after an answer', [[false, 'Stays'], [true, 'Moves to the answer']], settings.answerMove === true, v => set({ answerMove: v }))),

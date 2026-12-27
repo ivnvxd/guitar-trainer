@@ -54,7 +54,7 @@
     const min = parseFloat(style.getPropertyValue('--min')) || 124, gap = parseFloat(style.columnGap) || 8;
     const fit = Math.max(1, Math.floor((box.clientWidth + gap) / (min + gap)));
     const rows = Math.ceil(n / fit);
-    const cols = rows === 1 ? fit : Math.ceil(n / rows);
+    const cols = rows === 1 ? (box.classList.contains('answers') ? Math.min(n, fit) : fit) : Math.ceil(n / rows);
     box.style.setProperty('--cols', cols);
     box.dataset.rows = rows === 1 ? 'one' : 'many';
     // One item left for the last row: a pick list gives it the whole row.
@@ -62,20 +62,31 @@
   }
 
   // ---------- hub ----------
+  // Same-tab navigation only. Never serialize microphones, timers or drill closures.
+  const rounds = new Map();
+  GT.clearRounds = () => rounds.clear();
+  const signature = config => JSON.stringify([GT.instrument, GT.openStrings(), settings.capo, config]);
+  function paused(d, config) {
+    const saved = rounds.get(d.id);
+    if (saved && (saved.day !== P.today() || saved.key !== signature(config))) rounds.delete(d.id);
+    return rounds.get(d.id);
+  }
   function hub(main) {
     const day = P.day(), goal = settings.goal || 10;
-    const minutes = Math.round(day.ms / 60000);
+    const minutes = Math.floor(day.ms / 60000);
     const streak = P.streak();
     const last = byId[store.get('lastDrill')] || byId['ear-intervals'];
+    const saved = paused(last, loadConfig(last));
     const next = nextUp(last);
     main.append(
       trainNav('today'),
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Train'), h('p', null, 'Short drills you repeat each day. The site asks again what you miss or answer slowly, and adds new material when you are ready.'))),
       h('div', { class: 'today' },
-        h('div', { class: 'today-goal' }, h('p', null, h('b', null, `${minutes} of ${goal} min`), h('span', null, 'today'), h('a', { class: 'today-progress', href: '#/progress' }, 'Your progress')), goalNeck(minutes, goal)),
+        h('div', { class: 'today-goal' }, h('p', null, h('b', null, `${P.minutesLabel(day.ms)} of ${goal} min`), h('span', null, 'today'), h('a', { class: 'today-progress', href: '#/progress' }, 'Your progress')), goalNeck(minutes, goal)),
         h('div', { class: 'stat' }, h('b', null, day.q), h('span', null, 'answers today')),
         h('div', { class: 'stat' }, h('b', null, streak), h('span', null, streak === 1 ? 'day in a row' : 'days in a row')),
-        h('a', { class: 'btn btn-primary btn-big', href: '#/train/' + last.id }, day.q ? `Continue: ${last.title}` : `Start: ${last.title}`)),
+        h('a', { class: 'btn btn-primary btn-big', href: '#/train/' + last.id }, saved ? `Resume ${saved.state.count + 1}/${saved.length} · ${last.title}` : day.q ? `Practice again: ${last.title}` : `Start: ${last.title}`)),
+      GT.studio.pathCard(),
       routineCard(),
       // Today shows what to do now. The full lists of drills are on the track pages.
       next.length ? h('section', { class: 'today-section' }, h('h2', null, 'Next up'),
@@ -184,6 +195,17 @@
     // first: the items you missed at your last visit, asked before the normal mix. repair: how many they were.
     const session = { count: 0, correct: 0, streak: 0, times: [], missed: {}, requeue: [], first: [], repair: 0, last: null, q: null, answered: false, started: 0, done: false, only: null, length: 0, backTo: null };
     let advanceTimer = null;
+    let pending = null;
+    const standalone = going.at < 0 && drills.ask?.drill !== d.id;
+    // Capture scores and the item, not partially played audio or half-entered taps.
+    function pause() {
+      if (!standalone || session.only || !session.count || !session.q || session.done || timed() ||
+          !config.length || session.count >= config.length) return;
+      const state = {};
+      for (const k of ['count','correct','streak','times','missed','requeue','first','repair','last','rootMidi','keyPc']) state[k] = session[k];
+      rounds.set(d.id, { day: P.today(), key: signature(config), length: config.length, state,
+        pending: session.answered ? null : session.q.item });
+    }
     // The values of the answer buttons, in their order: a number stays a number and a text stays a text.
     let tileValues = [];
     // A question that is too tall for the screen has its Next button under the screen. The page does not move for
@@ -219,8 +241,15 @@
     // Practice time: the time since the last mark counts at each question, answer and exit. A gap counts at most a
     // minute, so a page left open does not fill the daily goal.
     let mark = performance.now();
-    const spent = () => { const now = performance.now(); P.logTime(Math.min(now - mark, 60000)); mark = now; };
+    const visibility = () => { mark = performance.now(); };
+    document.addEventListener('visibilitychange', visibility);
+    const spent = (answer = false) => {
+      const now = performance.now();
+      if (answer && !document.hidden) P.logTime(Math.min(now - mark, 60000));
+      mark = now;
+    };
 
+    const meter = h('div', { class: 'round-meter', 'aria-hidden': 'true' }, h('i'));
     const statLine = h('div', { class: 'drill-stats', 'aria-live': 'off' });
     // The options open on request and start closed on every drill, so the question and its answers fit one screen.
     const optionsOpen = false;
@@ -276,6 +305,7 @@
       choices(items) {
         answers.hidden = false;
         tileValues = items.map(c => c.value);
+        answers.dataset.caption = String(items.some(c => !!c.sub));
         answers.dataset.long = String(items.some(c => String(c.main).length > 3));
         answers.replaceChildren(...items.map((c, i) => h('button', { type: 'button', class: 'answer', dataset: { value: String(c.value) }, onclick: () => submit(c.value) },
           h('b', null, c.main), c.sub ? h('span', null, c.sub) : null, KEYS[i] ? h('span', { class: 'kbd', 'aria-hidden': 'true' }, KEYS[i]) : null)));
@@ -312,6 +342,8 @@
       const acc = session.count ? Math.round(session.correct / session.count * 100) : 0;
       const med = P.median(session.times);
       const length = sessionLength();
+      meter.hidden = !length;
+      meter.firstChild.style.width = `${length ? Math.min(100, 100 * (session.count + (session.answered ? 0 : 1)) / length) : 0}%`;
       statLine.replaceChildren(
         timed() ? h('span', { class: ends && !secondsLeft() ? 'is-hot' : '' }, h('b', null, ends ? `${secondsLeft()} s` : '60 s'), 'left')
           : h('span', null, h('b', null, length ? `${Math.min(session.count + (session.answered ? 0 : 1), length)} / ${length}` : session.count + 1), 'question'),
@@ -339,7 +371,8 @@
       A.silence();
       if (sessionLength() && session.count >= sessionLength()) return finish();
       if (timed() && ends && performance.now() >= ends) return finish();
-      const item = nextItem();
+      const item = pending != null && pool().includes(pending) ? pending : nextItem();
+      pending = null;
       if (item === null) { stage.replaceChildren(h('p', null, 'Choose at least one item in Options.')); return; }
       session.q = d.make(item, config, session);
       session.q.item = item;
@@ -382,9 +415,12 @@
       // The key that gave this answer (Enter or Space on a fret) must not also go on to the next question.
       session.justAnswered = true;
       setTimeout(() => { session.justAnswered = false; }, 0);
-      spent();
+      spent(true);
       const q = session.q;
       const correct = d.check(q, value);
+      if (GT.settings.haptics === true && navigator.vibrate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        try { navigator.vibrate(correct ? 12 : [14, 45, 14]); } catch { /* Optional device feedback. */ }
+      }
       const fast = typeof d.fastMs === 'function' ? d.fastMs(config) : d.fastMs || 4000;
       // After help such as Hear all, a right answer still counts, but as slow: it is not learned yet.
       const ms = Math.max(0, performance.now() - session.started, q.assisted ? fast * 2 : 0);
@@ -522,6 +558,7 @@
           : h('p', { class: 'small muted' }, (kinds.includes('more') && config.auto) || (kinds.includes('harder') && config.harder) ? 'This drill has no step left to add.' : 'Your options change only when you change them.'));
     }
     function finish() {
+      if (session.done) return;
       session.done = true;
       clearInterval(clock);
       if (d.stop) d.stop();
@@ -531,9 +568,11 @@
       if (minute && session.correct > was) store.set(bestKey, session.correct);
       ends = 0;
       const missed = Object.entries(session.missed).sort((a, b) => b[1] - a[1]);
+      const recap = GT.studio.recap(d, config, session, !!minute);
       const upNext = nextLine();
       stage.replaceChildren(h('div', { class: 'prompt done-panel' },
         h('h2', null, minute ? `${session.correct} right in one minute` : acc >= 85 ? 'Good session' : 'Session done'),
+        recap,
         minute ? h('p', { class: 'result-new' }, session.correct > was ? (was ? `A new best. Before, it was ${was}.` : 'That is your first number for this drill.') : `Your best is ${was}.`) : null,
         h('p', { class: 'muted' }, acc >= 85 ? 'Most answers were right. Slow answers still come back more often.' : 'The items you missed come back more often next time.'),
         upNext && !session.only ? h('p', { class: 'grow-line' }, h('b', null, upNext.text), ' ', upNext.far) : null,
@@ -593,6 +632,7 @@
     // Options panel. Changing an option starts a new session.
     function buildSettings() {
       settingsPanel.replaceChildren(
+        h('button', { type: 'button', class: 'btn', onclick: () => { showOptions(false); restart(); } }, 'Start over'),
         d.options ? d.options(config, patch => { Object.assign(config, patch); saveConfig(d, config); buildSettings(); restart(); }) : null,
         growRows(),
         h('div', { class: 'opts' },
@@ -610,10 +650,10 @@
         board, answers, timer),
       feedback);
     stage.append(promptBox);
-    main.append(h('div', { class: 'drill' },
+    main.append(h('div', { class: 'drill', 'data-drill': d.id },
       trainNav(d.track),
-      h('div', { class: 'drill-bar' }, h('h1', null, d.title), h('div', { class: 'row' }, statLine, settingsBtn)),
-      settingsPanel,
+      h('div', { class: 'drill-bar' }, h('a', { class: 'btn round-exit', href: '#/train', 'aria-label': 'Exit to Train' }, '‹ Exit'), h('h1', null, d.title), h('div', { class: 'row' }, statLine, settingsBtn)),
+      meter, settingsPanel,
       stage,
       d.help ? h('details', { class: 'drill-help' }, h('summary', null, 'How this drill works'), d.help.concat(P.kindsOf(d, config).length ? GROW_HELP : []).map(p => h('p', null, p))) : null,
       keysLine));
@@ -625,12 +665,17 @@
     drills.ask = null;
     // A visit starts with the items you missed last time, five at most. A round of one minute does not: it is a race.
     if (!ask.length && !timed()) { session.first = GT.shuffle(P.missed(statsId(d, config), pool())); session.repair = session.first.length; }
+    if (standalone) {
+      const saved = paused(d, config);
+      rounds.delete(d.id);
+      if (saved) { Object.assign(session, saved.state); pending = saved.pending; }
+    }
     if (ask.length) review(ask); else next();
     onResize();
     // The phone was turned: an open question is drawn again with the neck that fits the new shape of the screen.
     redraw = () => { if (session.q && !session.answered && !session.done) { d.render(session.q, ui); onResize(); } };
     // A drill that listens stops the microphone when you leave it.
-    return () => { spent(); document.removeEventListener('keydown', onKey); root.removeEventListener('resize', onResize); clearTimeout(advanceTimer); clearInterval(clock); hideDock(); redraw = null; if (d.stop) d.stop(); };
+    return () => { pause(); document.removeEventListener('visibilitychange', visibility); document.removeEventListener('keydown', onKey); root.removeEventListener('resize', onResize); clearTimeout(advanceTimer); clearInterval(clock); hideDock(); redraw = null; if (d.stop) d.stop(); };
   }
 
   // ---------- routine ----------
@@ -731,6 +776,7 @@
     render(main, parts) {
       if (cleanup) { cleanup(); cleanup = null; }
       const d = byId[parts[0]], track = TRACKS.find(t => t.id === parts[0]);
+      if (parts[0] === 'path') { GT.studio.course(main, parts[1], parts[2]); return; }
       if (parts[0] === 'routine') routinePage(main); else if (d) cleanup = run(main, d); else if (track) trackPage(main, track); else hub(main);
     },
     leave() { if (cleanup) { cleanup(); cleanup = null; } },

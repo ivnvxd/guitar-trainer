@@ -21,25 +21,34 @@
     const saved = metroSaved();
     const D = GT.drills;
     // A tempo that rises shows in the number at each bar, but not while you type a tempo there.
-    const opts = () => metroOpts(saved, (bar, bpm) => { if (document.activeElement !== bpmOut) bpmOut.value = bpm; });
+    const opts = () => metroOpts(saved, (bar, bpm) => { barLabel.textContent = `Bar ${bar + 1}`; slider.value = bpm; if (document.activeElement !== bpmOut) bpmOut.value = bpm; });
     const dots = h('div', { class: 'beats', 'aria-hidden': 'true' });
     // The large number is a box: tap it and type a tempo.
     const bpmOut = h('input', { type: 'number', class: 'bpm', min: 40, max: 220, value: saved.bpm, inputmode: 'numeric', 'aria-label': 'Tempo in beats per minute. Type a number.' });
     bpmOut.addEventListener('change', () => setBpm(Number(bpmOut.value) || saved.bpm));
     bpmOut.addEventListener('focus', () => bpmOut.select());
     const slider = h('input', { type: 'range', min: 40, max: 220, value: saved.bpm, 'aria-label': 'Tempo in beats per minute' });
-    const toggle = h('button', { type: 'button', class: 'btn btn-primary btn-big' }, 'Start', h('span', { class: 'kbd' }, 'Space'));
-    // A silent beat still moves the dots, as a hollow dot, so you can follow the time through a gap.
-    const drawDots = (active, silent) => dots.replaceChildren(...Array.from({ length: saved.beats }, (_, i) => h('i', { class: i === active ? (silent ? 'on is-silent' : i === 0 ? 'on first' : 'on') : '' })));
+    const toggle = h('button', { type: 'button', class: 'btn btn-primary btn-big pulse-play' }, 'Start', h('span', { class: 'kbd' }, 'Space'));
+    const barLabel = h('span', null, 'Ready');
+    const state = h('span');
+    const drawDots = (active, silent) => {
+      if (dots.childElementCount !== saved.beats) {
+        dots.replaceChildren(...Array.from({ length: saved.beats }, (_, i) => h('i', null, String(i + 1))));
+      }
+      [...dots.children].forEach((el, i) => {
+        el.className = i !== active ? '' : silent ? 'on is-silent' : i === 0 && saved.accent ? 'on first' : 'on';
+      });
+      state.textContent = silent ? 'Silent' : `${saved.beats} beats · ${['', 'Quarters', '8ths', 'Triplets', '16ths'][saved.sub]}`;
+    };
     const save = () => store.set('metronome', saved);
     const setBpm = v => { saved.bpm = Math.max(40, Math.min(220, Math.round(v))); slider.value = saved.bpm; bpmOut.value = saved.bpm; A.setTempo(saved.bpm); save(); };
     // The tempo that sounds: with Speed up it is above the one you set, and a step by a button or a key goes from it.
     const bpmNow = () => A.metronomeRunning ? A.metronomeBpm : saved.bpm;
     slider.addEventListener('input', () => setBpm(Number(slider.value)));
-    const start = () => { A.startMetronome(saved.bpm, saved.beats, drawDots, opts()); toggle.firstChild.textContent = 'Stop'; };
-    const stop = () => { A.stopMetronome(); toggle.firstChild.textContent = 'Start'; drawDots(-1); bpmOut.value = saved.bpm; };
+    const start = () => { if (!A.startMetronome(saved.bpm, saved.beats, drawDots, opts())) { barLabel.textContent = 'No audio'; return; } toggle.firstChild.textContent = 'Stop'; };
+    const stop = () => { A.stopMetronome(); toggle.firstChild.textContent = 'Start'; drawDots(-1); barLabel.textContent = 'Ready'; slider.value = saved.bpm; bpmOut.value = saved.bpm; };
     // A new mode applies at once: a running metronome starts again with it.
-    const setMode = patch => { Object.assign(saved, patch); save(); if (A.metronomeRunning) start(); };
+    const setMode = patch => { Object.assign(saved, patch); save(); drawDots(-1); if (A.metronomeRunning) start(); };
     const seg = (label, options, key) => D.field(label, GT.segmented(label, options, saved[key], v => setMode({ [key]: v })));
     const modes = h('div', { class: 'opts metro-modes' },
       seg('Clicks', [[1, 'Beats'], [2, '8ths'], [3, 'Triplets'], [4, '16ths']], 'sub'),
@@ -53,10 +62,12 @@
     let taps = [];
     const tap = () => {
       const now = performance.now();
-      taps = taps.filter(t => now - t < 3000).concat(now);
+      if (now - taps[taps.length - 1] > 1700) taps = [];
+      taps = taps.slice(-5).concat(now);
       if (taps.length >= 3) { const gaps = taps.slice(1).map((t, i) => t - taps[i]); setBpm(60000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length)); }
     };
     const onKey = e => {
+      if (e.repeat && [' ', 't', 'T'].includes(e.key)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = document.activeElement || {};
       if (['INPUT', 'SELECT'].includes(el.tagName)) return;
@@ -69,23 +80,27 @@
     };
     document.addEventListener('keydown', onKey);
     drawDots(-1);
-    main.append(h('div', { class: 'drill' },
+    const step = n => h('button', { type: 'button', class: 'btn ' + (n > 0 ? 'pulse-plus' : 'pulse-minus'),
+      'aria-label': `${n > 0 ? 'Increase' : 'Decrease'} by ${Math.abs(n)} BPM`, onclick: () => setBpm(bpmNow() + n) },
+      (n > 0 ? '+' : '−') + (Math.abs(n) === 1 ? '' : Math.abs(n)));
+    const meter = GT.segmented('Beats per bar', [2,3,4,5,6,7].map(n => [n, String(n)]), saved.beats, beats => {
+      setMode({ beats });
+      modes.children[2].querySelectorAll('button')[1].textContent = beats <= 3 ? 'Beat 2' : beats <= 5 ? '2 and 4' : '2, 4 and 6';
+    });
+    main.append(h('div', { class: 'drill pulse' },
       h('h1', null, 'Metronome'),
-      h('div', { class: 'prompt', style: 'margin-top:18px;display:grid;gap:18px;justify-items:center;text-align:center' },
-        h('div', null, bpmOut, h('div', { class: 'muted small' }, 'beats per minute. Tap the number to type it.')),
-        dots,
-        h('div', { class: 'tempo-row' },
-          h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Slower', onclick: () => setBpm(bpmNow() - 5) }, '−5'),
-          slider,
-          h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Faster', onclick: () => setBpm(bpmNow() + 5) }, '+5')),
-        h('div', { class: 'row', style: 'justify-content:center' },
-          GT.segmented('Beats per bar', [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], saved.beats, v => { saved.beats = v; save(); const was = A.metronomeRunning; stop(); GT.render(); if (was) setTimeout(() => document.querySelector('.btn-primary').click(), 0); }),
-          h('button', { type: 'button', class: 'btn', onclick: tap }, 'Tap tempo', h('span', { class: 'kbd' }, 'T'))),
-        toggle),
-      h('section', { class: 'lib-section' }, h('h2', null, 'Practice your time'), modes),
+      h('div', { class: 'pulse-panel' },
+        h('div', { class: 'pulse-face' },
+          h('div', { class: 'pulse-line' }, barLabel, state),
+          h('div', { class: 'pulse-number' }, step(-1), h('label', null, bpmOut, 'BPM'), step(1)), dots),
+        h('div', { class: 'tempo-row' }, step(-5), slider, step(5)),
+        h('div', { class: 'pulse-actions' }, toggle,
+          h('button', { type: 'button', class: 'btn', onclick: tap }, 'Tap tempo', h('span', { class: 'kbd' }, 'T')))),
+      h('div', { class: 'pulse-meter' }, D.field('Beats per bar', meter)),
+      h('section', { class: 'lib-section' }, h('h2', null, 'Practice settings'), modes),
       h('p', { class: 'small muted drill-keys', style: 'margin-top:14px' }, 'Keys: ', h('span', { class: 'kbd' }, 'Space'), ' start or stop, ', h('span', { class: 'kbd' }, '↑'), h('span', { class: 'kbd' }, '↓'), ' tempo, ', h('span', { class: 'kbd' }, 'T'), ' tap the tempo.')));
     // A click that runs already goes on: the page shows it and takes over its dots.
-    if (A.metronomeRunning) { toggle.firstChild.textContent = 'Stop'; bpmOut.value = A.metronomeBpm; A.metronomeView(drawDots, opts()); }
+    if (A.metronomeRunning) { toggle.firstChild.textContent = 'Stop'; slider.value = bpmOut.value = A.metronomeBpm; A.metronomeView(drawDots, opts()); }
     // On the other pages the bar takes over: its dot shows the beat.
     return () => { document.removeEventListener('keydown', onKey); A.metronomeView(barBeat, metroOpts(saved, null)); };
   }
@@ -264,6 +279,9 @@
     const songs = Object.values((store.get('player', {}).songs) || {}).filter(s => s && s.name && s.at).sort((a, b) => b.at - a.at);
     main.append(h('div', { class: 'lib-home tools-home' },
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Tools'), h('p', null, `For practice with the ${GT.instrument} in your hands.`))),
+      h('div', { class: 'jump-row quick-tools' },
+        h('a', { class: 'btn', href: '#/tools/tune' }, 'Tuner'),
+        h('a', { class: 'btn', href: '#/tools/metronome' }, 'Metronome')),
       h('a', { class: 'topic tool-feature', href: '#/tools/play' }, GT.library.thumb('play'),
         h('div', { class: 'topic-text' }, h('h2', null, SONGS.title), h('p', null, SONGS.line),
           h('p', { class: 'topic-last' }, songs.length ? `Go on with: ${songs[0].name}` : 'Open your first song'))),
