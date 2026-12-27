@@ -1277,32 +1277,38 @@
       const strings = GT.tuning();
       const name = m => `${T.PC_PLAIN[T.mod(m)]}${Math.floor(m / 12) - 1}`;
       const ordinal = s => FB.ordinal(GT.stringNumber(s));
-      const NS = 'http://www.w3.org/2000/svg';
-      const gauge = document.createElementNS(NS, 'svg');
-      gauge.setAttribute('viewBox', '-120 -112 240 140');
-      gauge.setAttribute('class', 'tuner-gauge');
-      gauge.setAttribute('aria-hidden', 'true');
-      const el = (n, attrs, text) => { const x = document.createElementNS(NS, n); for (const [k, v] of Object.entries(attrs)) x.setAttribute(k, v); if (text) x.textContent = text; gauge.appendChild(x); return x; };
-      // A half circle from 50 cents low (left) to 50 cents high (right). The green part is in tune: 5 cents either way.
-      const at = (c, r) => { const a = c * 1.8 * Math.PI / 180; return [r * Math.sin(a), -r * Math.cos(a)]; };
-      const arcPath = (c1, c2, r) => { const [x1, y1] = at(c1, r), [x2, y2] = at(c2, r); return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`; };
-      el('path', { d: arcPath(-50, 50, 92), class: 'tuner-arc' });
-      el('path', { d: arcPath(-5, 5, 92), class: 'tuner-zone' });
-      for (let c = -50; c <= 50; c += 10) { const big = c % 25 === 0 || c === 0; const [x1, y1] = at(c, big ? 74 : 79), [x2, y2] = at(c, 86); el('line', { x1, y1, x2, y2, class: big ? 'tuner-tick is-big' : 'tuner-tick' }); }
-      // Flat and sharp sit under the two ends of the scale.
-      el('text', { x: -92, y: 27, class: 'tuner-end' }, '♭');
-      el('text', { x: 92, y: 27, class: 'tuner-end' }, '♯');
-      const needle = el('line', { x1: 0, y1: 0, x2: 0, y2: -84, class: 'tuner-needle' });
-      el('circle', { r: 6, class: 'tuner-hub' });
-      const note = h('b', { class: 'tuner-name' }, '–');
-      const detail = h('p', { class: 'tuner-detail' }, 'Tap Start, then play one string.');
+      const mode = h('span', { class:'pitch-mode' });
+      const note = h('b', { class:'tuner-name' });
+      const reading = h('b', { class:'pitch-reading' });
+      const freq = h('span', { class:'pitch-hz' });
+      const detail = h('p', { class:'tuner-detail' });
+      const needle = h('i', { class:'pitch-cursor', hidden:true });
+      const gauge = h('div', { class:'pitch-scale', 'aria-hidden':'true' },
+        h('div',{class:'pitch-ruler'}, Array.from({length:51},(_,i)=>h('i',{class:i%5===0?'long':''})),needle),
+        h('div',{class:'pitch-labels'}, ['−50','−25','0','+25','+50'].map(v=>h('span',null,v))));
+      function display(m, hz, label, cents) {
+        mode.textContent = label;
+        note.replaceChildren(m == null ? '···' : T.PC_PLAIN[T.mod(m)], m == null ? '' : h('sub',null,Math.floor(m/12)-1));
+        reading.textContent = cents == null ? (m == null ? 'Listening' : 'Reference') : `${cents>0?'+':''}${cents} ct`;
+        freq.textContent = hz ? `${hz.toFixed(1)} Hz` : '— Hz';
+        needle.hidden = cents == null;
+        needle.style.left = `${50 + Math.max(-50,Math.min(50,cents || 0))}%`;
+      }
+      function reference(s) {
+        display(strings[s],GT.a4()*2**((strings[s]-69)/12),`String ${GT.stringNumber(s)}`);
+        chips.querySelectorAll('button').forEach((btn,i)=>btn.classList.toggle('is-ref',i===s));
+      }
       // A screen reader hears a message, a new string or a change in tune, not every reading.
       const live = h('p', { class: 'visually-hidden', 'aria-live': 'polite' });
       const level = h('i'), meter = h('div', { class: 'tuner-level', title: 'What the microphone hears' }, level);
       // The strings of your tuning. The string you play lights up, and a tuned string gets a check mark.
       // A tap plays the note of a string, to tune by ear.
       const chips = h('div', { class: 'tuner-strings', role: 'group', 'aria-label': 'Strings of your tuning. Tap one to hear it.', style: `--strings:${strings.length}` },
-        strings.map((m, s) => h('button', { type: 'button', class: 'tuner-string', dataset: { s }, 'aria-label': `${ordinal(s)} string, ${name(m)}. Play it.`, onclick: () => A.note(m, 0, 2.5) },
+        strings.map((m, s) => h('button', { type: 'button', class: 'tuner-string', dataset: { s }, 'aria-label': `${ordinal(s)} string, ${name(m)}. Play it.`, onclick: () => {
+            if (tuner) start.click();
+            A.silence(); A.note(m, 0, 2.5); reference(s);
+            say(`Reference · ${name(m)}. Match the open string by ear.`);
+          } },
           h('small', null, String(GT.stringNumber(s))), h('b', null, T.PC_PLAIN[T.mod(m)]), h('span', { class: 'tuner-check', 'aria-hidden': 'true' }, '✓'))));
       // Another input restarts the listening with the same reader.
       let frameNow = null;
@@ -1313,23 +1319,35 @@
         catch (e) { if (tuner === me) start.click(); say(micError(e)); }
       });
       // What the tuner shows, and what you tap. They sit side by side on a wide screen and on a phone held sideways.
-      const act = h('div', { class: 'tuner-act' }, input.el, chips);
-      const box = h('div', { class: 'tuner' }, h('div', { class: 'tuner-read' }, gauge, note, detail, live, meter), act);
+      const act = h('div', { class: 'tuner-act' }, input.el,
+        h('div',{class:'pitch-caption'},'Play a reference',h('a',{href:'#/settings'},'Tuning settings')), chips);
+      const box = h('div', { class: 'tuner' }, h('div', { class: 'tuner-read' },
+        h('div',{class:'pitch-caption'},mode,`A4 · ${GT.a4()} Hz`),
+        h('div',{class:'pitch-face'},note,h('div',null,reading,freq)), gauge, detail, live, meter), act);
       let spoken = '';
       const tell = (key, text) => { if (key !== spoken) { spoken = key; live.textContent = text; } };
       const say = (text, key = text) => { detail.textContent = text; tell(key, text); };
-      const reset = () => { note.textContent = '–'; needle.setAttribute('transform', 'rotate(0)'); box.classList.remove('is-on', 'is-in', 'is-near'); level.style.width = '0%'; chips.querySelectorAll('.tuner-string').forEach(b => b.classList.remove('is-heard')); };
+      const reset = () => {
+        box.classList.remove('is-on','is-in','is-near'); level.style.width='0%'; input.el.hidden=true;
+        chips.querySelectorAll('button').forEach(b=>b.classList.remove('is-heard','is-ref'));
+        reference(0);
+      };
+      reference(0); detail.textContent='Start the mic or tap a string.';
       const start = h('button', { type: 'button', class: 'btn btn-primary tuner-start', onclick: async () => {
         if (tuner) { stopTuner(); start.textContent = 'Start the tuner'; start.classList.add('btn-primary'); reset(); say('The tuner is off.'); return; }
+        A.silence();
         const me = tuner = {};
+        chips.querySelectorAll('button').forEach(b=>b.classList.remove('is-ref','is-tuned'));
+        display(null,null,'Microphone');
         me.onHide = () => { start.click(); say('The tuner stopped when you left the page. Tap Start to go on.'); };
         start.textContent = 'Stop';
         start.classList.remove('btn-primary');
         say('Waiting for the microphone…');
         const last = [];
-        let quiet = 0, silent = 0, inTune = 0, room = Infinity;
+        let quiet = 0, silent = 0, inTune = 0, previous = -1, room = Infinity;
         const frame = (buf, rate) => {
-          if (!buf) { say('The sound of the page is paused. Tap Stop, then Start.'); return; }
+          if (tuner !== me) return;
+          if (!buf) { start.click(); say('The sound of the page is paused. Tap Stop, then Start.'); return; }
           const { rms, peak } = A.levelOf(buf);
           // The bar grows fast at first, so a quiet guitar shows too.
           level.style.width = `${Math.min(100, Math.round(Math.sqrt(rms / 0.08) * 100))}%`;
@@ -1342,7 +1360,8 @@
           room = Math.max(0.0005, Math.min(room * 1.005, rms));
           const f = rms >= 0.008 || rms > room * 2 ? T.pitchOf(buf, rate, GT.hearing().lowest) : null;
           if (!f) {
-            quiet++;
+            quiet++; inTune=0;
+            if (quiet === 13) { display(null,null,'Microphone'); say('Listening. Pluck one open string.'); }
             if (quiet === 30 && peak > 0) say('No clear note. Play one string and let it ring, or hold the phone nearer.');
             if (quiet > 12) { box.classList.remove('is-in', 'is-near'); chips.querySelectorAll('.tuner-string').forEach(b => b.classList.remove('is-heard')); last.length = 0; inTune = 0; }
             return;
@@ -1356,26 +1375,30 @@
           const s = strings.reduce((k, m, i) => Math.abs(exact - m) < Math.abs(exact - strings[k]) ? i : k, 0);
           const off = Math.round((exact - strings[s]) * 100), near = Math.abs(off) <= 300;
           const cents = near ? off : Math.round((exact - midi) * 100);
-          note.textContent = near ? name(strings[s]) : name(midi);
-          needle.setAttribute('transform', `rotate(${Math.max(-50, Math.min(50, cents)) * 1.8})`);
+          display(near ? strings[s] : midi, hz, near ? `String ${GT.stringNumber(s)}` : 'Chromatic', cents);
+          if (previous !== s) inTune = 0;
+          previous = s;
           const good = Math.abs(cents) <= 5;
           box.classList.toggle('is-in', good);
           box.classList.toggle('is-near', !good && Math.abs(cents) <= 15);
           inTune = good && near ? inTune + 1 : 0;
           if (inTune === 8) { chips.querySelector(`[data-s="${s}"]`).classList.add('is-tuned'); }
           chips.querySelectorAll('.tuner-string').forEach(b => b.classList.toggle('is-heard', near && Number(b.dataset.s) === s));
-          say(near ? `${ordinal(s)} string: ${good ? 'in tune' : `${off < 0 ? 'tune up' : 'tune down'}, ${Math.abs(off)} cents ${off < 0 ? 'low' : 'high'}`}.`
+          say(near ? `${ordinal(s)} string · ${good ? 'In tune' : off < 0 ? 'Flat · Tune up ↑' : 'Sharp · Tune down ↓'}`
             : `${name(midi)}, ${Math.abs(cents) <= 5 ? 'in tune' : `${Math.abs(cents)} cents ${cents < 0 ? 'low' : 'high'}`}. No string of your tuning is near.`,
             near ? `${s}:${good ? 'in' : off < 0 ? 'low' : 'high'}` : `${midi}:${Math.abs(cents) <= 5}`);
         };
         try {
           frameNow = frame;
-          if (!await A.listen(frame, GT.hearing().samples) || tuner !== me) return;
+          const listening = await A.listen(frame, GT.hearing().samples);
+          if (tuner !== me) return;
+          if (!listening) { start.click(); say('Microphone unavailable. Tap a string to tune by ear.'); return; }
           box.classList.add('is-on');
           input.fill();
           say('Listening. Play one string and let it ring.');
         } catch (e) {
-          if (tuner === me) tuner = null;
+          if (tuner !== me) return;
+          tuner = null; reset();
           start.textContent = 'Start the tuner';
           start.classList.add('btn-primary');
           say(micError(e) + ' Tap a string to tune by ear.');
@@ -1383,9 +1406,10 @@
       } }, 'Start the tuner');
       act.append(start);
       return [
-        head(TUNE.title, `Tune to ${strings.map(m => T.PC_PLAIN[T.mod(m)]).join(' ')}, the tuning of Settings${GT.a4() === 440 ? '' : `, with A at ${GT.a4()} Hz`}.`),
-        box,
-        h('p', { class: 'small muted lib-note' }, 'Tap a string to hear its note. The tuner uses the microphone only while it is on, and nothing leaves this device. With a sound card or another input, choose it in the Input list that shows while the tuner is on. A capo does not change the tuner: tune the open strings, then put the capo on.')
+        head(TUNE.title, null, h('a',{class:'tune-return btn',href:'#/tools'},'All tools')), box,
+        h('details',{class:'pitch-help'},h('summary',null,'How to tune · Mic & privacy'),
+          h('p',null,'Remove your capo. Play one open string and mute the others. Check the string number before making small adjustments. The scale shows ±50 cents; the number shows the full difference. Hold within ±5 cents for a check mark.'),
+          h('p',null,'Tapping a reference stops the microphone. Listening stays on this device. Choose Input to switch between available microphones.'))
       ];
     }
   };

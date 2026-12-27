@@ -1162,8 +1162,17 @@
     if (Math.sqrt(power) < 0.0005) return null;
     const minLag = Math.floor(rate / 1000), maxLag = Math.min(Math.floor(rate / lowest), buf.length >> 1);
     const c = new Float32Array(maxLag + 2);
-    // Each sum is divided by its number of terms: longer lags have fewer, and would read too short otherwise.
-    for (let lag = minLag; lag <= maxLag + 1; lag++) { let sum = 0; for (let i = 0; i + lag < buf.length; i++) sum += buf[i] * buf[i + lag]; c[lag] = sum / (buf.length - lag); }
+    // Normalize by the energy of the two overlapping windows. Dividing by
+    // length alone biases the peak with the starting phase of low notes.
+    const energy = new Float64Array(buf.length + 1);
+    for (let i = 0; i < buf.length; i++) energy[i + 1] = energy[i] + buf[i] * buf[i];
+    const correlation = lag => {
+      let dot = 0;
+      for (let i = 0; i + lag < buf.length; i++) dot += buf[i] * buf[i + lag];
+      const total = energy[buf.length - lag] + energy[buf.length] - energy[lag];
+      return total > 0 ? 2 * dot / total : 0;
+    };
+    for (let lag = minLag; lag <= maxLag + 1; lag++) c[lag] = correlation(lag);
     // Start after the first dip, so the peak at lag 0 does not count. Then take the first peak that is nearly as high
     // as the highest one: later peaks are whole multiples of the period and would read an octave or more too low.
     let start = minLag;
@@ -1173,7 +1182,7 @@
     if (!(top > 0)) return null;
     let at = -1;
     for (let lag = Math.max(start, minLag + 1); lag <= maxLag; lag++) if (c[lag] >= 0.9 * top && c[lag] >= c[lag - 1] && c[lag] >= c[lag + 1]) { at = lag; break; }
-    if (at < 0 || c[at] < CLEAR * power) return null;
+    if (at < 0 || c[at] < CLEAR) return null;
     const a = c[at - 1], b = c[at], d = c[at + 1], shift = (a - d) / (2 * (a - 2 * b + d) || 1);
     const period = at + (Number.isFinite(shift) ? shift : 0);
     if (lowest >= 60) return rate / period;
@@ -1181,7 +1190,7 @@
     // two or three periods. That peak is read the same way and divided, which is that many times as exact.
     const many = Math.floor((buf.length >> 1) / period);
     if (many < 2) return rate / period;
-    const sum = lag => { let x = 0; for (let i = 0; i + lag < buf.length; i++) x += buf[i] * buf[i + lag]; return x / (buf.length - lag); };
+    const sum = correlation;
     const near = Math.round(many * period), reach = 2 + Math.ceil(0.006 * near);
     let best = near, bestSum = -Infinity;
     for (let lag = near - reach; lag <= near + reach; lag++) { const x = sum(lag); if (x > bestSum) { bestSum = x; best = lag; } }

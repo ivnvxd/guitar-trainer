@@ -776,7 +776,7 @@
     render(main, parts) {
       if (cleanup) { cleanup(); cleanup = null; }
       const d = byId[parts[0]], track = TRACKS.find(t => t.id === parts[0]);
-      if (parts[0] === 'path') { GT.studio.course(main, parts[1]); return; }
+      if (parts[0] === 'path') { GT.studio.course(main, parts[1], parts[2]); return; }
       if (parts[0] === 'routine') routinePage(main); else if (d) cleanup = run(main, d); else if (track) trackPage(main, track); else hub(main);
     },
     leave() { if (cleanup) { cleanup(); cleanup = null; } },

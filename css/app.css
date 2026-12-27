@@ -1205,23 +1205,6 @@ input.bpm:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px;
 
 /* Tuner: a gauge from 50 cents low to 50 cents high, the note, and the strings of the tuning. */
 .tuner { display: grid; justify-items: center; gap: 10px; margin: 12px 0; padding: 18px 16px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid transparent; max-width: 520px; }
-.tuner-gauge { width: min(340px, 100%); height: auto; overflow: visible; }
-.tuner-arc { fill: none; stroke: var(--line-strong); stroke-width: 10; stroke-linecap: round; }
-.tuner-zone { fill: none; stroke: var(--ok); stroke-width: 10; opacity: .55; }
-.tuner.is-in .tuner-zone { opacity: 1; }
-.tuner-tick { stroke: var(--faint); stroke-width: 1.5; }
-.tuner-tick.is-big { stroke: var(--muted); stroke-width: 2.5; }
-.tuner-end { font-size: 22px; font-weight: 700; fill: var(--muted); text-anchor: middle; }
-.tuner-needle { stroke: var(--faint); stroke-width: 4; stroke-linecap: round; transition: transform .12s ease-out; }
-.tuner.is-on .tuner-needle { stroke: var(--accent); }
-.tuner.is-near .tuner-needle { stroke: var(--slow); }
-.tuner.is-in .tuner-needle { stroke: var(--ok); }
-.tuner-hub { fill: var(--text); }
-.tuner-name { font-size: 54px; line-height: 1; font-weight: 800; letter-spacing: -.02em; margin-top: -26px; font-variant-numeric: tabular-nums; }
-.tuner.is-in .tuner-name { color: var(--ok-text); }
-.tuner-detail { text-align: center; min-height: 2.9em; margin: 0; color: var(--muted); max-width: 34ch; }
-.tuner.is-in .tuner-detail { color: var(--ok-text); }
-/* A thin bar shows that the microphone hears something. */
 .tuner-level { width: min(240px, 80%); height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .tuner-level i { display: block; height: 100%; width: 0; background: var(--muted); transition: width .09s linear; }
 .tuner.is-on .tuner-level i { background: var(--accent); }
@@ -1765,7 +1748,7 @@ body.has-click-bar.has-routine .result-dock { bottom: calc(128px + env(safe-area
 @media (min-width: 760px), (orientation: landscape) and (max-height: 500px) {
   .tuner { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); align-items: center; column-gap: 28px; max-width: 860px; }
 }
-@media (orientation: landscape) and (max-height: 500px) { .tuner-gauge { width: min(230px, 100%); } }
+
 @media (min-width: 661px) { .strum-play2 { display: none; } }
 
 /* A finger needs about 44 px. The small controls keep their look and get a larger area to tap. */
@@ -2128,4 +2111,114 @@ html:has(.board-view[open]) { overflow:hidden; }
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Pitch desk. The strip is a window of ±50 cents, not the measurement limit. */
+.tuner { margin:12px auto; padding:12px; background:var(--panel); border:1px solid var(--edge-soft); border-radius:24px; gap:16px; box-shadow:var(--depth); }
+.tuner-read { --signal:#ffc292; color:#f2f1ff; width:100%; border-radius:17px; padding:16px; gap:12px; background:radial-gradient(ellipse at 30% 0%,#353852 0%,transparent 73%),#151624; font-variant-numeric:tabular-nums; }
+[data-instrument=bass] .tuner-read { --signal:#d5b5ff; }
+.tuner.is-in .tuner-read { --signal:#96ebbd; }
+.pitch-caption,.pitch-face,.pitch-labels { display:flex; justify-content:space-between; align-items:center; width:100%; }
+.pitch-caption { font-size:13px; font-weight:600; color:var(--muted); gap:6px; flex-wrap:wrap; }
+.pitch-caption a { color:var(--accent-text); padding:5px 0; }
+.tuner-read .pitch-caption { color:#b9bdd6; }
+.pitch-mode { color:var(--signal); letter-spacing:.09em; text-transform:uppercase; font-size:12px; }
+.pitch-face { min-height:84px; padding:0 6%; }
+.tuner-name { font-size:clamp(54px,18vw,78px); line-height:1; letter-spacing:-.05em; }
+.tuner-name sub { vertical-align:baseline; margin-left:3px; font-size:.45em; color:var(--signal); }
+.pitch-face div { text-align:right; display:grid; }
+.pitch-reading { color:var(--signal); font-size:clamp(17px,5vw,22px); }
+.pitch-hz { font-size:15px; color:#c7cbe1; }
+.pitch-scale { width:100%; padding:0 10px; }
+.pitch-ruler { position:relative; height:36px; display:flex; align-items:center; justify-content:space-between; background:linear-gradient(90deg, transparent 45%,#88e0b62a 45% 55%,transparent 55%); }
+.pitch-ruler i:not(.pitch-cursor) { height:10px; width:1px; background:#8286a3; }
+.pitch-ruler i.long:not(.pitch-cursor) { height:22px; background:#bdc1da; }
+.pitch-ruler i:nth-child(26):not(.pitch-cursor) { height:100%; width:2px; background:#96ebbd; }
+.pitch-cursor { position:absolute; transform:translateX(-50%); top:-4px; bottom:-4px; background:var(--signal); box-shadow:0 0 12px var(--signal); width:4px; border-radius:4px; }
+.pitch-cursor:before { content:''; position:absolute; left:-5px; top:-2px; border:7px solid transparent; border-top-color:var(--signal); }
+.pitch-labels { margin-top:5px; color:#c7cbe1; font-size:12px; }
+.pitch-labels span { width:30px; text-align:center; margin:0 -15px; }
+.tuner-detail { color:#ececff; text-align:center; font-weight:550; margin:0; font-size:15px; }
+.tuner.is-in .tuner-detail { color:var(--signal); }
+.tuner .tuner-level { width:100%; height:3px; background:#41425c; }
+.tuner.is-on .tuner-level i { background:var(--signal); }
+.tuner-act { gap:8px; }
+.tuner-string { background:var(--quiet); border-color:var(--edge-soft); border-radius:13px; }
+.tuner-string.is-ref { border-color:var(--accent-line); background:var(--accent-soft); }
+.tuner-check { top:0; right:2px; }
+.pitch-help { margin:12px auto; max-width:68ch; color:var(--muted); font-size:14px; }
+.pitch-help summary { padding:12px 0; cursor:pointer; font-weight:600; }
+.pitch-help p { margin-bottom:12px; }
+@media (max-width:380px) { .tuner { padding:8px; gap:8px; } .tuner-read { padding:12px; gap:8px; } .pitch-face { padding:0; min-height:60px; } .tuner-strings { gap:4px; } .tuner-string b { font-size:17px; } }
+@media (max-height:500px) and (orientation:landscape) { .tuner-read { gap:5px; padding:10px 16px; } .pitch-face { min-height:48px; } .tuner-name { font-size:44px; } .tuner { gap:12px; } }
+
+/* Handbook and courses share a numbered, responsive reading grid. */
+.study.academy,.study.handbook { width:100%; max-width:940px; grid-template-columns:minmax(0,1fr); }
+.study.academy:has(.lesson-page,.lesson-row), .study.handbook:has(.word-list) { max-width:720px; }
+.study :is(h1,h2,p) { margin:0; }
+.study .recent-link { justify-self:start; }
+.study :is(h1,h2,strong) { text-wrap:balance; }
+.study h2 { font-size:21px; line-height:1.24; }
+.study .search { width:100%; }
+.book-body,.course-shelves,.lesson-page,.related { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
+.course-shelves { gap:24px; }
+.book-grid,.course-grid { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.course-grid { grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:12px; }
+.study :is(.book-topic,.lesson-row,.course-tile,.study-feature,.check-card,.formulas,.term) { color:var(--text); text-decoration:none; padding:16px; border:1px solid var(--edge-soft); background:var(--panel); border-radius:17px; box-shadow:var(--depth); }
+.study :is(.book-topic,.lesson-row) { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:13px; align-items:center; }
+.study .lesson-row { padding-block:12px; }
+.study .lesson-row small { white-space:nowrap; color:var(--muted); }
+.study .folio { align-self:start; display:grid; place-items:center; width:36px; height:36px; background:var(--accent-soft); color:var(--accent-text); border-radius:11px; font-size:14px; font-weight:700; font-variant-numeric:tabular-nums; }
+.book-topic .small { margin-top:5px; line-height:1.4; }
+.study .course-tile,.study .study-feature { display:grid; gap:10px; align-content:start; }
+.study .course-tile { grid-template-rows:auto 1fr auto; }
+.study .course-tile strong,.book-topic strong { line-height:1.3; font-size:18px; }
+.study .study-feature { background:linear-gradient(112deg,var(--accent-soft),transparent 90%),var(--panel); border-color:var(--accent-line); padding:22px; gap:6px; }
+.study-feature strong { font-size:clamp(21px,3vw,28px); letter-spacing:-.03em; line-height:1.22; }
+.study-feature span:last-child { color:var(--muted); font-size:14px; }
+.book-line,.index-letters { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; color:var(--muted); font-size:14px; }
+.book-line h2 { color:var(--text); }
+.study .course-ribbon { width:58%; display:flex; gap:3px; }
+.course-ribbon i { flex:1; height:6px; border-radius:4px; background:var(--line-strong); }
+.course-ribbon .checked { background:var(--accent-line); }
+.study .desk-links button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent-text); border-color:var(--accent-line); }
+.index-letters { justify-content:start; gap:6px; }
+.index-letters button { width:42px; min-height:42px; }
+.study .book-trail { color:var(--accent-text); font-size:14px; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
+.study .related { gap:6px; border-top:1px solid var(--edge-soft); padding-top:14px; }
+.study :is(.term,.formulas) { padding-block:0; }
+.study .self-test { background:var(--quiet); margin-bottom:16px; border:1px solid var(--edge-soft); border-radius:12px; }
+.study .self-test summary { font-size:15px; }
+.study .term .book-trail { display:inline-block; }
+.study .chapter-intro { display:grid; gap:10px; padding:12px 0; }
+.study :is(.term,.chapter-intro,.lesson-page) p { line-height:1.62; }
+.study .check-card { display:flex; cursor:pointer; align-items:flex-start; gap:14px; }
+.study .check-card:has(:checked) { border-color:var(--ok-edge); background:var(--ok-soft); }
+.study .lesson-page h2 { margin-top:6px; }
+.study .lesson-page .btn { justify-self:start; }
+.lesson-page .btn + p { margin-top:-8px; }
+.study .lesson-page .term-example { padding:16px 18px; border-radius:0 12px 12px 0; }
+@media (hover:hover) { .study :is(.course-tile,.book-topic,.lesson-row,.study-feature):hover { border-color:var(--accent-line); } }
+@media (max-width:720px) {
+  .book-grid,.course-grid { grid-template-columns:1fr; gap:9px; }
+  .study .course-tile { gap:6px; }
+  .study .study-feature { padding:16px; }
+  .study.academy > .desk-links { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; }
+  .study.academy > .desk-links button { padding:6px; font-size:13px; }
+  .study :is(.book-topic,.lesson-row) { gap:10px; padding-inline:12px; }
+}
+@media (max-width:389px) { .study.academy > .desk-links { grid-template-columns:repeat(2,1fr); } }
+@media (max-height:700px) { .lib-nav:has(+ .lib-main .tuner) { display:none; } .tuner { margin-top:0; } .lib-main:has(.tuner) .lib-title { margin-bottom:6px; } .lib-main:has(.tuner) .lib-title h1 { font-size:20px; } }
+@media (min-height:701px) { .lib-main:has(.tuner) .tune-return { display:none; } }
+.tuner-act .mic-pick { min-width:0; max-width:100%; }
+.tuner-act .mic-pick select { min-width:0; max-width:100%; }
+@media (max-width:360px) { .tuner-strings:has(button:nth-child(7)) { grid-template-columns:repeat(4,1fr); } }
+@media (max-height:620px) and (orientation:portrait) {
+  .tuner { gap:5px; padding:8px; }
+  .tuner-read { gap:5px; padding:10px 14px; }
+  .pitch-face { min-height:46px; }
+  .tuner-name { font-size:46px; }
+  .tuner-act { gap:5px; }
+  .tuner .tuner-start { margin:0; }
+  .pitch-ruler { height:26px; }
 }
