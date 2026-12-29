@@ -1987,7 +1987,7 @@ html:has(.board-view[open]) { overflow:hidden; }
   .fb-pos[role="button"]:active .fb-dot { animation:pick-note .16s ease-in-out; }
 }
 @media (max-width:600px) {
-  .desk > .desk-links:first-child { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .desk > nav.desk-links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:0; }
   .desk-links .btn { padding-inline:8px; text-align:center; }
   .study { gap:12px; }
   .study details { padding-inline:13px; }

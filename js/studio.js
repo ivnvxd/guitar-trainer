@@ -86,8 +86,9 @@
     const box = h('section', { class: 'desk', 'aria-label': 'Your library' });
     const paint = () => {
       const saved = readList('saved'), recent = readList('recent').filter(r => !saved.some(i => i.href === r.href));
-      box.replaceChildren(h('div', { class: 'desk-links' }, link('library/glossary', 'Music dictionary'),
-        link('train/path', 'Learning paths'), link('tools/tune', 'Tuner'), link('tools/metronome', 'Metronome')));
+      box.replaceChildren(eyebrow('Quick links'), h('nav', { class: 'desk-links', 'aria-label': 'Quick links' },
+        link('library/glossary', 'Music dictionary', 'recent-link'), link('train/path', 'Learning paths', 'recent-link'),
+        link('tools/tune', 'Tuner', 'recent-link'), link('tools/metronome', 'Metronome', 'recent-link')));
       if (saved.length) box.append(eyebrow('Saved'), h('div', { class: 'desk-links' }, saved.map(i => h('span', { class: 'pinned-link' },
         link(i.href, i.title, 'saved-item'), h('button', { type: 'button', 'aria-label': 'Remove ' + i.title, onclick: () => { if (record('saved', i, true)) paint(); } }, '×')))));
       if (recent.length) box.append(eyebrow('Recently opened'), h('div', { class: 'desk-links' }, recent.slice(0,3).map(i => link(i.href,i.title,'recent-link'))));
