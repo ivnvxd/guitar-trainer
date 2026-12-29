@@ -1503,7 +1503,7 @@
       } }, 'Start the tuner');
       act.append(start);
       return [
-        head(TUNE.title, null, h('a',{class:'tune-return btn',href:'#/tools'},'All tools')),
+        head(TUNE.title),
         h('div', { class: 'row' }, GT.segmented('Tuner mode', [['open', 'Open strings'], ['chromatic', 'Chromatic'], ['target', 'Lesson target']], kind,
           value => GT.go(tuneView.link({ kind: value, target }), true)),
           lesson && !onBass ? GT.segmented('Bend lesson', [['G4', 'G4 whole step'], ['C5', 'C5 half step']], target,

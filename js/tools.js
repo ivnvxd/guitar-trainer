@@ -288,12 +288,12 @@
   const hrefOf = t => '#/' + (t.lib && GT.library.last()[t.id] ? GT.library.last()[t.id].href.replace(/^library\//, 'tools/') : 'tools/' + t.id);
   function toolsHome(main) {
     // The song you opened last: its name stands on the card.
+    // Use the same shortcuts and order as on the individual pages.
     const songs = Object.values((store.get('player', {}).songs) || {}).filter(s => s && s.name && s.at).sort((a, b) => b.at - a.at);
     main.append(h('div', { class: 'lib-home tools-home' },
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Tools'), h('p', null, `For practice with the ${GT.instrument} in your hands.`))),
       h('div', { class: 'jump-row quick-tools' },
-        h('a', { class: 'btn', href: '#/tools/tune' }, 'Tuner'),
-        h('a', { class: 'btn', href: '#/tools/metronome' }, 'Metronome')),
+        helpers.map(t => h('a', { class: 'btn', href: hrefOf(t) }, t.name))),
       h('a', { class: 'topic tool-feature', href: '#/tools/play' }, GT.library.thumb('play'),
         h('div', { class: 'topic-text' }, h('h2', null, SONGS.title), h('p', null, SONGS.line),
           h('p', { class: 'topic-last' }, songs.length ? `Go on with: ${songs[0].name}` : 'Open your first song'))),
@@ -301,9 +301,22 @@
         h('ul', { class: 'topics' }, sh.items.map(t => h('li', null, h('a', { class: 'topic', href: hrefOf(t) }, GT.library.thumb(t.id),
           h('div', { class: 'topic-text' }, h('h3', null, t.title), h('p', { class: 'topic-line' }, t.line), h('p', { class: 'topic-short' }, t.short)))))))))));
   }
-  // The two rows of tabs on each tool page, as in the Library: the shelves, then the tools of one shelf.
-  const toolsNav = id => GT.shelfNav('Tools', h('a', { href: '#/tools', class: 'lib-home-link', 'aria-label': 'All tools', title: 'All tools' }, GT.drills.icon('grid')),
-    SHELVES.concat({ name: SONGS.name, items: [SONGS] }).map(sh => ({ name: sh.name, items: sh.items.map(t => ({ id: t.id, name: t.name, href: hrefOf(t) })) })), id);
+  // Keep the two common tools in fixed positions. A detour to tune should
+  // not discard a lesson tempo (or a target note on the way back).
+  const helpers = SHELVES.find(sh => sh.items.some(t => t.id === 'tune')).items;
+  const helperLinks = new Map();
+  function toolsNav(id) {
+    const quick = helpers.some(t => t.id === id);
+    if (quick) helperLinks.set(id, location.hash);
+    const tab = t => h('a', { href: helperLinks.get(t.id) || hrefOf(t),
+      'aria-current': String(id === t.id) }, t.name);
+    const toggle = h('summary', null, 'More');
+    const more = h('details', { open: !quick, onkeydown: e => {
+      if (e.key === 'Escape' && more.open) { more.open = false; toggle.focus(); }
+    } }, toggle, h('div', { class: 'tool-list' }, TOOLS.filter(t => !helpers.includes(t)).map(tab)));
+    return h('nav', { class: 'tool-switch', 'aria-label': 'Tools' },
+      h('a', { href: '#/tools' }, 'All tools'), helpers.map(tab), more);
+  }
   GT.toolsNav = toolsNav;
   // The Tuner and Slow down are drawn by the Library and the player.
   function libraryTool(main, view, args = []) {
@@ -315,6 +328,7 @@
     render(main, parts) {
       if (cleanup) { cleanup(); cleanup = null; }
       const id = parts[0], tool = TOOLS.find(t => t.id === id);
+      if (!helpers.includes(tool)) helperLinks.clear();
       // Name it lives in the Library. A link from the short time it was a tool goes there.
       if (id === 'name') { history.replaceState(history.state, '', `#/library/${parts.join('/')}`); GT.render(); return; }
       // A tool that the bass site does not have opens the nearest page it has, if there is one.
@@ -334,7 +348,7 @@
       else if (id === 'minute' && tool) cleanup = minute(main);
       else toolsHome(main);
     },
-    leave() { if (cleanup) { cleanup(); cleanup = null; } },
+    leave() { if (!location.hash.startsWith('#/tools/')) helperLinks.clear(); if (cleanup) { cleanup(); cleanup = null; } },
     // The sounds stopped by themselves (see GT.soundStopped): the player keeps its song, and a redraw would load a
     // YouTube frame again.
     quiet: parts => parts[0] === 'play',

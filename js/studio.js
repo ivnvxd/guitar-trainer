@@ -140,6 +140,12 @@
   const number = n => String(n+1).padStart(2,'0');
   const chapterURL = c => `library/glossary/chapter-${c.i}`;
   const termURL = t => 'library/glossary/'+encodeURIComponent(t.term);
+  // Share the same parent links for direct entry, reload and in-app navigation.
+  function breadcrumbs(parents, current) {
+    return h('nav', { class: 'breadcrumbs', 'aria-label': 'Breadcrumb' },
+      parents.map(([route, label]) => [h('a', { href: '#/' + route }, label), h('span', { 'aria-hidden': 'true' }, '›')]),
+      h('span', { 'aria-current': 'page' }, current));
+  }
   function glossary(main, term = '') {
     const chapter = chapters.find(c=>`chapter-${c.i}`===term);
     const az = term==='index';
@@ -148,6 +154,15 @@
       'aria-label':'Search definitions',value:saved?.query ?? (az||chapter?'':term)});
     const body = h('div',{class:'book-body'});
     const here = 'library/glossary';
+    const trail = h('div', { class: 'book-location' });
+    function updateTrail(query, exact) {
+      const parents = [['library', 'Library']];
+      if (query || az || chapter) parents.push([here, 'Dictionary']);
+      const topic = exact && chapterOf(exact);
+      if (topic) parents.push([chapterURL(topic), topic.title]);
+      const current = query ? (exact ? exact.term : 'Search') : chapter ? chapter.title : az ? 'A–Z' : 'Dictionary';
+      trail.replaceChildren(breadcrumbs(parents, current));
+    }
     function entry(t,open=false) {
       const c=chapterOf(t), i=c.entries.indexOf(t);
       const related=[c.entries[i-1],c.entries[i+1]].filter(Boolean);
@@ -167,6 +182,7 @@
     function fill(restored) {
       const q=clean(input.value);
       const exact=terms.find(t=>clean(t.term)===q);
+      updateTrail(q, exact);
       const found=q ? terms.filter(t=>matches(t,q) || (q.length>2 && clean(t.definition).includes(q))).sort((a,b)=>Number(b===exact)-Number(a===exact) || Number(matches(b,q))-Number(matches(a,q))) : chapter?.entries||terms;
       if(q || chapter || az) {
         const index = az && !q;
@@ -174,7 +190,7 @@
         const rows=found.map(t=>entry(t,t.term===restored || !!q&&(t===exact||found.length===1)));
         body.replaceChildren(!q&&chapter?h('div',{class:'chapter-intro'},eyebrow(`Chapter ${number(chapters.indexOf(chapter))}`),h('h2',null,chapter.title),h('p',null,chapter.intro)):nullNode(),
           h('div',{class:'book-line'},h('span',{role:'status'},found.length?`${found.length} ${found.length===1?'entry':'entries'}`:'No match. Try “triad” or “beat”.'),
-            q?h('button',{class:'btn',onclick:()=>{input.value='';save();fill();input.focus();}},'Clear search'):link(here,'All topics','book-trail')),
+            q?h('button',{class:'btn',onclick:()=>{input.value='';save();fill();input.focus();}},'Clear search'):null),
           index?h('div',{class:'index-letters'},groups.map(letter=>h('button',{class:'btn',onclick:()=>{
             const el=rows[terms.findIndex(t=>t.term[0].toUpperCase()===letter)];el.scrollIntoView({block:'center'});el.querySelector('summary').focus({preventScroll:true});
           }},letter))):nullNode(),h('div',{class:'word-list'},rows),
@@ -187,7 +203,7 @@
     }
     function nullNode(){return document.createDocumentFragment();}
     input.oninput=()=>{save();fill();};fill(saved?.open);
-    main.append(h('section',{class:'study handbook'},term?link(here,'‹ All topics','recent-link'):link('library','‹ Library','recent-link'),
+    main.append(h('section',{class:'study handbook'},trail,
       h('h1',null,'Music dictionary'),input,body));
   }
   function current() {
@@ -232,7 +248,7 @@
     const root=h('section',{class:'study academy'});main.append(root);
     if (!/^[0-8]$/.test(route) || !paths[Number(route)]) {
       const k=data.selected, next=pending(data,k);
-      root.append(link('train','‹ Train','recent-link'),h('h1',null,'Learning paths'));
+      root.append(GT.trainNav('path'),h('h1',null,'Learning paths'));
       if(next>=0) root.append(h('a',{class:'study-feature',href:'#/'+routeFor(k,next)},eyebrow(`${next||data.done.length?'Continue':'Start here'} · Lesson ${next+1} of ${paths[k].steps.length}`),
         h('strong',null,paths[k].steps[next].title),h('span',null,paths[k].title+'\u00a0→')));
       const tabs=h('div',{class:'desk-links','aria-label':'Filter courses'});
@@ -265,7 +281,9 @@
     }
     update();
     const bar=h('div',{class:'book-line'},meter,status);
-    root.append(link(active<0?'train/path':routeFor(k),active<0?'‹ All courses':'‹ Course outline','recent-link'));
+    const parents = [['train', 'Train'], ['train/path', 'Paths']];
+    if (path.steps[active]) parents.push([routeFor(k), 'Course outline']);
+    root.append(breadcrumbs(parents, path.steps[active] ? `Lesson ${number(active)}` : 'Course outline'));
     if(!path.steps[active]) {
       const i=pending(data,k);
       root.append(eyebrow(`${levels[groups.findIndex(ids=>ids.includes(k))]} · ${total} lessons`),h('h1',null,path.title),h('p',null,path.description),bar,

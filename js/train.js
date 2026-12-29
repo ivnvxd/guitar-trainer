@@ -14,9 +14,10 @@
   ];
   // The submenu of Train, as in the Library: Today (the page with the day's goal), the four tracks, and Progress.
   function trainNav(current) {
-    const nav = GT.subnav('Train', null, [{ href: '#/train', text: 'Today', current: current === 'today' }, { href: '#/train/routine', text: 'Routine', current: current === 'routine' }]
-      .concat(TRACKS.map(t => ({ href: `#/train/${t.id}`, text: t.short, current: current === t.id })),
-        { href: '#/progress', text: 'Progress', current: current === 'progress', apart: true }));
+    const nav = GT.subnav('Train', null, [{ href: '#/train', text: 'Today', current: current === 'today' }, { href: '#/train/routine', text: 'Routine', current: current === 'routine' },
+      { href: '#/train/path', text: 'Paths', current: current === 'path' },
+      { href: '#/progress', text: 'Progress', current: current === 'progress' }]
+      .concat(TRACKS.map(t => ({ href: `#/train/${t.id}`, text: t.short, current: current === t.id }))));
     nav.classList.add('page-subnav');
     return nav;
   }

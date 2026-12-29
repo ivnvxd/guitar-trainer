@@ -399,7 +399,7 @@
   function markNav() {
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
     const name = views[parts[0]] ? parts[0] : 'library', tab = name === 'progress' ? 'train' : name;
-    if (tab !== 'settings' && views[parts[0]] && parts.length > 1) lastIn[tab] = location.hash; else delete lastIn[tab];
+    if (tab !== 'settings' && views[parts[0]] && (parts.length > 1 || name === 'progress')) lastIn[tab] = location.hash; else delete lastIn[tab];
     document.querySelectorAll('[data-nav]').forEach(a => {
       a.setAttribute('aria-current', String(a.dataset.nav === tab));
       a.setAttribute('href', a.dataset.nav !== tab && lastIn[a.dataset.nav] ? lastIn[a.dataset.nav] : `#/${a.dataset.nav}`);
