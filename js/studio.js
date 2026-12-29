@@ -108,7 +108,9 @@
     const definitions = terms.filter(t => matches(t, q)).map(t => ({ title:t.term, href:'library/glossary/' + encodeURIComponent(t.term), kind:'Definition' }));
     const lessons = q.length < 3 ? [] : paths.flatMap((p,k)=>p.steps.flatMap((step,i)=>
       clean(step.title).includes(q) ? [{title:step.title,href:routeFor(k,i),kind:'Lesson'}] : []));
-    const extra = [...pages,...definitions,...lessons];
+    const courses = q.length < 3 ? [] : paths.flatMap((p,k)=>clean(p.title).includes(q)
+      ? [{title:p.title,href:routeFor(k),kind:'Course'}] : []);
+    const extra = [...pages,...definitions,...courses,...lessons];
     return [...extra.filter(e => clean(e.title) === q && !hits.length), ...hits.slice(0,8), ...extra, ...hits.slice(8)]
       .filter((e,i,a) => a.findIndex(k => k.href === e.href) === i).slice(0,30);
   }
@@ -193,14 +195,30 @@
     const selected=Number.isInteger(data?.selected)&&paths[data.selected]?data.selected:0;
     const done=Array.isArray(data?.done)?[...new Set(data.done.filter(id=>typeof id==='string' && /^[0-8]\.[0-9]$/.test(id)))]:[];
     const last=Number.isInteger(data?.last)&&paths[selected].steps[data.last]?data.last:null;
-    return {selected,done,last};
+    const positions={};
+    paths.forEach((path,k)=>{
+      const i=data?.positions?.[k];
+      if(Number.isInteger(i)&&path.steps[i])positions[k]=i;
+    });
+    if(last!=null)positions[selected]=last;
+    return {selected,done,last,positions};
   }
   const levels=['Foundations','Developing','Applied'];
   const groups=[[0,3,4],[1,5,7],[6,2,8]];
   const routeFor=(k,i)=>`train/path/${k}`+(i==null?'':`/${i}`);
   const completed=(data,k)=>paths[k].steps.filter((_,i)=>data.done.includes(`${k}.${i}`)).length;
-  const pending=(data,k)=>data.selected===k && data.last!=null && !data.done.includes(`${k}.${data.last}`)
-    ? data.last : paths[k].steps.findIndex((_,i)=>!data.done.includes(`${k}.${i}`));
+  function pending(data,k){
+    const i=data.positions[k];
+    return i!=null && !data.done.includes(`${k}.${i}`) ? i : paths[k].steps.findIndex((_,j)=>!data.done.includes(`${k}.${j}`));
+  }
+  function lessonClick(k,i){
+    const step=paths[k]?.steps[i];
+    if(step?.route!=='tools/metronome')return null;
+    const bpm=Number(step.task.match(/\b(\d+) BPM/i)?.[1]);
+    if(!(bpm>=40 && bpm<=220))return null;
+    return {step,bpm,back:routeFor(k,i),gap:/silent bars:? 3 \+ 1/i.test(step.task)?'3-1':'off',
+      take:bass && i===9 && [1,2,4,5,6,7,8].includes(k)};
+  }
   function ribbon(data,k){
     return h('span',{class:'course-ribbon','aria-hidden':'true'},paths[k].steps.map((_,j)=>h('i',{class:data.done.includes(`${k}.${j}`)?'checked':''})));
   }
@@ -234,19 +252,19 @@
       root.append(tabs,shelves);show(0);return;
     }
     const k=Number(route),path=paths[k],total=path.steps.length;
-    if(data.selected!==k)data.last=null;
-    data.selected=k;
-    if(/^[0-9]$/.test(lesson) && path.steps[Number(lesson)])data.last=Number(lesson);
+    const active=/^[0-9]$/.test(lesson)?Number(lesson):-1;
+    if(path.steps[active]){
+      data.selected=k;data.last=active;data.positions[k]=active;
+    }
     const checked=i=>data.done.includes(`${k}.${i}`);
     const status=h('span',{role:'status'}),meter=ribbon(data,k);
     function update(){
       const n=completed(data,k);
       [...meter.children].forEach((el,i)=>el.classList.toggle('checked',checked(i)));
-      status.textContent=remember('course',data)?`${n} / ${total} checked`:'Not saved · Check storage';
+      status.textContent=(!path.steps[active] || remember('course',data))?`${n} / ${total} checked`:'Not saved · Check storage';
     }
     update();
     const bar=h('div',{class:'book-line'},meter,status);
-    const active=/^[0-9]$/.test(lesson)?Number(lesson):-1;
     root.append(link(active<0?'train/path':routeFor(k),active<0?'‹ All courses':'‹ Course outline','recent-link'));
     if(!path.steps[active]) {
       const i=pending(data,k);
@@ -258,13 +276,14 @@
       }); return;
     }
     const step=path.steps[active],key=`${k}.${active}`;
+    const click=lessonClick(k,active);
     const check=h('input',{type:'checkbox',class:'lesson-check',checked:checked(active),onchange:()=>{
       data.done=data.done.filter(id=>id!==key);if(check.checked)data.done.push(key);update();
     }});
     const next=groups.flat()[groups.flat().indexOf(k)+1];
     root.append(eyebrow(`Lesson ${number(active)} / ${total} · ${step.minutes} min`),h('h1',null,step.title),note(path.title),bar,
       h('article',{class:'lesson-page'},h('p',null,step.why),h('h2',null,'Play'),h('p',null,step.task),
-        link(step.route,'Open practice →','btn btn-primary'),note('Use Back to return to this lesson.'),
+        link(click?`${step.route}/lesson/${k}/${active}`:step.route,click?`Open metronome · ${click.bpm} BPM →`:'Open practice →','btn btn-primary'),note('Use Back to return to this lesson.'),
         h('div',{class:'term-example'},h('b',null,'Listen for'),h('p',null,step.listen)),
         h('h2',null,'Troubleshoot'),h('p',null,step.fix),h('h2',null,'Try a variation'),h('p',null,step.transfer),
         h('label',{class:'check-card'},check,h('span',null,h('b',null,'Self-check'),h('p',null,step.pass)))),
@@ -303,5 +322,5 @@
       rows.slice(0,10).map(r => h('div',{class:'round-entry'},link('train/'+r.id,GT.drills.byId[r.id].title,'recent-link'),
         note(`${new Date(r.at).toLocaleDateString()} · ${r.type} · ${r.ok}/${r.n} right${r.ms ? ' · '+(r.ms/1000).toFixed(1)+' s' : ''}`))));
   }
-  GT.studio = { bookmark,desk,search,glossary,course,pathCard,recap,history };
+  GT.studio = { bookmark,desk,search,glossary,course,lessonClick,pathCard,recap,history };
 })(window.GT);

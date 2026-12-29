@@ -763,7 +763,7 @@ window.GT.paths = [
       },
       {
         "title": "Match a half-step bend to a reference",
-        "route": "tools/tune",
+        "route": "tools/tune/target/C5",
         "minutes": 8,
         "why": "Comparing a bent pitch with a fretted target turns a gesture into an interval.",
         "task": "On high E play C5 at fret 8 first. Then fret B4 at 7 with ring, support it with middle and index behind it, and gently push toward string 2 until the pitch matches C5. At 48 BPM pick on 1, land on 2, hold through 3 and mute before releasing on 4. Work slowly and stop if it hurts.",
@@ -774,7 +774,7 @@ window.GT.paths = [
       },
       {
         "title": "Bend a whole step and release in time",
-        "route": "tools/tune",
+        "route": "tools/tune/target/G4",
         "minutes": 8,
         "why": "Separating the rise, hold and return makes a bend usable in a counted phrase.",
         "task": "Play G4 at B8 as a reference. Fret F4 at B6 with ring, supporting with other fingers behind it. At 46 BPM pick on 1, bend toward G by 2, hold to the ‘&’ of 2, and return to resting F on 3 without picking. Cut on 4. Keep adjacent strings quiet; stop for pain.",
@@ -1125,7 +1125,7 @@ window.GT.paths = [
       },
       {
         "title": "Fret cleanly with less pressure",
-        "route": "tools/tune",
+        "route": "tools/tune/target/B1",
         "minutes": 5,
         "why": "A light, well-placed finger makes clear notes without trapping the hand in a squeeze.",
         "task": "Play B1 at A fret 2 with index just behind the wire. Gradually ease until it buzzes, then add only enough pressure to clear it. At 48 BPM, play B1 on 1, release on 3; next bar play C2 at A fret 3 with middle and repeat.",
@@ -1275,7 +1275,7 @@ window.GT.paths = [
       },
       {
         "title": "Record a groove with a planned contrast",
-        "route": "train/path",
+        "route": "tools/metronome",
         "minutes": 8,
         "why": "Two deliberate takes reveal whether changes in length happen by choice or by accident.",
         "task": "Record four A–D loops at 64 BPM with the three familiar attacks in each bar. In take one, shorten each attack to the next eighth count. In take two, let the first and last roots last a beat and keep the fifth short. Use E5/A7 for A and A5/D7 for D.",
@@ -1392,7 +1392,7 @@ window.GT.paths = [
       },
       {
         "title": "Design and defend one walking chorus",
-        "route": "train/path",
+        "route": "tools/metronome",
         "minutes": 9,
         "why": "Planning a line, then listening back, separates a useful variation from a lucky one.",
         "task": "Mark four beat slots per bar over Cmaj7–Dm7–G7–Cmaj7. Put C2, D2, G1, C2 on the downbeats. Set beat 4 to C♯2, F♯1, D♭2, then E2 where C repeats. Fill beats 2–3 with two chord tones of your choice. At 64 BPM record two loops, alternating plucking fingers.",
@@ -1626,7 +1626,7 @@ window.GT.paths = [
       },
       {
         "title": "Compare two articulations in a complete take",
-        "route": "train/path",
+        "route": "tools/metronome",
         "minutes": 9,
         "why": "Grouping technical choices into a phrase shows whether they survive when you stop thinking about every finger.",
         "task": "At 60 BPM alternate G1 at E fret 3 with C2 at A fret 3, one bar each. Play the root on 1 and 3; in take one hold each for one beat. In take two shorten both to eighths, accent 3, and place a ghost on the & of 2 using two light fretting fingers.",
@@ -1743,7 +1743,7 @@ window.GT.paths = [
       },
       {
         "title": "Make a syncopated four-bar bass sketch",
-        "route": "train/path",
+        "route": "tools/metronome",
         "minutes": 9,
         "why": "A repeatable sketch proves you can choose rhythms instead of reciting them.",
         "task": "Play G1, C2, A1, D2 as four bars at 60 BPM. Start each root on 1. Add short notes on the & of 1 in bar 1 and the & of 3 in bar 2. In bar 3 start on the & of 2 and hold through 3; in bar 4 use the a of 3. Fret the first two roots at fret 3 and the others at fret 5.",
@@ -1860,7 +1860,7 @@ window.GT.paths = [
       },
       {
         "title": "Write two bass parts for the same harmony",
-        "route": "train/path",
+        "route": "tools/metronome",
         "minutes": 9,
         "why": "Contrasting versions reveal which chord tones define the harmony and which mainly change motion or register.",
         "task": "At 62 BPM take one bar each of Em7, Am7, D7, Gmaj7. In version A play roots on 1 and fifths on 3. In B keep roots but use thirds on 2 and sevenths on 4: G2/D2, C2/G2, F♯2/C3, B1/F♯2. Start the roots on open E, E5, A5 and E3; map the upper targets first.",
@@ -1977,7 +1977,7 @@ window.GT.paths = [
       },
       {
         "title": "Transcribe a two-bar sketch and check it",
-        "route": "train/path",
+        "route": "tools/metronome",
         "minutes": 9,
         "why": "A short transcription becomes testable when count locations and pitch names are written separately.",
         "task": "Record this prompt at 58 BPM, using index near fret 3 and shifting for fret 5: bar 1, C2 A3 on 1, E2 D2 on 2, G2 D5 on the & of 3; bar 2, A1 E5 on 1, C2 A3 on the & of 2, E2 D2 on 4. Stop each after an eighth. Later listen without looking at the prompt.",
@@ -2094,7 +2094,7 @@ window.GT.paths = [
       },
       {
         "title": "Deliver and audit a complete arrangement",
-        "route": "train/path",
+        "route": "tools/metronome",
         "minutes": 9,
         "why": "A final take checks whether a listener can hear your design choices without seeing your chart.",
         "task": "At 66 BPM record 12 bars: A, B and ending on Am7–Fmaj7–Cmaj7–G7 each time. Use A roots on 1 and 3, B roots plus fifths on the & of 2, and the same roots in the ending until bar 12. There strike G1 at E fret 3 on 1, release on 3, and play nothing after it.",
@@ -2847,6 +2847,7 @@ window.GT.terms = [
   {
     "term": "Palm mute vs. dead strum",
     "aliases": [
+      "muting",
       "PM",
       "muted power chord",
       "percussive strum"

@@ -60,15 +60,22 @@
   }
   const logAnswer = () => logDay(0, 1);
   const logTime = ms => { if (ms > 0) logDay(Math.round(ms), 0); };
-  // A metronome, a drone or a loop that runs while the page shows counts as practice, every 15 seconds.
-  // A drill page counts its own time, so the count skips it.
-  const TICK = 15000;
-  setInterval(() => {
+  // Only an actual drill owns its answer clock. Lessons, track overviews and
+  // routines may use the same running click as Library. Never count hidden time.
+  let sampledAt;
+  function samplePractice() {
+    const now = performance.now(), elapsed = sampledAt == null ? 0 : now - sampledAt;
+    sampledAt = now;
     const A = GT.audio;
-    if (document.visibilityState !== 'visible' || !A || location.hash.startsWith('#/train/')) return;
-    // A step of your routine that runs counts too, until its time is over.
-    if (A.metronomeRunning || A.loopRunning || A.droneRoot !== null || A.rhythmRunning || (GT.routine && GT.routine.counting())) logTime(TICK);
-  }, TICK);
+    const drill = /^#\/train\/([^/]+)/.exec(location.hash);
+    if (document.visibilityState !== 'visible' || !A || (drill && GT.drills?.byId?.[drill[1]])) return;
+    if (A.metronomeRunning || A.loopRunning || A.droneRoot != null || A.rhythmRunning || GT.routine?.counting()) logTime(Math.min(1000, elapsed));
+  }
+  document.addEventListener('visibilitychange', () => { sampledAt = performance.now(); });
+  // The outgoing drill flushes its own time on leave. Do not charge the same
+  // fraction of a second to a running click on the destination page.
+  root.addEventListener('hashchange', () => { sampledAt = performance.now(); });
+  setInterval(samplePractice, 1000);
   // Weighted random choice. "avoid" lowers the chance of asking the same item twice in a row.
   function choose(drillId, pool, avoid) {
     if (!pool.length) return null;

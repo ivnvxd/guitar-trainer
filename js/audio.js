@@ -12,6 +12,7 @@
   let volume = 0.8;
   // The sound switch: the volume stays as it is, the output is closed.
   let muted = false;
+  let questionNotes = null, cutCount = 0;
 
   function context() {
     const Ctx = root.AudioContext || root.webkitAudioContext;
@@ -19,19 +20,25 @@
     if (!ctx) {
       // iPhone: without this, the ring/silent switch mutes the site. Safari 17 and later.
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older browsers */ }
-      ctx = new Ctx({ latencyHint: 'interactive' });
-      master = ctx.createGain();
-      master.gain.value = muted ? 0 : volume;
-      // A gentle low-pass takes the edge off the plucked noise.
-      const tone = ctx.createBiquadFilter();
-      tone.type = 'lowpass'; tone.frequency.value = 5200; tone.Q.value = 0.4;
-      // A limiter keeps strums and chords below clipping.
-      const limit = ctx.createDynamicsCompressor();
-      limit.threshold.value = -8; limit.knee.value = 4; limit.ratio.value = 12; limit.attack.value = 0.003; limit.release.value = 0.2;
-      master.connect(tone); tone.connect(limit); limit.connect(ctx.destination);
+      let c;
+      try {
+        c = new Ctx({ latencyHint: 'interactive' });
+        const output = c.createGain();
+        output.gain.value = muted ? 0 : volume;
+        // A gentle low-pass and a limiter take the edge off the plucked noise.
+        const tone = c.createBiquadFilter();
+        tone.type = 'lowpass'; tone.frequency.value = 5200; tone.Q.value = 0.4;
+        const limit = c.createDynamicsCompressor();
+        limit.threshold.value = -8; limit.knee.value = 4; limit.ratio.value = 12; limit.attack.value = 0.003; limit.release.value = 0.2;
+        output.connect(tone); tone.connect(limit); limit.connect(c.destination);
+        ctx = c; master = output;
+      } catch {
+        if (c) try { c.close().catch(() => {}); } catch { /* no working context */ }
+        return null;
+      }
     }
     // Safari also has the state 'interrupted', after a call or a switch to another app.
-    if (ctx.state !== 'running') ctx.resume().catch(() => { /* needs a tap first */ });
+    if (ctx.state !== 'running') try { ctx.resume().catch(() => { /* needs a tap first */ }); } catch { return null; }
     return ctx;
   }
 
@@ -46,11 +53,14 @@
   function unlock() {
     if (!context()) return;
     if (stuckAfterReturn()) rebuild();
+    if (!ctx) return;
     if (ctx.state !== 'running') {
-      const src = ctx.createBufferSource();
-      src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
-      src.connect(ctx.destination);
-      src.start(0);
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch { /* no working output yet */ }
     }
     if (!mediaDone && !mediaTrying) {
       mediaTrying = true;
@@ -334,7 +344,34 @@
     fresh();
     const when = ctx.currentTime + 0.03 + at;
     player(chord)(midi, when, duration, gainValue);
+    if (questionNotes && gainValue > 0) questionNotes.first = Math.min(questionNotes.first, when);
     return true;
+  }
+  // An ear question counts only once its own first source reaches the running audio clock. A resumed context alone
+  // could be playing the metronome, or have no working question source. Don't queue questions behind autoplay denial.
+  function playQuestion(play, started, blocked) {
+    const c = !muted && volume > 0 && context();
+    let timer, cancelled = false, first = Infinity, delay = 0, cutAt = cutCount;
+    const maxWait = performance.now() + 500;
+    const report = (fn, value) => queueMicrotask(() => { if (!cancelled) fn(value); });
+    function poll() {
+      if (!c || c !== ctx || c.state === 'closed' || muted || !(volume > 0) || cutCount !== cutAt) return report(blocked);
+      if (c.state === 'running') {
+        if (first === Infinity) {
+          const receipt = questionNotes = { first };
+          try { delay = play() || 0; } catch { cut(); return report(blocked); }
+          finally { questionNotes = null; }
+          first = receipt.first;
+          cutAt = cutCount; // The gesture that started this question may have cleared the previous sounds.
+          if (!Number.isFinite(first)) return report(blocked);
+        }
+        if (c.currentTime >= first) return report(started, delay);
+      }
+      if (performance.now() >= maxWait) { if (first !== Infinity) cut(); return report(blocked); }
+      timer = setTimeout(poll, 15);
+    }
+    poll();
+    return () => { cancelled = true; clearTimeout(timer); };
   }
   // Notes one after another ("up", "down") or together ("together"); "strum" runs over the strings.
   // A strum is slow enough to hear each string, also on a phone speaker: about a third of a second for six strings.
@@ -358,6 +395,7 @@
   }
   // Stop every note that plays or waits to play, with a short fade, and every delayed sound.
   function cut() {
+    cutCount++;
     const cancelled = [...pending.values()];
     for (const id of pending.keys()) clearTimeout(id);
     pending.clear();
@@ -892,14 +930,25 @@
     setBand(o) { if ('chords' in o) backing.chordsOn = !!o.chords; if (o.keys) backing.keys = o.keys; if (o.beat) backing.beat = o.beat; },
     // Other bars for the loop that runs, for example another bass line through the same chords.
     setLoopBars(bars) { if (backing.chords && bars.length) { backing.chords = bars; backing.at %= bars.length; } },
-    setVolume(v) { volume = v; if (master) master.gain.value = muted ? 0 : v; if (GT.audio.onVolume) GT.audio.onVolume(); },
-    setMuted(v) { muted = !!v; if (master) master.gain.value = muted ? 0 : volume; if (GT.audio.onVolume) GT.audio.onVolume(); },
+    setVolume(v) {
+      const audible = !muted && volume > 0;
+      volume = v; if (master) master.gain.value = muted ? 0 : v;
+      if (GT.audio.onVolume) GT.audio.onVolume();
+      if (audible !== (!muted && volume > 0)) root.dispatchEvent(new Event('gt-audio-output'));
+    },
+    setMuted(v) {
+      const audible = !muted && volume > 0;
+      muted = !!v; if (master) master.gain.value = muted ? 0 : volume;
+      if (GT.audio.onVolume) GT.audio.onVolume();
+      if (audible !== (!muted && volume > 0)) root.dispatchEvent(new Event('gt-audio-output'));
+    },
     // A sound asked for while the sound is off: the sound button shows it.
     askedWhileMuted,
     get muted() { return muted; },
     available: () => !!(root.AudioContext || root.webkitAudioContext),
     // The one audio context of the site and its main volume, for the player. context() starts it in a tap.
     context,
+    playQuestion,
     get master() { return master; },
     // The player plays songs past the soft tone filter of the plucked sound, with the same volume.
     get volume() { return muted ? 0 : volume; },

@@ -21,15 +21,150 @@
 
   // Saved data. Every read and write survives a browser that blocks storage.
   const PREFIX = 'gt.';
+  const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const count = v => Number.isSafeInteger(v) && v >= 0;
+  const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+  const safeKey = k => !['__proto__', 'prototype', 'constructor'].includes(k);
+  const progressKey = key => /^(course$|roundLog$|days$|timing$|lastDrill$|stats\.|stage\.|minute\.)/.test(key);
+  const checkedProgress = key => key === 'minute' || progressKey(key);
+  function invalid(path) { throw new Error(`Unsupported or damaged backup at ${path}. Nothing was imported.`); }
+  function checkStatsItem(s, path) {
+    if (!object(s)) invalid(path);
+    const series = (field, valid) => {
+      if (own(s, field) && (!Array.isArray(s[field]) || s[field].length > 10 || s[field].some(v => !valid(v)))) invalid(path + '.' + field);
+    };
+    // Older entries may not have all of the optional detail fields.
+    series('times', count);
+    series('recent', v => v === 0 || v === 1);
+    if (!count(s.n)) invalid(path + '.n');
+    if (!count(s.ok) || s.ok > s.n) invalid(path + '.ok');
+    if (own(s, 'box') && (!count(s.box) || s.box > 5)) invalid(path + '.box');
+    if (own(s, 'last') && !count(s.last)) invalid(path + '.last');
+    if (own(s, 'mix') && (!object(s.mix) || Object.entries(s.mix).some(([k, n]) => !safeKey(k) || !count(n) || !n || n > 6))) invalid(path + '.mix');
+  }
+  function checkProgress(key, value) {
+    if (key === 'lastDrill') { if (typeof value !== 'string') invalid(key); return; }
+    if (/^(stage|minute)\./.test(key)) { if (!count(value)) invalid(key); return; }
+    if (!object(value)) invalid(key);
+    if (key.startsWith('stats.')) {
+      let answers = 0;
+      for (const [item, s] of Object.entries(value)) {
+        const path = `${key}.${item}`;
+        if (!safeKey(item)) invalid(path);
+        checkStatsItem(s, path);
+        // Check the aggregate in memory, too, before the backup touches storage.
+        answers += s.n;
+        if (!count(answers)) invalid(path + '.n');
+      }
+    } else if (key === 'course') {
+      if (!count(value.selected) || value.selected > 8) invalid('course.selected');
+      if (value.last != null && (!count(value.last) || value.last > 9)) invalid('course.last');
+      if (!Array.isArray(value.done) || value.done.length > 90 || new Set(value.done).size !== value.done.length || value.done.some(id => typeof id !== 'string' || !/^[0-8]\.[0-9]$/.test(id))) invalid('course.done');
+      if (own(value, 'positions')) {
+        if (!object(value.positions)) invalid('course.positions');
+        for (const [id, lesson] of Object.entries(value.positions)) if (!/^[0-8]$/.test(id) || !count(lesson) || lesson > 9) invalid(`course.positions.${id}`);
+      }
+    } else if (key === 'roundLog') {
+      if (!Array.isArray(value.rows) || value.rows.length > 100 || value.rows.some(r => !object(r) || !count(r.at) || !count(r.ms) || !count(r.ok) || !count(r.n) || !r.n || r.ok > r.n || typeof r.id !== 'string' || typeof r.key !== 'string' || !['Round','Review','Minute'].includes(r.type))) invalid('roundLog.rows');
+    } else if (key === 'days') {
+      for (const [day, d] of Object.entries(value)) if (!safeKey(day) || !object(d) || !count(d.q) || !count(d.ms)) invalid(`days.${day}`);
+    } else if (key === 'timing') {
+      for (const [day, inputs] of Object.entries(value)) {
+        if (!safeKey(day) || !object(inputs)) invalid(`timing.${day}`);
+        for (const [input, parts] of Object.entries(inputs)) {
+          if (!['tap', 'play'].includes(input) || !object(parts)) invalid(`timing.${day}.${input}`);
+          for (const [part, v] of Object.entries(parts)) {
+            if (!['beat', 'and', 'sixteenth', 'triplet'].includes(part) || !Array.isArray(v) || v.length !== 3 || !count(v[0]) || !v[0] || !Number.isFinite(v[1]) || !count(v[2])) invalid(`timing.${day}.${input}.${part}`);
+          }
+        }
+      }
+    } else if (key === 'minute') {
+      const chord = id => typeof id === 'string' && id.includes(':') && !id.includes('|');
+      if (own(value, 'pair') && (!Array.isArray(value.pair) || value.pair.length !== 2 || value.pair.some(id => !chord(id)) || value.pair[0] === value.pair[1])) invalid('minute.pair');
+      if (own(value, 'best')) {
+        if (!object(value.best)) invalid('minute.best');
+        for (const [k, n] of Object.entries(value.best)) {
+          const ids = k.split('|');
+          if (ids.length !== 2 || !ids.every(chord) || !count(n)) invalid(`minute.best.${k}`);
+        }
+      }
+    }
+  }
+  // For a damaged stats map, use the intact entries without rewriting the saved bytes on read.
+  function usableStats(key, value, fallback) {
+    if (!object(value)) return fallback;
+    const out = Object.create(null);
+    let answers = 0;
+    for (const [item, s] of Object.entries(value)) if (safeKey(item)) {
+      try {
+        checkStatsItem(s, `${key}.${item}`);
+        if (count(answers + s.n)) { answers += s.n; out[item] = s; }
+      } catch { /* malformed item: no result is better than a false result */ }
+    }
+    return out;
+  }
+  function minuteWrite(writes, incoming = {}, clearBest = false) {
+    const key = PREFIX + 'minute', raw = localStorage.getItem(key);
+    let previous;
+    try { previous = JSON.parse(raw); } catch { /* a bad old value cannot supply preferences */ }
+    const next = { ...(object(previous) ? previous : {}), ...incoming };
+    if (clearBest && !own(incoming, 'best')) delete next.best;
+    writes.set(key, Object.keys(next).length ? JSON.stringify(next) : null);
+  }
+  function applyWrites(writes, messages) {
+    const attempted = [];
+    const apply = (key, value) => {
+      if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
+      if (localStorage.getItem(key) !== value) throw new Error('Write failed');
+    };
+    try {
+      // Read every original before mutating; release space first for quota-limited restores.
+      const delta = ([, next, old]) => (next?.length || 0) - (old?.length || 0);
+      const plan = Array.from(writes, ([key, value]) => [key, value, localStorage.getItem(key)])
+        .filter(([, value, old]) => value !== old).sort((a, b) => delta(a) - delta(b));
+      for (const [key, value, old] of plan) { attempted.push([key, old]); apply(key, value); }
+    } catch {
+      let restored = true;
+      for (const [key, old] of attempted.reverse()) {
+        try { if (localStorage.getItem(key) !== old) apply(key, old); } catch { restored = false; }
+      }
+      throw new Error(restored ? messages[0] : messages[1]);
+    }
+  }
+  function progressWrites(writes = new Map()) {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(PREFIX) && progressKey(key.slice(PREFIX.length)) && !writes.has(key)) writes.set(key, null);
+    }
+    return writes;
+  }
   const store = {
     get(key, fallback) {
-      try { const v = localStorage.getItem(PREFIX + key); return v === null ? fallback : JSON.parse(v); } catch { return fallback; }
+      try {
+        const raw = localStorage.getItem(PREFIX + key);
+        if (raw === null) return fallback;
+        const value = JSON.parse(raw);
+        if (key.startsWith('stats.')) return usableStats(key, value, fallback);
+        if (['days', 'timing', 'minute'].includes(key)) checkProgress(key, value);
+        return value;
+      } catch { return fallback; }
     },
     set(key, value) {
       try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch { /* practice still works */ }
     },
     keys() {
       try { return Object.keys(localStorage).filter(k => k.startsWith(PREFIX)).map(k => k.slice(PREFIX.length)); } catch { return []; }
+    },
+    damagedProgress() {
+      return this.keys().find(key => {
+        if (!checkedProgress(key)) return false;
+        try { checkProgress(key, JSON.parse(localStorage.getItem(PREFIX + key))); return false; } catch { return true; }
+      });
+    },
+    clearProgress(updates = new Map()) {
+      const writes = progressWrites();
+      minuteWrite(writes, {}, true);
+      for (const [key, value] of updates) writes.set(PREFIX + key, JSON.stringify(value));
+      applyWrites(writes, ['Could not delete progress. Previous data kept.', 'Deletion incomplete. Check your data before continuing.']);
     },
     exportAll() {
       const data = {};
@@ -40,68 +175,42 @@
       return { app: 'guitar-trainer', instrument, version: 1, saved: new Date().toISOString(), data };
     },
     importAll(json, replaceProgress = false) {
-      const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-      const invalid = () => { throw new Error('Unsupported or damaged backup. Nothing was imported.'); };
-      if (!object(json) || json.app !== 'guitar-trainer' || json.version !== 1 || !object(json.data)) invalid();
+      if (!object(json) || json.app !== 'guitar-trainer' || json.version !== 1 || !object(json.data)) invalid('file');
       const from = json.instrument === undefined ? 'guitar' : json.instrument;
-      if (!['guitar', 'bass'].includes(from)) invalid();
+      if (!['guitar', 'bass'].includes(from)) invalid('instrument');
       if (from !== instrument) throw new Error(`This file is from the ${from} site. The ${instrument} site cannot load it.`);
-      const safe = (value, depth = 0) => {
-        if (depth > 32 || (typeof value === 'number' && !Number.isFinite(value))) invalid();
+      const safe = (value, path, depth = 0) => {
+        if (depth > 32 || (typeof value === 'number' && !Number.isFinite(value))) invalid(path);
         if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) {
-          if (['__proto__', 'prototype', 'constructor'].includes(k)) invalid();
-          safe(v, depth + 1);
+          if (!safeKey(k)) invalid(path + '.' + k);
+          safe(v, path + '.' + k, depth + 1);
         }
       };
-      safe(json.data);
-      const count = v => Number.isSafeInteger(v) && v >= 0;
+      safe(json.data, 'data');
       const writes = new Map();
       for (const [key, value] of Object.entries(json.data)) {
-        if (key === 'routine') {
-          if (!Array.isArray(value) || value.length > 12 || value.some(s => !object(s) || typeof s.title !== 'string' || typeof s.href !== 'string' || !s.href.startsWith('#/') || !Number.isFinite(s.min) || s.min <= 0)) invalid();
+        if (checkedProgress(key)) {
+          checkProgress(key, value);
+        } else if (key === 'routine') {
+          if (!Array.isArray(value) || value.length > 12 || value.some(s => !object(s) || typeof s.title !== 'string' || typeof s.href !== 'string' || !s.href.startsWith('#/') || !Number.isFinite(s.min) || s.min <= 0)) invalid(key);
         } else if (key === 'desk') {
           for (const [k, max] of [['saved',24],['recent',5]]) {
-            if (!object(value) || !Array.isArray(value[k]) || value[k].length > max || value[k].some(i => !object(i) || typeof i.title !== 'string' || typeof i.href !== 'string' || !/^(library|tools)\/[a-z-]+(?:\/|$)/.test(i.href))) invalid();
+            if (!object(value) || !Array.isArray(value[k]) || value[k].length > max || value[k].some(i => !object(i) || typeof i.title !== 'string' || typeof i.href !== 'string' || !/^(library|tools)\/[a-z-]+(?:\/|$)/.test(i.href))) invalid(`${key}.${k}`);
           }
-        } else if (key === 'course') {
-          if (!object(value) || !count(value.selected) || value.selected > 8 || (value.last != null && (!count(value.last) || value.last > 9)) || !Array.isArray(value.done) || value.done.length > 90 || new Set(value.done).size !== value.done.length || value.done.some(id => typeof id !== 'string' || !/^[0-8]\.[0-9]$/.test(id))) invalid();
-        } else if (key === 'roundLog') {
-          if (!object(value) || !Array.isArray(value.rows) || value.rows.length > 100 || value.rows.some(r => !object(r) || !count(r.at) || !count(r.ms) || !count(r.ok) || !count(r.n) || !r.n || r.ok > r.n || typeof r.id !== 'string' || typeof r.key !== 'string' || !['Round','Review','Minute'].includes(r.type))) invalid();
-        } else if (key === 'lastDrill') {
-          if (typeof value !== 'string') invalid();
-        } else if (/^(stage|minute)\./.test(key)) {
-          if (!count(value)) invalid();
         } else {
-          if (!object(value)) invalid();
-          if (key === 'days' && Object.values(value).some(d => !object(d) || !count(d.q) || !count(d.ms))) invalid();
-          if (key === 'settings' && (('theme' in value && !['light','dark','auto'].includes(value.theme)) || ('goal' in value && (!count(value.goal) || value.goal > 1440)))) invalid();
-          if (key.startsWith('config.')) for (const field of ['strings','set','skip']) if (field in value && !Array.isArray(value[field])) invalid();
+          if (!object(value)) invalid(key);
+          if (key === 'settings' && (('theme' in value && !['light','dark','auto'].includes(value.theme)) || ('goal' in value && (!count(value.goal) || value.goal > 1440)))) invalid(key);
+          if (key.startsWith('config.')) for (const field of ['strings','set','skip']) if (field in value && !Array.isArray(value[field])) invalid(`${key}.${field}`);
         }
         writes.set(PREFIX + key, JSON.stringify(value));
       }
-      if (!writes.size) invalid();
-      if (replaceProgress) for (const key of Object.keys(localStorage)) {
-        if (/^gt\.(course$|roundLog$|days$|timing$|lastDrill$|stats\.|stage\.|minute\.)/.test(key) && !writes.has(key)) writes.set(key, null);
-      }
-      const before = new Map();
-      const apply = (key, value) => {
-        if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
-        if (localStorage.getItem(key) !== value) throw new Error('Write failed');
-      };
+      if (!writes.size) invalid('data');
+      const failed = 'Import failed. Check browser storage and free space. Previous data kept.';
       try {
-        for (const [key, value] of writes) {
-          const old = localStorage.getItem(key);
-          if (value === old) continue;
-          before.set(key, old);
-          apply(key, value);
-        }
-      } catch {
-        let restored = true;
-        for (const [key, old] of [...before].reverse()) {
-          try { if (localStorage.getItem(key) !== old) apply(key, old); } catch { restored = false; }
-        }
-        throw new Error(restored ? 'Import failed. Check browser storage and free space. Previous data kept.' : 'Import incomplete. Check your data before continuing.');
-      }
+        if (replaceProgress) progressWrites(writes);
+        if (replaceProgress || own(json.data, 'minute')) minuteWrite(writes, json.data.minute, replaceProgress);
+      } catch { throw new Error(failed); }
+      applyWrites(writes, [failed, 'Import incomplete. Check your data before continuing.']);
     }
   };
 

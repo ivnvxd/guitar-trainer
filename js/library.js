@@ -216,9 +216,27 @@
     } }, navigator.share ? 'Share the link' : 'Copy the link');
     const pic = h('button', { type: 'button', class: 'btn', onclick: () => savePicture().then(ok => ok ? (menu.open = false) : done(pic, 'No neck on this page')) }, 'Save the neck as a picture');
     // The page as you see it becomes a step of your practice routine, with 5 minutes.
-    const plan = h('button', { type: 'button', class: 'btn', onclick: () => { GT.routine.add({ title: document.title.split(' · ')[0], href: location.hash }); done(plan, 'Added'); } }, 'Add to my routine');
+    const routineStatus = h('span', { class: 'small muted visually-hidden', role: 'status' });
+    const openRoutine = h('a', { class: 'btn', href: '#/train/routine', hidden: true }, 'Open routine');
+    const plan = h('button', { type: 'button', class: 'btn', onclick: () => {
+      const result = GT.routine.add({ title: document.title.split(' · ')[0], href: location.hash });
+      openRoutine.hidden = result !== 'full';
+      routineStatus.classList.toggle('visually-hidden', result === 'added');
+      if (result === 'added') {
+        plan.textContent = 'Added';
+        routineStatus.textContent = 'Step added to your routine.';
+        plan.disabled = true;
+        setTimeout(() => { plan.textContent = 'Add to my routine'; plan.disabled = false; routineStatus.textContent = ''; menu.open = false; }, 1600);
+      } else if (result === 'full') {
+        plan.textContent = 'Routine is full';
+        routineStatus.textContent = 'Remove an existing step to make room.';
+      } else {
+        plan.textContent = 'Could not add';
+        routineStatus.textContent = 'The step was not saved. Try again.';
+      }
+    } }, 'Add to my routine');
     menu.append(h('summary', { class: 'btn btn-icon', 'aria-label': 'Share or save this page', title: 'Share' }, GT.drills.icon('share')),
-      h('div', { class: 'share-menu' }, plan, link, pic, h('button', { type: 'button', class: 'btn', onclick: () => { menu.open = false; root.print(); } }, 'Print this page')));
+      h('div', { class: 'share-menu' }, plan, routineStatus, openRoutine, link, pic, h('button', { type: 'button', class: 'btn', onclick: () => { menu.open = false; root.print(); } }, 'Print this page')));
     // The menu opens under the button and stays inside the screen.
     menu.addEventListener('toggle', () => {
       if (!menu.open) return;
@@ -1269,14 +1287,31 @@
     return { el: box, fill };
   }
   GT.micPicker = micPicker;
+  const tunerTargets = onBass ? {
+    B1: { midi: 35, alternate: 36, guide: 'Play B1 on the A string at fret 2, then C2 at fret 3. At 48 BPM, attack on 1, release on 3, and keep each note clean.' },
+    C2: { midi: 36, alternate: 35, guide: 'Play C2 on the A string at fret 3, or B1 at fret 2. At 48 BPM, attack on 1 and release on 3.' }
+  } : {
+    G4: { midi: 67, from: 65, hold: 60 / 46 / 2, release: 'Release to F4 on 3 without picking.', guide: 'At 46 BPM, pick F4 at B-string fret 6 on 1, reach G4 on 2 and hold to the “&” (about 0.65 s). Return to F4 on 3 without picking; mute on 4.' },
+    C5: { midi: 72, from: 71, hold: 2 * 60 / 48, release: 'Mute on 4 before releasing to B4.', guide: 'At 48 BPM, pick B4 at high E fret 7 on 1, bend to C5 on 2 and hold through 3 (about 2.5 s). Mute on 4 before releasing.' }
+  };
+  const defaultTunerTarget = onBass ? 'B1' : 'G4';
   const tuneView = {
-    parse: () => ({}),
-    link: () => 'tools/tune',
+    parse: p => p[0] === 'target' && Object.hasOwn(tunerTargets, p[1]) ? { kind: 'target', target: p[1] }
+      : { kind: p[0] === 'chromatic' ? 'chromatic' : 'open', target: defaultTunerTarget },
+    link: s => 'tools/tune' + (s.kind === 'target' ? '/target/' + s.target : s.kind === 'chromatic' ? '/chromatic' : ''),
     title: () => TUNE.title,
-    render() {
+    render({ kind, target }) {
       const strings = GT.tuning();
+      const openMode = kind === 'open', lesson = kind === 'target' ? tunerTargets[target] : null;
+      const hearing = GT.hearing();
+      // Extend the detector's 1 kHz ceiling for bend lessons so C6 isn't heard as its subharmonic C5.
+      const rateScale = lesson && !onBass ? 0.75 : 1;
       const name = m => `${T.PC_PLAIN[T.mod(m)]}${Math.floor(m / 12) - 1}`;
       const ordinal = s => FB.ordinal(GT.stringNumber(s));
+      const targetLabel = m => `Lesson target · ${name(m)}`;
+      const modeLabel = lesson ? targetLabel(lesson.midi) : openMode ? 'Open strings' : 'Chromatic';
+      const listeningText = lesson ? `Listening. ${lesson.from ? `Start on ${name(lesson.from)} and bend to ${target}.` : 'Play B1 or C2 and let it ring.'}`
+        : openMode ? 'Listening. Pluck one open string.' : 'Listening. Play any single note.';
       const mode = h('span', { class:'pitch-mode' });
       const note = h('b', { class:'tuner-name' });
       const reading = h('b', { class:'pitch-reading' });
@@ -1298,53 +1333,64 @@
         display(strings[s],GT.a4()*2**((strings[s]-69)/12),`String ${GT.stringNumber(s)}`);
         chips.querySelectorAll('button').forEach((btn,i)=>btn.classList.toggle('is-ref',i===s));
       }
+      const targetReference = m => display(m, GT.a4()*2**((m-69)/12), targetLabel(m));
       // A screen reader hears a message, a new string or a change in tune, not every reading.
       const live = h('p', { class: 'visually-hidden', 'aria-live': 'polite' });
       const level = h('i'), meter = h('div', { class: 'tuner-level', title: 'What the microphone hears' }, level);
       // The strings of your tuning. The string you play lights up, and a tuned string gets a check mark.
       // A tap plays the note of a string, to tune by ear.
       const chips = h('div', { class: 'tuner-strings', role: 'group', 'aria-label': 'Strings of your tuning. Tap one to hear it.', style: `--strings:${strings.length}` },
-        strings.map((m, s) => h('button', { type: 'button', class: 'tuner-string', dataset: { s }, 'aria-label': `${ordinal(s)} string, ${name(m)}. Play it.`, onclick: () => {
+        openMode ? strings.map((m, s) => h('button', { type: 'button', class: 'tuner-string', dataset: { s }, 'aria-label': `${ordinal(s)} string, ${name(m)}. Play it.`, onclick: () => {
             if (tuner) start.click();
             A.silence(); A.note(m, 0, 2.5); reference(s);
             say(`Reference · ${name(m)}. Match the open string by ear.`);
           } },
-          h('small', null, String(GT.stringNumber(s))), h('b', null, T.PC_PLAIN[T.mod(m)]), h('span', { class: 'tuner-check', 'aria-hidden': 'true' }, '✓'))));
+          h('small', null, String(GT.stringNumber(s))), h('b', null, T.PC_PLAIN[T.mod(m)]), h('span', { class: 'tuner-check', 'aria-hidden': 'true' }, '✓'))) : null);
       // Another input restarts the listening with the same reader.
       let frameNow = null;
       const input = micPicker(async () => {
         const me = tuner;
         if (!me || !frameNow) return;
-        try { if (await A.listen(frameNow, GT.hearing().samples) && tuner === me) { say('Listening. Play one string and let it ring.'); input.fill(); } }
+        try { if (await A.listen(frameNow, hearing.samples) && tuner === me) { say(listeningText); input.fill(); } }
         catch (e) { if (tuner === me) start.click(); say(micError(e)); }
       });
       // What the tuner shows, and what you tap. They sit side by side on a wide screen and on a phone held sideways.
+      const references = lesson ? h('div', { class: 'row' }, [lesson.midi, lesson.from || lesson.alternate].map(m =>
+        h('button', { type: 'button', class: 'btn', onclick: () => {
+          if (tuner) start.click();
+          A.silence(); A.note(m, 0, 2.5);
+          display(m, GT.a4()*2**((m-69)/12), modeLabel);
+          say(`Reference · ${name(m)}.`);
+        } }, `Play ${name(m)}`))) : null;
       const act = h('div', { class: 'tuner-act' }, input.el,
-        h('div',{class:'pitch-caption'},'Play a reference',h('a',{href:'#/settings'},'Tuning settings')), chips);
+        h('div',{class:'pitch-caption'},openMode || lesson ? 'Play a reference' : null,h('a',{href:'#/settings'},'Tuning settings')),
+        openMode ? chips : references, lesson ? h('p', { class: 'small muted', style: 'margin:0' }, lesson.guide) : null);
       const box = h('div', { class: 'tuner' }, h('div', { class: 'tuner-read' },
         h('div',{class:'pitch-caption'},mode,`A4 · ${GT.a4()} Hz`),
         h('div',{class:'pitch-face'},note,h('div',null,reading,freq)), gauge, detail, live, meter), act);
       let spoken = '';
       const tell = (key, text) => { if (key !== spoken) { spoken = key; live.textContent = text; } };
       const say = (text, key = text) => { detail.textContent = text; tell(key, text); };
+      const idle = () => { if (openMode) reference(0); else if (lesson) targetReference(lesson.midi); else display(null, null, modeLabel); };
       const reset = () => {
         box.classList.remove('is-on','is-in','is-near'); level.style.width='0%'; input.el.hidden=true;
         chips.querySelectorAll('button').forEach(b=>b.classList.remove('is-heard','is-ref'));
-        reference(0);
+        idle();
       };
-      reference(0); detail.textContent='Start the mic or tap a string.';
+      idle(); detail.textContent = openMode ? 'Start the mic or tap a string.' : lesson ? 'Start the mic to check your pitch within ±10 cents.' : 'Start the mic to check any note.';
       const start = h('button', { type: 'button', class: 'btn btn-primary tuner-start', onclick: async () => {
         if (tuner) { stopTuner(); start.textContent = 'Start the tuner'; start.classList.add('btn-primary'); reset(); say('The tuner is off.'); return; }
         A.silence();
         const me = tuner = {};
         chips.querySelectorAll('button').forEach(b=>b.classList.remove('is-ref','is-tuned'));
-        display(null,null,'Microphone');
+        display(null, null, modeLabel);
         me.onHide = () => { start.click(); say('The tuner stopped when you left the page. Tap Start to go on.'); };
         start.textContent = 'Stop';
         start.classList.remove('btn-primary');
         say('Waiting for the microphone…');
         const last = [];
         let quiet = 0, silent = 0, inTune = 0, previous = -1, room = Infinity;
+        let holdStart = null, lastTargetFrame = null, held = 0, reached = false, returned = false;
         const frame = (buf, rate) => {
           if (tuner !== me) return;
           if (!buf) { start.click(); say('The sound of the page is paused. Tap Stop, then Start.'); return; }
@@ -1358,18 +1404,69 @@
           // it stands well above the room: an electric guitar that is not plugged in does, a hum of the room does not.
           // The level never goes under the noise of a microphone: a frame of zeros at the start would hold it at zero.
           room = Math.max(0.0005, Math.min(room * 1.005, rms));
-          const f = rms >= 0.008 || rms > room * 2 ? T.pitchOf(buf, rate, GT.hearing().lowest) : null;
+          const pitchHz = rms >= 0.008 || rms > room * 2 ? T.pitchOf(buf, rate * rateScale, hearing.lowest * rateScale) : null;
+          const f = pitchHz && pitchHz / rateScale;
           if (!f) {
             quiet++; inTune=0;
-            if (quiet === 13) { display(null,null,'Microphone'); say('Listening. Pluck one open string.'); }
+            holdStart = null;
+            if (lesson && quiet === 1) box.classList.remove('is-in', 'is-near');
+            if (quiet === 13) {
+              display(null, null, modeLabel);
+              if (!returned) say(lesson?.from && reached ? `Held ${held.toFixed(2)} s. ${lesson.release}` : listeningText);
+              reached = returned = false;
+              held = 0;
+            }
             if (quiet === 30 && peak > 0) say('No clear note. Play one string and let it ring, or hold the phone nearer.');
             if (quiet > 12) { box.classList.remove('is-in', 'is-near'); chips.querySelectorAll('.tuner-string').forEach(b => b.classList.remove('is-heard')); last.length = 0; inTune = 0; }
             return;
           }
           quiet = 0;
+          if (lesson) {
+            // Compare registered pitches, not pitch classes. Use the current frame to time the hold and release.
+            const pitch = 69 + 12 * Math.log2(f / GT.a4()), heard = Math.round(pitch);
+            const goal = lesson.alternate != null && T.mod(heard) !== T.mod(lesson.midi) &&
+              (T.mod(heard) === T.mod(lesson.alternate) || Math.abs(pitch - lesson.alternate) < Math.abs(pitch - lesson.midi)) ? lesson.alternate : lesson.midi;
+            // Display tenths of a cent; the pitch detector can read an exact boundary a tiny fraction off.
+            const cents = Math.round((pitch - goal) * 1000) / 10;
+            const good = Math.abs(cents) <= 10;
+            const wrongOctave = heard !== goal && T.mod(heard) === T.mod(goal);
+            display(heard, f, targetLabel(goal), cents);
+            box.classList.toggle('is-in', good);
+            box.classList.toggle('is-near', !good && Math.abs(cents) <= 15);
+            if (good && lesson.from) {
+              const now = performance.now();
+              if (holdStart === null || now - lastTargetFrame > 300) {
+                holdStart = now; reached = true; returned = false;
+              }
+              lastTargetFrame = now;
+              held = (now - holdStart) / 1000;
+              const ready = held >= lesson.hold;
+              say(`In range · Held ${held.toFixed(2)} s. ${ready ? lesson.release : `Hold ${target} steady.`}`, ready ? 'release' : 'hold');
+            } else {
+              holdStart = null;
+              if (wrongOctave) {
+                say(`Wrong octave · Heard ${name(heard)}, aim for ${name(goal)}.`);
+              } else if (lesson.from && reached && target === 'G4' && Math.abs(Math.round((pitch - lesson.from) * 1000) / 10) <= 10) {
+                returned = true;
+                say(`Returned to F4 · G4 held ${held.toFixed(2)} s. ${held < lesson.hold ? 'Hold longer next time.' : 'Mute on 4.'}`, 'returned');
+              } else {
+                say(good ? `In range · ${name(goal)} within ±10 cents.` : `${name(goal)} target · ${cents < 0 ? 'Too low' : 'Too high'}.${lesson.from && reached && held >= lesson.hold ? ` ${lesson.release}` : ''}`,
+                  `${goal}:${good ? 'in' : cents < 0 ? 'low' : 'high'}`);
+              }
+            }
+            return;
+          }
           last.push(f); if (last.length > 5) last.shift();
           const hz = last.slice().sort((a, b) => a - b)[last.length >> 1];
           const exact = 69 + 12 * Math.log2(hz / GT.a4()), midi = Math.round(exact);
+          if (!openMode) {
+            const cents = Math.round((exact - midi) * 100), good = Math.abs(cents) <= 5;
+            display(midi, hz, modeLabel, cents);
+            box.classList.toggle('is-in', good);
+            box.classList.toggle('is-near', !good && Math.abs(cents) <= 15);
+            say(`${name(midi)} · ${good ? 'In tune' : cents < 0 ? 'Flat' : 'Sharp'}.`, `${midi}:${good ? 'in' : cents < 0 ? 'low' : 'high'}`);
+            return;
+          }
           // The nearest string of your tuning. Near a string, the needle shows how far you are from it.
           // Far from every string, it shows the nearest note, for a fretted note or another tuning.
           const s = strings.reduce((k, m, i) => Math.abs(exact - m) < Math.abs(exact - strings[k]) ? i : k, 0);
@@ -1390,25 +1487,31 @@
         };
         try {
           frameNow = frame;
-          const listening = await A.listen(frame, GT.hearing().samples);
+          const listening = await A.listen(frame, hearing.samples);
           if (tuner !== me) return;
-          if (!listening) { start.click(); say('Microphone unavailable. Tap a string to tune by ear.'); return; }
+          if (!listening) { start.click(); say('Microphone unavailable.' + (openMode ? ' Tap a string to tune by ear.' : '')); return; }
           box.classList.add('is-on');
           input.fill();
-          say('Listening. Play one string and let it ring.');
+          say(listeningText);
         } catch (e) {
           if (tuner !== me) return;
           tuner = null; reset();
           start.textContent = 'Start the tuner';
           start.classList.add('btn-primary');
-          say(micError(e) + ' Tap a string to tune by ear.');
+          say(micError(e) + (openMode ? ' Tap a string to tune by ear.' : ''));
         }
       } }, 'Start the tuner');
       act.append(start);
       return [
-        head(TUNE.title, null, h('a',{class:'tune-return btn',href:'#/tools'},'All tools')), box,
-        h('details',{class:'pitch-help'},h('summary',null,'How to tune · Mic & privacy'),
-          h('p',null,'Remove your capo. Play one open string and mute the others. Check the string number before making small adjustments. The scale shows ±50 cents; the number shows the full difference. Hold within ±5 cents for a check mark.'),
+        head(TUNE.title, null, h('a',{class:'tune-return btn',href:'#/tools'},'All tools')),
+        h('div', { class: 'row' }, GT.segmented('Tuner mode', [['open', 'Open strings'], ['chromatic', 'Chromatic'], ['target', 'Lesson target']], kind,
+          value => GT.go(tuneView.link({ kind: value, target }), true)),
+          lesson && !onBass ? GT.segmented('Bend lesson', [['G4', 'G4 whole step'], ['C5', 'C5 half step']], target,
+            value => GT.go(tuneView.link({ kind, target: value }), true)) : null),
+        box, h('details',{class:'pitch-help'},h('summary',null,'How to tune · Mic & privacy'),
+          h('p',null, openMode ? 'Remove your capo. Play one open string and mute the others. Check the string number before making small adjustments. The scale shows ±50 cents; the number shows the full difference. Hold within ±5 cents for a check mark.'
+            : lesson ? 'The note shows what the microphone hears. Cents are measured from the named lesson target in its exact octave. Use the lesson count or a metronome for beat timing.'
+              : 'Play one note at a time. The display shows the nearest note and its octave, without comparing it to your open strings.'),
           h('p',null,'Tapping a reference stops the microphone. Listening stays on this device. Choose Input to switch between available microphones.'))
       ];
     }
@@ -1490,14 +1593,38 @@
   };
 
   // ---------- arpeggios ----------
-  // The notes of a chord one at a time, inside each box of the neck: library/arpeggios/<chord>/<root>[/position-N].
+  // On bass, the slash form gets its own view with no root-first positions or playback.
+  function bassSlash({ root: r, chord, bass }) {
+    const name = T.chordName(r, chord), title = `${name}/${bass}`, bassPc = T.pcOf(bass);
+    const tones = T.tonesOn(r, chord), member = tones.find(t => t.pc === bassPc);
+    const bassTone = { pc: bassPc, name: bass, label: member ? `${member.label} · Bass` : 'Bass' };
+    if (member) bassTone.kind = kindOf(member);
+    const upper = tones.filter(t => t.pc !== bassPc), shown = [bassTone, ...upper];
+    const bassKind = !member ? 'Non-chord bass' : ({ 1: 'Root position', 3: 'First inversion', 5: 'Second inversion', 7: 'Third inversion' })[member.num] || 'Chord-tone inversion';
+    const sub = `${bassKind} · ${bass} is the lowest note${member ? ' and is a chord tone.' : `, but is not a note of ${name}.`}`;
+    const tuning = openStrings(), low = Math.min(...tuning), bassMidi = low + T.mod(bassPc - low);
+    const notes = [bassMidi, ...upper.map(t => bassMidi + T.mod(t.pc - bassPc) + (t.semi >= 12 ? 12 : 0)).sort((a, b) => a - b)];
+    const cap = caption(), markers = toneMarkers(shown).map(m => T.mod(tuning[m.string] + m.fret) === bassPc
+      ? Object.assign(m, { label: bass, kind: bassTone.kind || 'other', ring: true, title: `${bass}, requested bass note` }) : m);
+    return [
+      head(title, sub, playButton('Play', () => A.notes(notes, 'strum', 0.3, 1.2), true), true),
+      controls(rootCtl({ root: r, chord, bass }, arpeggiosView), labelsCtl(rerender), fretsCtl(rerender)),
+      neck(markers, { onPress: pressPlayer(cap, describeNote(shown)), label: `${title} on the neck; ${bass} is the bass note` }),
+      cap, toneRow(shown, t => h('div', { class: 'tone is-still' }, toneInside(t)), 'Bass note and chord tones'),
+      h('p', { class: 'small muted lib-note' }, `The ring marks ${bass} on the neck. Play it underneath the chord, not above the other notes.`),
+      h('a', { class: 'chip', href: '#/' + arpeggiosView.link({ root: r, chord }) }, `${name} chord tones without a slash bass`)
+    ];
+  }
+  // library/arpeggios/<chord>/<root>[/position-N|/over-<bass>].
   const arpeggiosView = {
     parse(p) {
-      return { chord: T.chordById(p[0]) || T.chordById('major'), root: rootFromSlug(p[1]) || 'C', pos: /^position-\d$/.test(p[2] || '') ? Number(p[2].slice(9)) : null };
+      const bass = onBass && p[2]?.startsWith('over-') ? rootFromSlug(p[2].slice(5)) : null;
+      return { chord: T.chordById(p[0]) || T.chordById('major'), root: rootFromSlug(p[1]) || 'C', bass, pos: /^position-\d$/.test(p[2] || '') ? Number(p[2].slice(9)) : null };
     },
-    link: s => `library/arpeggios/${s.chord.id}/${rootSlug(s.root)}${s.pos ? '/position-' + s.pos : ''}`,
-    title: s => `${T.chordName(s.root, s.chord)} ${onBass ? 'chord tones' : 'arpeggio'}`,
+    link: s => `library/arpeggios/${s.chord.id}/${rootSlug(s.root)}${onBass && s.bass ? '/over-' + rootSlug(s.bass) : s.pos ? '/position-' + s.pos : ''}`,
+    title: s => T.chordName(s.root, s.chord) + (s.bass ? '/' + s.bass : onBass ? ' chord tones' : ' arpeggio'),
     render(state) {
+      if (state.bass) return bassSlash(state);
       const { chord, root: r } = state;
       const tones = T.tonesOn(r, chord), name = T.chordName(r, chord), title = arpeggiosView.title(state);
       // The bass site calls this page Chord tones and has three kinds of shapes. Root, fifth, octave: the three notes
@@ -2856,7 +2983,10 @@
   // A link to a page that the bass site does not have opens the nearest page it has: a chord opens its notes, and
   // chords in a row open the scales for them. null: no such page, and the link opens the start page.
   function bassPlace(parts) {
-    if (parts[0] === 'chords' && VIEWS.arpeggios && parts[2]) return `library/arpeggios/${parts[1]}/${parts[2]}`;
+    if (parts[0] === 'chords' && VIEWS.arpeggios && parts[2]) {
+      const { chord, root, bass } = chordsView.parse(parts.slice(1));
+      return arpeggiosView.link({ chord, root, bass });
+    }
     // A link of the guitar site to chords as triads opens the bass line through the same chords.
     if (parts[0] === 'changes' && (parts[1] || '').includes('.')) return `library/changes/${parts[1]}`;
     return null;
@@ -2920,6 +3050,7 @@
       .replace(new RegExp(`^\\s*${ROOT}\\s*m\\s+(?=blues)`), (_, r, a) => `${r}${a || ''} `)
       .replace(new RegExp(`^\\s*${ROOT}\\s*m\\s+(?=pent|harm|melod|natural|scale|key)`), (_, r, a) => `${r}${a || ''} minor `)
       .replace(new RegExp(`^\\s*${ROOT}\\s*min(?=\\d)`, 'i'), (_, r, a) => `${r}${a || ''}m`)
+      .replace(new RegExp(`^\\s*${ROOT}\\s*[Δ△δ]7?(?=$|\\s|/)`), (_, r, a) => `${r}${a || ''}maj7`)
       .replace(new RegExp(`^\\s*${ROOT}\\s+(?=(maj\\d|m\\d|m\\(|m7♭5|dim|aug|sus\\d|add\\d|\\d)\\S*\\s*$)`, 'i'), (_, r, a) => `${r}${a || ''}`)
       .replace(new RegExp(`^\\s*${ROOT}M(?=\\d|\\s|$)`), (_, r, a) => `${r}${a || ''}maj`)
       .replace(/^\s*([A-Ga-g](?:#|b|♯|♭)?)maj$/, '$1 major');
@@ -2933,16 +3064,15 @@
   function find(query) {
     query = guitaristWords(query);
     // A slash chord such as "C/E" or "Am7/G" opens the chord with that note in the bass.
-    const slash = /^\s*([a-g])\s*(#|b|♯|♭|sharp|flat)?\s*([^/]*?)\s*\/\s*([a-g])\s*(#|b|♯|♭|sharp|flat)?\s*$/i.exec(query);
+    const slash = /^\s*([a-g])\s*(#|b|♯|♭|sharp|flat)?\s*(.*?)\s*\/\s*([a-g])\s*(#|b|♯|♭|sharp|flat)?\s*$/i.exec(query);
     if (slash) {
       const acc = a => !a ? '' : /^(#|♯|sharp)$/i.test(a) ? '♯' : '♭';
       const root = slash[1].toUpperCase() + acc(slash[2]), bassName = slash[4].toUpperCase() + acc(slash[5]);
-      const sym = slash[3].replace(/b/g, '♭').replace(/#/g, '♯');
-      const chord = T.CHORDS.find(c => c.symbol.replace(/[()]/g, '') === sym.replace(/[()]/g, '')) || (sym === '' ? T.chordById('major') : null);
+      const parsed = T.parseChords(root + slash[3]);
+      const chord = !parsed.unread.length && parsed.chords.length === 1 ? parsed.chords[0].chord : null;
       if (chord && T.ROOTS.includes(root) && T.ROOTS.includes(bassName)) {
         const title = `${T.chordName(root, chord)}/${bassName}`;
-        // The bass site has no chord shapes: a slash chord opens the notes of the chord.
-        return [{ title, kind: 'Chord', href: VIEWS.chords ? chordsView.link({ chord, root, bass: bassName }) : TRIAD_QUALITIES.includes(chord.id) ? triadsView.link({ quality: chord.id, root, set: '123' }) : arpeggiosView.link({ chord, root }), type: 'chord:slash', rank: 0 }];
+        return [{ title, kind: 'Chord', href: (VIEWS.chords ? chordsView : arpeggiosView).link({ chord, root, bass: bassName }), type: 'chord:slash', rank: 0 }];
       }
     }
     // A line of two or more chords, such as "Em C G D", opens the two pages that take chords.
@@ -3157,7 +3287,7 @@
     rerender = () => GT.keepPlace(() => render(main, tab === 'name' ? location.hash.replace(/^#\/?/, '').split('/').slice(1) : parts, inTools));
     const fitScope = tab === 'fit' ? `fit:${state.chords.map(c => T.chordName(c.root, c.chord)).join(' ')}` : null;
     // A loop belongs to one key or one scale on one root. The drone follows the root of the scale page.
-    const scope = tab === 'keys' ? `keys:${state.key}:${state.mode}` : tab === 'scales' || tab === 'thirds' ? `scales:${state.root}:${state.scale.id}` : tab === 'changes' ? `changes:${state.chords.map(c => T.chordName(c.root, c.chord)).join(' ')}` : tab === 'arpeggios' ? `arpeggios:${state.root}:${state.chord.id}` : fitScope;
+    const scope = tab === 'keys' ? `keys:${state.key}:${state.mode}` : tab === 'scales' || tab === 'thirds' ? `scales:${state.root}:${state.scale.id}` : tab === 'changes' ? `changes:${state.chords.map(c => T.chordName(c.root, c.chord)).join(' ')}` : tab === 'arpeggios' && !state.bass ? `arpeggios:${state.root}:${state.chord.id}` : fitScope;
     // Another page stops the sound itself: then the row must not look as if it still plays.
     if (backing.scope && (backing.scope !== scope || !A.loopRunning)) stopBacking();
     if (A.droneRoot !== null && tab !== 'scales' && tab !== 'thirds') A.stopDrone();

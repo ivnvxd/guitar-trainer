@@ -47,7 +47,7 @@
 
   // ---------- saved songs ----------
   function remember() {
-    if (!P.key) return;
+    if (!P.key || P.key === P.forgotten) return;
     saved.songs[P.key] = { name: P.name, markers: P.markers, a: P.a, b: P.b, loop: P.loop, rate: P.rate, semis: P.semis, cut: Object.keys(P.cut).filter(k => P.cut[k]), boost: P.boost, hear: P.hear, gap: P.gap, climb: P.climb, beat: P.beat || null, fine: P.fine || undefined, tune: P.tune || undefined, at: Date.now() };
     save();
   }
@@ -64,9 +64,9 @@
   // ---------- recordings and copies of opened files, kept in IndexedDB ----------
   const NOT_KEPT = 'The browser did not keep this song: its storage is full, or it is a private window. The song is open now, but it is gone when you leave the page. Delete songs that you do not need in "Your songs".';
   const NO_COPY = 'The browser did not keep a copy of this song: its storage is full, or it is a private window. The song is open now. Next time, choose the file again. Delete songs that you do not need in "Your songs".';
-  // The key of a kept song in the saved songs. The copy of a file has the key of that file as its id, so the loop
-  // and the parts of a file are the same with and without a copy.
+  // Both old file:<name>:<duration> IDs and new import IDs are also the key of the file's settings.
   const songKey = r => r.id.startsWith('file:') ? r.id : `rec:${r.id}`;
+  const newFileKey = () => 'file:import:' + Array.from(root.crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
   function db() {
     return new Promise((resolve, reject) => {
       const req = indexedDB.open('guitar-trainer', 1);
@@ -78,14 +78,16 @@
   async function recordings(op, value) {
     try {
       const base = await db();
-      return await new Promise((resolve, reject) => {
-        const tx = base.transaction('recordings', op === 'list' ? 'readonly' : 'readwrite'), st = tx.objectStore('recordings');
-        const req = op === 'list' ? st.getAll() : op === 'put' ? st.put(value) : op === 'get' ? st.get(value) : st.delete(value);
-        // A write counts when the browser has kept it: a full store gives up after the request went well.
-        tx.oncomplete = () => resolve(op === 'delete' ? true : req.result);
-        tx.onerror = tx.onabort = () => reject(tx.error || req.error);
-      });
-    } catch (e) { return op === 'list' ? [] : null; }
+      try {
+        return await new Promise((resolve, reject) => {
+          const tx = base.transaction('recordings', ['list', 'get'].includes(op) ? 'readonly' : 'readwrite'), st = tx.objectStore('recordings');
+          const req = op === 'list' ? st.getAll() : op === 'put' ? st.put(value) : op === 'add' ? st.add(value) : op === 'get' ? st.get(value) : st.delete(value);
+          // A request can succeed even though its transaction later aborts.
+          tx.oncomplete = () => resolve(op === 'delete' ? true : req.result);
+          tx.onabort = () => reject(tx.error || req.error);
+        });
+      } finally { base.close(); }
+    } catch { return null; }
   }
 
   // ---------- the sound of a file ----------
@@ -238,13 +240,17 @@
   // device, and then the browser cannot make the sound.
   const tooMuch = (name, seconds) => `The sound of ${name} did not fit in the memory of this device: it is ${fmt(seconds)} long, and each minute takes about 20 MB. Use a shorter part of it.`;
   // False when a later open started meanwhile: that one wins.
-  async function loadDecoded(buf, name, key, media, my) {
+  async function loadDecoded(buf, name, key, media, my, persist) {
     const node = await engine();
     if (my !== opening) return false;
     const chans = [0, buf.numberOfChannels > 1 ? 1 : 0].map(ch => buf.getChannelData(ch).slice());
     await node.dropBuffers();
     await node.addBuffers(chans, chans.map(c => c.buffer));
     if (my !== opening) return false;
+    if (persist) {
+      key = await persist();
+      if (my !== opening) return false;
+    }
     keepMono(buf);
     // The same song loads again (see reload): its chords are known.
     if (again && again.key === key) Object.assign(P, { chords: again.chords, tonic: again.tonic, tune: again.tune }); else findChords(my);
@@ -288,9 +294,10 @@
       m.load();
     });
   }
-  // keep: you chose or dropped the file. A copy stays in the browser, so the song opens again from "Your songs"
-  // with one tap: a page cannot open a file on the disk by itself.
-  async function openFile(file, keep) {
+  // An ordinary pick/drop always adds a new take. A row can explicitly reconnect or replace its own copy.
+  // An engine reload supplies the same ID but does not touch the copy in storage.
+  async function openFile(file, { target, reopen } = {}) {
+    if (target?.copy && !root.confirm(`Replace the stored copy of ${target.name} with ${file.name}? Its settings, loop and parts will stay.`)) return;
     stop();
     const my = ++opening;
     if (file.size > MAX_BYTES) { say(`${file.name} is ${Math.round(file.size / 1048576)} MB. The player takes files up to 300 MB: use the sound only (mp3 or m4a), or a shorter part.`, 'bad'); return; }
@@ -306,15 +313,20 @@
         throw new Error(length > LONG ? tooMuch(file.name, length) : `This browser cannot read the sound of ${file.name}. Try an mp3, m4a, wav, mp4 or mov file.`);
       }
       if (my !== opening) return;
-      if (!await loadDecoded(buf, file.name, `file:${file.name}:${Math.round(buf.duration)}`, /^video\//.test(file.type) ? file : null, my)) return;
-      P.source = { file };
-      say('');
+      const reopening = reopen !== undefined, key = reopening ? reopen : target ? target.key : newFileKey();
+      let failed = false;
+      const persist = reopening ? null : async () => {
+        // Add never overwrites another take, even in the event of an ID collision.
+        const kept = await recordings(target?.copy ? 'put' : 'add', { id: key, name: file.name, blob: file, at: Date.now(), duration: buf.duration });
+        failed = !kept;
+        if (kept && P.forgotten === key) P.forgotten = null;
+        // On abort, the file is open only as a separate take; do not touch the old song's settings.
+        return kept ? key : null;
+      };
+      if (!await loadDecoded(buf, file.name, key, /^video\//.test(file.type) ? file : null, my, persist)) return;
+      P.source = { file, key: P.key };
       drawAll();
-      if (keep) {
-        const key = P.key, kept = await recordings('put', { id: key, name: file.name, blob: file, at: Date.now() });
-        if (P.ui.refreshSongs) P.ui.refreshSongs();
-        if (!kept && P.key === key) say(NO_COPY);
-      }
+      say(failed ? (target?.copy ? 'The stored copy was not replaced. ' : '') + NO_COPY : '');
     } catch (e) { if (my === opening) say(e.message || 'The file did not open.', 'bad'); }
   }
 
@@ -1729,13 +1741,19 @@
     // A redraw would cut the video and the YouTube frame: this page keeps its parts and draws only what changes.
     keep: true,
     render() {
-      const file = h('input', { type: 'file', accept: 'audio/*,video/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.mp4,.mov,.webm', hidden: true, onchange: e => { const f = e.target.files[0]; if (f) openFile(f, true); e.target.value = ''; } });
+      let target;
+      const file = h('input', { type: 'file', accept: 'audio/*,video/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.mp4,.mov,.webm', hidden: true, onchange: e => {
+        const f = e.target.files[0], row = target;
+        target = undefined; e.target.value = '';
+        if (f) openFile(f, { target: row });
+      } });
+      const pick = row => { target = row; file.click(); };
       const link = h('input', { type: 'url', class: 'player-link', placeholder: 'Paste a YouTube link', 'aria-label': 'YouTube link', enterkeyhint: 'go',
         onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); openYouTube(link.value); } } });
       // A dock of an earlier drawing of the page goes.
       if (P.ui && P.ui.box) { watchTransport(null); if (P.ui.dock) P.ui.dock.remove(); }
       P.ui = { box: h('div', { class: 'player' }), media: h('div', { class: 'player-media' }), now: h('div', { class: 'player-now' }), say: h('p', { class: 'player-say say', role: 'status', hidden: true }),
-        get: h('div', { class: 'controls player-get', role: 'region', 'aria-label': 'Download with your computer', hidden: true }), pick: () => file.click() };
+        get: h('div', { class: 'controls player-get', role: 'region', 'aria-label': 'Download with your computer', hidden: true }), pick: () => pick() };
       const recBtn = canRecord() ? btn(P.rec ? '■ Stop recording' : '● Record a part from a browser tab', () => record()) : null;
       P.ui.recBtn = recBtn;
       // Your songs, the last one first: each file that you opened (the browser keeps a copy), each recording and
@@ -1747,8 +1765,8 @@
       const FEW = 5;
       let showAll = false, drawn = 0;
       const refreshSongs = async () => {
-        const my = ++drawn, list = await recordings('list') || [];
-        if (my !== drawn) return;
+        const my = ++drawn, list = await recordings('list');
+        if (my !== drawn || !list) return;
         const copy = {};
         list.forEach(r => { copy[songKey(r)] = r; });
         const at = k => saved.songs[k] ? saved.songs[k].at : copy[k].at;
@@ -1759,7 +1777,16 @@
         // A recording that the browser did not keep has no row: there is no file to choose again.
         const rows = keys.filter(k => !cut.includes(k) && (copy[k] || !k.startsWith('rec:')));
         if (!rows.length) { songs.replaceChildren(); return; }
-        const remove = async some => { for (const k of some) { if (copy[k]) await recordings('delete', copy[k].id); delete saved.songs[k]; } save(); refreshSongs(); };
+        const remove = async some => {
+          let failed = false;
+          for (const k of some) {
+            if (copy[k] && !await recordings('delete', copy[k].id)) { failed = true; continue; }
+            if (k === P.key && k.startsWith('file:')) P.forgotten = k;
+            delete saved.songs[k];
+          }
+          save(); refreshSongs();
+          if (failed) say('The browser could not delete every selected song. Copies that were not deleted and their settings were kept.', 'bad');
+        };
         // A recording of a tab cannot be made again, so the one button for many songs leaves the recordings.
         const rest = rows.filter(k => !(copy[k] && copy[k].id[0] === 'r')), kept = rest.filter(k => copy[k]).length;
         const all = list.reduce((sum, r) => sum + size(r), 0), shown = showAll ? rows : rows.slice(0, FEW);
@@ -1768,14 +1795,19 @@
             rest.length > 1 ? h('button', { type: 'button', class: 'btn btn-text', onclick: () => { if (root.confirm(`Remove ${rest.length} songs from the list, with their loops and parts?${kept ? ' What the browser keeps of them goes too. Files on your disk stay.' : ''}${rest.length < rows.length ? ' Recordings stay.' : ''}`)) remove(rest); } }, 'Clear the list') : null),
           h('ul', { class: 'player-recent-list' }, shown.map(k => {
             const s = saved.songs[k] || {}, r = copy[k], name = s.name || (r && r.name) || 'Song', video = k.startsWith('yt:'), n = (s.markers || []).length, open = k === P.key;
-            const note = [open ? 'open now' : '', video ? 'YouTube' : r ? `${r.id[0] === 'r' ? 'recording, ' : ''}${mb(size(r))} MB` : open ? 'no copy in this browser' : 'choose the file again', n ? `${n} part${n > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
+            // Decoding can trim a fraction of a sample. Round only the list label,
+            // not loop boundaries. Short IDs distinguish even equal-length takes.
+            const duration = r?.duration ? fmt1(Math.round(r.duration * 10) / 10 + 1e-6) : '';
+            const take = k.startsWith('file:import:') ? `take ${k.slice(-6)}` : '';
+            const note = [open ? 'open now' : '', take, duration, video ? 'YouTube' : r ? `${r.id[0] === 'r' ? 'recording, ' : ''}${mb(size(r))} MB` : open ? 'no copy in this browser' : 'choose the file again', n ? `${n} part${n > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
             return h('li', null,
               h('button', { type: 'button', class: 'btn player-mark', 'aria-current': open ? 'true' : null, onclick: () => {
                 if (open) showFold(false);
                 else if (video) openYouTube(k.slice(3));
                 else if (r) openRecording(r);
-                else { say(`Choose ${name} one more time. After that, the browser has a copy of it.`); file.click(); }
+                else { say(`Choose ${name} one more time. After that, the browser has a copy of it.`); pick({ key: k, name }); }
               } }, h('b', null, name), h('span', { class: 'player-mark-t' }, note)),
+              r && k.startsWith('file:') ? btn('Replace file', () => pick({ key: k, name, copy: true }), { 'aria-label': `Replace the stored copy of ${name}` }) : null,
               // A recording or a download is only in the browser, so the page asks first.
               btn('×', () => { if (!r || r.id.startsWith('file:') || root.confirm(`Delete ${name}?`)) remove([k]); }, { 'aria-label': `Remove ${name} from the list, with its loop and parts` }));
           })),
@@ -1785,8 +1817,8 @@
       refreshSongs();
       const source = h('div', { class: 'controls player-source', role: 'group', 'aria-label': 'Open a song' },
         songs,
-        h('div', { class: 'row player-open' }, btn('Open a song file', () => file.click(), { class: 'btn btn-primary' }), file,
-          h('span', { class: 'small muted' }, 'mp3, m4a, wav, flac, or a video (mp4, mov, webm), up to 300 MB.', h('span', { class: 'mouse-only' }, ' Or drop it on this page.'), ' The browser keeps a copy, so the song opens again with one tap.')),
+        h('div', { class: 'row player-open' }, btn('Open a song file', () => pick(), { class: 'btn btn-primary' }), file,
+          h('span', { class: 'small muted' }, 'mp3, m4a, wav, flac, or a video (mp4, mov, webm), up to 300 MB.', h('span', { class: 'mouse-only' }, ' Or drop it on this page.'), ' Each file is kept as a separate copy. To overwrite one, use Replace file on its row.')),
         h('div', { class: 'row player-open' }, link, btn('Open the video', () => openYouTube(link.value)), btn('Download as a file', () => showGet(link.value, 'box'))),
         h('p', { class: 'small muted player-hint' }, 'A video plays in the frame of YouTube: a few speeds only, and no key change, drum cut or chord reading. As a file, the song gets all of them.'),
         recBtn ? h('div', { class: 'row player-open' }, recBtn, h('span', { class: 'small muted' }, 'Chrome or Edge: share the YouTube tab with its sound, play the part, and the player keeps it.')) : null);
@@ -1796,7 +1828,7 @@
       P.ui.fold = h('details', { class: 'player-fold' }, h('summary', null, 'Open a song'), source);
       foldSource();
       // A file dropped anywhere on the page opens.
-      const page = h('div', { class: 'player-page', ondragover: e => { e.preventDefault(); }, ondrop: e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) openFile(f, true); } },
+      const page = h('div', { class: 'player-page', ondragover: e => { e.preventDefault(); }, ondrop: e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) openFile(f); } },
         h('div', { class: 'lib-title' }, h('div', null, h('h1', null, 'Slow down'), h('p', { class: 'muted lib-sub' }, 'Learn a song by ear: slow it down without changing its pitch, loop a part, change its key.'))),
         P.ui.now, P.ui.say, P.ui.fold, P.ui.media, P.ui.box, P.ui.get);
       P.ui.page = page;
@@ -1840,7 +1872,7 @@
     again = P.chords ? { key: P.key, chords: P.chords, tonic: P.tonic, tune: P.tune } : null;
     P.reloading = true;
     const same = () => P.source && (P.source.file || P.source.rec) === (src.file || src.rec);
-    (src.file ? openFile(src.file) : openRecording(src.rec)).then(() => {
+    (src.file ? openFile(src.file, { reopen: src.key }) : openRecording(src.rec)).then(() => {
       const go = P.playAfter;
       P.reloading = false; P.playAfter = false; again = null;
       if (!same() || !P.node) return;

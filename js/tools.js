@@ -17,11 +17,15 @@
     ramp: saved.ramp ? { step: saved.ramp, every: 4, max: 220 } : null,
     onBar
   });
-  function metronome(main) {
-    const saved = metroSaved();
+  let practice = null;
+  function metronome(main, lesson) {
+    // A lesson owns a temporary preset, including the floating controls after Back.
+    if (lesson || practice) A.stopMetronome();
+    practice = lesson ? { bpm:lesson.bpm, beats:4, sub:1, accent:true, backbeat:false, gap:lesson.gap, ramp:0, mute:0 } : null;
+    const saved = practice || metroSaved();
     const D = GT.drills;
     // A tempo that rises shows in the number at each bar, but not while you type a tempo there.
-    const opts = () => metroOpts(saved, (bar, bpm) => { barLabel.textContent = `Bar ${bar + 1}`; slider.value = bpm; if (document.activeElement !== bpmOut) bpmOut.value = bpm; });
+    const opts = () => metroOpts(saved, (bar, bpm) => { barLabel.textContent = lesson?.take ? (bar ? `Bar ${bar}` : 'Count in') : `Bar ${bar + 1}`; slider.value = bpm; if (document.activeElement !== bpmOut) bpmOut.value = bpm; });
     const dots = h('div', { class: 'beats', 'aria-hidden': 'true' });
     // The large number is a box: tap it and type a tempo.
     const bpmOut = h('input', { type: 'number', class: 'bpm', min: 40, max: 220, value: saved.bpm, inputmode: 'numeric', 'aria-label': 'Tempo in beats per minute. Type a number.' });
@@ -40,7 +44,7 @@
       });
       state.textContent = silent ? 'Silent' : `${saved.beats} beats · ${['', 'Quarters', '8ths', 'Triplets', '16ths'][saved.sub]}`;
     };
-    const save = () => store.set('metronome', saved);
+    const save = () => { if (!lesson) store.set('metronome', saved); };
     const setBpm = v => { saved.bpm = Math.max(40, Math.min(220, Math.round(v))); slider.value = saved.bpm; bpmOut.value = saved.bpm; A.setTempo(saved.bpm); save(); };
     // The tempo that sounds: with Speed up it is above the one you set, and a step by a button or a key goes from it.
     const bpmNow = () => A.metronomeRunning ? A.metronomeBpm : saved.bpm;
@@ -88,7 +92,9 @@
       modes.children[2].querySelectorAll('button')[1].textContent = beats <= 3 ? 'Beat 2' : beats <= 5 ? '2 and 4' : '2, 4 and 6';
     });
     main.append(h('div', { class: 'drill pulse' },
-      h('h1', null, 'Metronome'),
+      lesson ? h('a',{class:'recent-link',href:'#/'+lesson.back},'‹ Return to lesson') : null,
+      h('h1', null, lesson ? lesson.step.title : 'Metronome'),
+      lesson?.take ? h('p',{class:'small'},'Record with a separate device or app. Start recording first, then press Start. Count in for one bar.') : null,
       h('div', { class: 'pulse-panel' },
         h('div', { class: 'pulse-face' },
           h('div', { class: 'pulse-line' }, barLabel, state),
@@ -96,13 +102,18 @@
         h('div', { class: 'tempo-row' }, step(-5), slider, step(5)),
         h('div', { class: 'pulse-actions' }, toggle,
           h('button', { type: 'button', class: 'btn', onclick: tap }, 'Tap tempo', h('span', { class: 'kbd' }, 'T')))),
+      lesson ? h('section',{class:'lib-section'},h('b',null,'Lesson practice · temporary settings'),h('p',null,lesson.step.task),h('p',{class:'small'},lesson.step.pass)) : null,
       h('div', { class: 'pulse-meter' }, D.field('Beats per bar', meter)),
       h('section', { class: 'lib-section' }, h('h2', null, 'Practice settings'), modes),
       h('p', { class: 'small muted drill-keys', style: 'margin-top:14px' }, 'Keys: ', h('span', { class: 'kbd' }, 'Space'), ' start or stop, ', h('span', { class: 'kbd' }, '↑'), h('span', { class: 'kbd' }, '↓'), ' tempo, ', h('span', { class: 'kbd' }, 'T'), ' tap the tempo.')));
     // A click that runs already goes on: the page shows it and takes over its dots.
     if (A.metronomeRunning) { toggle.firstChild.textContent = 'Stop'; slider.value = bpmOut.value = A.metronomeBpm; A.metronomeView(drawDots, opts()); }
     // On the other pages the bar takes over: its dot shows the beat.
-    return () => { document.removeEventListener('keydown', onKey); A.metronomeView(barBeat, metroOpts(saved, null)); };
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (!A.metronomeRunning) practice = null;
+      A.metronomeView(barBeat, metroOpts(saved, null));
+    };
   }
   // The metronome as a helper on every page: a small bar with start and pause, the tempo, and a cross that closes
   // it. A button in the top bar opens it, and it also comes when you start the metronome on its page and leave.
@@ -122,7 +133,8 @@
     const setBpm = v => {
       const bpm = Math.max(40, Math.min(220, Math.round(v) || metroSaved().bpm));
       A.setTempo(bpm);
-      store.set('metronome', Object.assign({}, store.get('metronome', {}), { bpm }));
+      if (practice) practice.bpm = bpm;
+      else store.set('metronome', Object.assign({}, store.get('metronome', {}), { bpm }));
       clickBar.num.value = bpm;
     };
     clickBar.num = h('input', { type: 'number', class: 'tempo-num', min: 40, max: 220, inputmode: 'numeric', 'aria-label': 'Tempo in beats per minute' });
@@ -132,13 +144,13 @@
     clickBar.dot = h('span', { class: 'play-bar-dot', 'aria-hidden': 'true' });
     clickBar.toggle = h('button', { type: 'button', class: 'btn btn-icon click-toggle', onclick: () => {
       if (A.metronomeRunning) return A.stopMetronome();
-      const saved = metroSaved();
+      const saved = practice || metroSaved();
       A.startMetronome(saved.bpm, saved.beats, barBeat, metroOpts(saved, null));
     } });
     clickBar.el = h('div', { class: 'play-bar click-bar', role: 'region', 'aria-label': 'Metronome' }, clickBar.dot, clickBar.toggle,
       h('span', { class: 'stepper' }, step('−', -1, 'Slower'), h('label', { class: 'tempo-box' }, clickBar.num, h('span', null, 'bpm')), step('+', 1, 'Faster')),
       h('a', { class: 'btn btn-icon', href: '#/tools/metronome', 'aria-label': 'Open the metronome page', title: 'All settings of the metronome' }, GT.drills.icon('sliders')),
-      h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Close the metronome bar', title: 'Close', onclick: () => { A.stopMetronome(); clickBar.open = false; showClickBar(); } }, '✕'));
+      h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Close the metronome bar', title: 'Close', onclick: () => { A.stopMetronome(); practice = null; clickBar.open = false; showClickBar(); } }, '✕'));
     document.body.append(clickBar.el);
   }
   function showClickBar() {
@@ -160,13 +172,13 @@
     clickBar.toggle.replaceChildren(sign);
     clickBar.toggle.setAttribute('aria-label', running ? 'Pause the metronome' : 'Start the metronome');
     // A tempo that rises by itself shows in the bar too.
-    if (document.activeElement !== clickBar.num) clickBar.num.value = running ? A.metronomeBpm : metroSaved().bpm;
+    if (document.activeElement !== clickBar.num) clickBar.num.value = running ? A.metronomeBpm : (practice || metroSaved()).bpm;
   }
   // The button in the top bar, before the sound button: it opens the bar, and a second tap closes it.
   const topIcon = GT.fretboard.el('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' });
   GT.fretboard.el('path', { d: 'M8.5 20h7l-2.4-15h-2.2zM12 15l5-8' }, topIcon);
   const topButton = h('button', { type: 'button', class: 'metro-btn', 'aria-pressed': 'false', 'aria-label': 'Metronome', title: 'Metronome', onclick: () => {
-    if (clickBar.open) { A.stopMetronome(); clickBar.open = false; } else clickBar.open = true;
+    if (clickBar.open) { A.stopMetronome(); practice = null; clickBar.open = false; } else clickBar.open = true;
     showClickBar();
   } }, topIcon);
   const soundButton = document.querySelector('.sound-btn');
@@ -294,8 +306,8 @@
     SHELVES.concat({ name: SONGS.name, items: [SONGS] }).map(sh => ({ name: sh.name, items: sh.items.map(t => ({ id: t.id, name: t.name, href: hrefOf(t) })) })), id);
   GT.toolsNav = toolsNav;
   // The Tuner and Slow down are drawn by the Library and the player.
-  function libraryTool(main, view) {
-    main.append(...view.render(view.parse([])));
+  function libraryTool(main, view, args = []) {
+    main.append(...view.render(view.parse(args)));
   }
 
   let cleanup = null;
@@ -312,8 +324,12 @@
       if (tool && tool.lib) { GT.library.page.render(main, parts, true); cleanup = GT.library.page.leave; return; }
       // A tool page starts with the submenu row; the page of the tool goes under it.
       if (tool) { const page = h('div', { class: 'lib-main' }); main.append(h('div', { class: 'lib' }, toolsNav(id), page)); main = page; }
-      if (id === 'metronome') cleanup = metronome(main);
-      else if (id === 'tune') { libraryTool(main, GT.tuner.view); cleanup = GT.tuner.stop; }
+      if (id === 'metronome') {
+        const lesson = parts[1] === 'lesson' && /^[0-8]$/.test(parts[2]) && /^[0-9]$/.test(parts[3])
+          ? GT.studio.lessonClick(Number(parts[2]), Number(parts[3])) : null;
+        cleanup = metronome(main, lesson);
+      }
+      else if (id === 'tune') { libraryTool(main, GT.tuner.view, parts.slice(1)); cleanup = GT.tuner.stop; }
       else if (id === 'play') { libraryTool(main, GT.player.view); cleanup = GT.player.leave; }
       else if (id === 'minute' && tool) cleanup = minute(main);
       else toolsHome(main);

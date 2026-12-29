@@ -65,7 +65,8 @@
   // Same-tab navigation only. Never serialize microphones, timers or drill closures.
   const rounds = new Map();
   GT.clearRounds = () => rounds.clear();
-  const signature = config => JSON.stringify([GT.instrument, GT.openStrings(), settings.capo, config]);
+  const tuningKey = () => JSON.stringify([GT.instrument, GT.openStrings(), GT.capo()]);
+  const signature = (config, tuning = tuningKey()) => JSON.stringify([tuning, Object.entries(config).sort(([a], [b]) => a.localeCompare(b))]);
   function paused(d, config) {
     const saved = rounds.get(d.id);
     if (saved && (saved.day !== P.today() || saved.key !== signature(config))) rounds.delete(d.id);
@@ -85,7 +86,7 @@
         h('div', { class: 'today-goal' }, h('p', null, h('b', null, `${P.minutesLabel(day.ms)} of ${goal} min`), h('span', null, 'today'), h('a', { class: 'today-progress', href: '#/progress' }, 'Your progress')), goalNeck(minutes, goal)),
         h('div', { class: 'stat' }, h('b', null, day.q), h('span', null, 'answers today')),
         h('div', { class: 'stat' }, h('b', null, streak), h('span', null, streak === 1 ? 'day in a row' : 'days in a row')),
-        h('a', { class: 'btn btn-primary btn-big', href: '#/train/' + last.id }, saved ? `Resume ${saved.state.count + 1}/${saved.length} · ${last.title}` : day.q ? `Practice again: ${last.title}` : `Start: ${last.title}`)),
+        h('a', { class: 'btn btn-primary btn-big', href: '#/train/' + last.id }, saved ? `Resume ${saved.state.count + 1}${saved.length ? '/' + saved.length : ''} · ${last.title}` : day.q ? `Practice again: ${last.title}` : `Start: ${last.title}`)),
       GT.studio.pathCard(),
       routineCard(),
       // Today shows what to do now. The full lists of drills are on the track pages.
@@ -159,7 +160,7 @@
   const stagesOf = P.stagesOf;
   function loadConfig(d) {
     const saved = store.get('config.' + GT.progressId(d.id), {});
-    const config = Object.assign({}, defaultsOf(d), saved);
+    const config = Object.assign({ length: 20 }, defaultsOf(d), saved);
     if (d.stages && !saved.grows) {
       const stage = store.get('stage.' + GT.progressId(d.id), 0);
       if (config.auto) config.set = stagesOf(d, config).slice(0, stage + 1).flat();
@@ -190,21 +191,22 @@
   // ---------- runner ----------
   function run(main, d) {
     A.setCalm(d.track === 'ear');
-    const config = loadConfig(d);
+    const config = loadConfig(d), tuning = tuningKey();
     // only: the items of a review round, after "Practice the missed ones". length: its number of questions.
     // first: the items you missed at your last visit, asked before the normal mix. repair: how many they were.
     const session = { count: 0, correct: 0, streak: 0, times: [], missed: {}, requeue: [], first: [], repair: 0, last: null, q: null, answered: false, started: 0, done: false, only: null, length: 0, backTo: null };
     let advanceTimer = null;
-    let pending = null;
+    let pending = null, question = null;
     const standalone = going.at < 0 && drills.ask?.drill !== d.id;
     // Capture scores and the item, not partially played audio or half-entered taps.
     function pause() {
-      if (!standalone || session.only || !session.count || !session.q || session.done || timed() ||
-          !config.length || session.count >= config.length) return;
+      if (!standalone || session.only || !question || session.done || timed()) return;
+      if (sessionLength() && session.count >= sessionLength()) return finish();
       const state = {};
-      for (const k of ['count','correct','streak','times','missed','requeue','first','repair','last','rootMidi','keyPc']) state[k] = session[k];
-      rounds.set(d.id, { day: P.today(), key: signature(config), length: config.length, state,
-        pending: session.answered ? null : session.q.item });
+      for (const k of ['count','correct','streak','times','missed','requeue','first','repair','fromRepair','last','rootMidi','keyPc']) state[k] = session[k];
+      rounds.set(d.id, { day: P.today(), key: signature(config, tuning), length: sessionLength(), state,
+        pending: session.answered ? null : { ...question, ...(session.q.assisted ? { assisted: true } : {}) } });
+      store.set('lastDrill', d.id);
     }
     // The values of the answer buttons, in their order: a number stays a number and a text stays a text.
     let tileValues = [];
@@ -229,25 +231,45 @@
       dockWatch.observe(real);
     }
     // A round of one minute: as many right answers as you can. The minute starts with your first answer, so the
-    // time to start the sound does not count. ends is the moment it stops, and the clock shows the seconds that
-    // are left. The round ends at the first answer after the time is up.
-    let ends = 0, clock = null;
-    const startClock = () => { ends = performance.now() + 60000; clearInterval(clock); clock = setInterval(() => { if (session.done) clearInterval(clock); else updateStats(); }, 500); };
+    // time to start the sound does not count. Timer callbacks can be delayed, especially in the background, so
+    // every path that could advance or score also checks the same absolute deadline.
+    let ends = 0, clock = null, deadline = null;
+    function stopClock() { clearInterval(clock); clearTimeout(deadline); }
+    function expire(now = performance.now()) {
+      if (!session.done && ends && now >= ends) finish();
+      return session.done;
+    }
+    function startClock(now) {
+      ends = now + 60000;
+      deadline = setTimeout(expire, 60000);
+      clock = setInterval(() => { if (!expire()) updateStats(); }, 250);
+    }
     const timed = () => config.length === 'min' && !session.only;
     const secondsLeft = () => Math.max(0, Math.ceil((ends - performance.now()) / 1000));
     const glide = (top, by) => root[by ? 'scrollBy' : 'scrollTo']({ top, behavior: root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     // Bring the top of a box back on the screen, for example the question after the result moved the page down.
     const showTop = box => { const top = box.getBoundingClientRect().top; if (top < 0) glide(top - 8, true); };
-    // Practice time: the time since the last mark counts at each question, answer and exit. A gap counts at most a
-    // minute, so a page left open does not fill the daily goal.
-    let mark = performance.now();
-    const visibility = () => { mark = performance.now(); };
-    document.addEventListener('visibilitychange', visibility);
-    const spent = (answer = false) => {
-      const now = performance.now();
-      if (answer && !document.hidden) P.logTime(Math.min(now - mark, 60000));
+    // The drill owns time on this route. Count the union of active drill, routine and sound, not separate totals.
+    // The drill itself counts feedback and unanswered prompts only while visible and within a minute of activity.
+    const PRACTICE_TICK = 1000;
+    let mark = document.hidden ? null : performance.now(), idleAt = 0;
+    function spent(now = performance.now()) {
+      if (mark === null) return;
+      const drillMs = session.q && !session.done ? Math.min(now, idleAt, ends || Infinity) - mark : 0;
+      const routineMs = going.at >= 0 ? Math.min(now, going.ends) - mark : 0;
+      const soundMs = A.metronomeRunning || A.loopRunning || A.droneRoot != null || A.rhythmRunning ? Math.min(now - mark, PRACTICE_TICK) : 0;
+      P.logTime(Math.max(drillMs, routineMs, soundMs));
       mark = now;
+    }
+    function activity(now = performance.now()) { spent(now); idleAt = now + 60000; }
+    const visibility = () => {
+      const now = performance.now();
+      if (document.hidden) { spent(now); mark = null; }
+      else { mark = now; idleAt = now + 60000; }
+      expire(now);
     };
+    document.addEventListener('visibilitychange', visibility);
+    const practiceTick = setInterval(() => { expire(); spent(); }, PRACTICE_TICK);
 
     const meter = h('div', { class: 'round-meter', 'aria-hidden': 'true' }, h('i'));
     const statLine = h('div', { class: 'drill-stats', 'aria-live': 'off' });
@@ -291,6 +313,25 @@
     const stage = h('div');
     const timer = h('div', { class: 'timer', hidden: true }, h('i'));
     const keysLine = h('p', { class: 'small muted drill-keys', style: 'margin-top:14px' });
+    const listening = d.track === 'ear' && !!d.play;
+    let cancelSound = null;
+    const stopWaiting = () => { if (cancelSound) cancelSound(); cancelSound = null; };
+    const audioReady = () => !listening || (session.heard && A.volume > 0);
+    function drawListening() {
+      if (!listening || session.done || session.answered) return;
+      const locked = !audioReady();
+      for (const b of promptBox.querySelectorAll('.answer')) b.disabled = locked;
+      if (!locked) feedback.replaceChildren(h('p', { class: 'muted' }, d.hint || 'Choose an answer.'));
+      else if (cancelSound) feedback.replaceChildren(h('p', { class: 'muted' }, 'Starting the question sound…'));
+      else if (A.muted) feedback.replaceChildren(h('button', { type: 'button', class: 'btn btn-primary btn-big start-sound', onclick: () => { GT.setMuted(false); ui.play(); } }, 'The sound is off. Turn it on'));
+      else if (A.volume <= 0) feedback.replaceChildren(h('p', { class: 'muted' }, 'Raise the sound volume to hear this question.'));
+      else feedback.replaceChildren(h('button', { type: 'button', class: 'btn btn-primary btn-big start-sound', onclick: () => ui.play() }, '▶ Play the question', h('span', { class: 'kbd' }, 'Space')));
+    }
+    function outputChanged() {
+      if (!listening || session.done || session.answered) return;
+      if (!(A.volume > 0) && cancelSound) { stopWaiting(); A.silence(); }
+      drawListening();
+    }
 
     const ui = {
       config, session, board, answers,
@@ -313,19 +354,34 @@
       },
       even,
       noChoices() { answers.hidden = true; tileValues = []; answers.replaceChildren(); },
+      canAnswer: () => !expire() && !session.answered && audioReady(),
       submit: v => submit(v),
-      // Play the question. The answer clock starts at the first sound.
-      play() {
-        if (!d.play || !session.q) return;
-        // With the sound off, a listening question would be a silent one: offer to turn the sound on.
-        if (A.muted && d.autoPlay !== false && !session.answered) {
-          session.heard = false;
-          feedback.replaceChildren(h('button', { type: 'button', class: 'btn btn-primary btn-big start-sound', onclick: () => { GT.setMuted(false); ui.play(); } }, 'The sound is off. Turn it on'));
-          return;
+      // An alternative rendition of the same question can unlock it too; a hint or demonstration cannot.
+      play(rendition) {
+        if (!d.play || !session.q || expire()) return;
+        const q = session.q, play = () => (rendition ? rendition() : d.play(q, 'replay'));
+        activity();
+        if (session.answered) return play();
+        if (!listening) {
+          if (d.autoPlay !== false && A.muted) {
+            feedback.replaceChildren(h('button', { type: 'button', class: 'btn btn-primary btn-big start-sound', onclick: () => { GT.setMuted(false); ui.play(); } }, 'The sound is off. Turn it on'));
+            return;
+          }
+          const delay = play() || 0;
+          if (!session.heard) { session.heard = true; ui.startClock(delay); }
+          if (feedback.querySelector('.start-sound')) feedback.replaceChildren(h('p', { class: 'muted' }, d.hint || 'Choose an answer.'));
+          return delay;
         }
-        const seconds = d.play(session.q, 'replay') || 0;
-        if (!session.heard) { session.heard = true; ui.startClock(seconds); }
-        if (feedback.querySelector('.start-sound')) feedback.replaceChildren(h('p', { class: 'muted' }, d.hint || 'Choose an answer.'));
+        if (!(A.volume > 0)) { drawListening(); return; }
+        stopWaiting();
+        A.silence();
+        cancelSound = A.playQuestion(play, delay => {
+          cancelSound = null;
+          if (q !== session.q || expire() || session.answered || !(A.volume > 0)) return;
+          if (!session.heard) { session.heard = true; ui.startClock(delay); }
+          drawListening();
+        }, () => { cancelSound = null; drawListening(); });
+        drawListening();
       },
       startClock(delaySeconds = 0) { session.started = performance.now() + delaySeconds * 1000; },
       neck(markers, opts = {}) {
@@ -365,20 +421,24 @@
       return item;
     }
     function next() {
-      spent();
+      if (expire()) return;
+      activity();
       clearTimeout(advanceTimer);
+      stopWaiting();
       hideDock();
       A.silence();
       if (sessionLength() && session.count >= sessionLength()) return finish();
-      if (timed() && ends && performance.now() >= ends) return finish();
-      const item = pending != null && pool().includes(pending) ? pending : nextItem();
+      const restored = pending && pool().includes(pending.item) ? pending : null;
       pending = null;
+      const item = restored ? restored.item : nextItem();
       if (item === null) { stage.replaceChildren(h('p', null, 'Choose at least one item in Options.')); return; }
-      session.q = d.make(item, config, session);
-      session.q.item = item;
+      session.q = restored || Object.assign(d.make(item, config, session), { item });
+      // Keep only the generated data, before render adds DOM, callbacks or a partially entered answer.
+      question = standalone && !session.only && !timed() ? structuredClone(session.q) : null;
       repairLine.hidden = !session.fromRepair;
       if (session.fromRepair) repairLine.replaceChildren(`First: ${session.repair} ${session.repair === 1 ? 'item' : 'items'} that you missed last time`, h('button', { type: 'button', class: 'btn btn-text', onclick: skipRepair }, 'Skip'));
       session.answered = false;
+      session.heard = !listening && d.autoPlay === false;
       session.last = item;
       feedback.className = 'feedback';
       feedback.onpointerdown = null;
@@ -395,27 +455,19 @@
       // question brings the page back to where you answered.
       if (session.backTo !== null && root.scrollY > session.backTo + 4) glide(session.backTo);
       session.backTo = null;
-      // Drills without a sound question start the clock when the question shows.
-      session.heard = d.autoPlay === false || !d.play;
-      if (d.autoPlay !== false && d.play) {
-        ui.play();
-        // Without a click first, browsers keep the sound off. Then a button starts it.
-        setTimeout(() => {
-          if (!A.muted && !A.running() && !session.answered) {
-            session.heard = false;
-            // The first sound needs a tap or a key. One large button says that better than a line of text.
-            feedback.replaceChildren(h('button', { type: 'button', class: 'btn btn-primary btn-big start-sound', onclick: () => ui.play() }, '▶ Play the question', h('span', { class: 'kbd' }, 'Space')));
-          }
-        }, 250);
-      }
+      drawListening();
+      if (d.autoPlay !== false && d.play) ui.play();
     }
     function submit(value) {
-      if (session.answered || !session.q) return;
+      const now = performance.now();
+      if (expire(now) || session.answered || !session.q || !audioReady()) return;
+      if (timed() && !ends) startClock(now);
+      stopWaiting();
       session.answered = true;
       // The key that gave this answer (Enter or Space on a fret) must not also go on to the next question.
       session.justAnswered = true;
       setTimeout(() => { session.justAnswered = false; }, 0);
-      spent(true);
+      activity(now);
       const q = session.q;
       const correct = d.check(q, value);
       if (GT.settings.haptics === true && navigator.vibrate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -423,14 +475,13 @@
       }
       const fast = typeof d.fastMs === 'function' ? d.fastMs(config) : d.fastMs || 4000;
       // After help such as Hear all, a right answer still counts, but as slow: it is not learned yet.
-      const ms = Math.max(0, performance.now() - session.started, q.assisted ? fast * 2 : 0);
+      const ms = Math.max(0, now - session.started, q.assisted ? fast * 2 : 0);
       const id = statsId(d, config);
       // The item that the wrong answer stands for, when the drill can name it and it is in the set.
       const other = !correct && d.confused ? d.confused(q, value, config) : null;
       const chosen = other === null || other === undefined ? null : pool().find(p => String(p) === String(other) && p !== q.item);
       const kept = P.record(id, q.item, correct, ms, fast, chosen);
       session.count++;
-      if (timed() && !ends) startClock();
       if (correct) { session.correct++; session.streak++; if (!q.assisted) session.times.push(ms); }
       else {
         session.streak = 0;
@@ -559,14 +610,18 @@
     }
     function finish() {
       if (session.done) return;
+      spent();
       session.done = true;
-      clearInterval(clock);
+      stopClock();
+      stopWaiting();
+      clearTimeout(advanceTimer);
+      hideDock();
+      A.silence();
       if (d.stop) d.stop();
       const acc = session.count ? Math.round(session.correct / session.count * 100) : 0;
       // The best round of one minute, for this drill with these options.
-      const minute = timed() && ends, bestKey = 'minute.' + statsId(d, config), was = minute ? store.get(bestKey, 0) : 0;
+      const minute = !!ends, bestKey = 'minute.' + statsId(d, config), was = minute ? store.get(bestKey, 0) : 0;
       if (minute && session.correct > was) store.set(bestKey, session.correct);
-      ends = 0;
       const missed = Object.entries(session.missed).sort((a, b) => b[1] - a[1]);
       const recap = GT.studio.recap(d, config, session, !!minute);
       const upNext = nextLine();
@@ -586,15 +641,18 @@
           missed.length ? h('button', { type: 'button', class: 'btn btn-primary btn-big', onclick: () => review(missed.map(([item]) => item)) }, 'Practice the missed ones') : null,
           h('button', { type: 'button', class: 'btn btn-big' + (missed.length ? '' : ' btn-primary'), onclick: restart }, missed.length ? 'New session' : 'Practice again'),
           h('a', { class: 'btn btn-big', href: `#/train/${d.track}` }, `Back to ${(TRACKS.find(t => t.id === d.track) || { short: 'Train' }).short}`))));
+      updateStats();
       stage.querySelector('.btn-primary').focus({ preventScroll: true });
       showTop(stage);
     }
     function begin(only, length) {
+      expire();
+      spent();
       clearTimeout(advanceTimer);
       Object.assign(session, { count: 0, correct: 0, streak: 0, times: [], missed: {}, requeue: [], first: [], repair: 0, last: null, q: null, answered: false, done: false, only, length, backTo: null });
       promptBox.style.minHeight = '';
       stage.replaceChildren(promptBox);
-      clearInterval(clock);
+      stopClock();
       ends = 0;
       next();
       showTop(promptBox);
@@ -611,7 +669,7 @@
       if (session.justAnswered || e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (document.activeElement && document.activeElement.tagName) || '';
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes(tag) || settingsPanel.contains(document.activeElement)) return;
-      if (session.done) return;
+      if (expire()) return;
       // Space and Enter on a link or a fold do what they do there. So do they on a button you reached with the keyboard.
       // A button you clicked keeps the focus too, and then Space still replays or goes on, and the other keys work.
       const el = document.activeElement;
@@ -623,6 +681,7 @@
       } else if (e.key === 'r' || e.key === 'R') { if (session.stay) session.stay(); ui.play(); }
       else {
         const i = KEYS.indexOf(e.key);
+        if (!audioReady() && (i >= 0 || e.key === 'Backspace')) { e.preventDefault(); return; }
         const btn = i >= 0 ? answers.querySelectorAll('.answer')[i] : null;
         if (btn && !btn.disabled) { e.preventDefault(); btn.click(); }
         else if (d.onKey) d.onKey(e, session.q, ui);
@@ -641,7 +700,6 @@
         h('button', { type: 'button', class: 'btn btn-primary opts-done', onclick: closeOptions }, 'Done'));
       settingsPanel.querySelectorAll('.pickset').forEach(even);
     }
-    if (config.length === undefined) config.length = 20;
     buildSettings();
 
     const promptBox = h('div', { class: 'prompt-wrap' },
@@ -658,6 +716,7 @@
       d.help ? h('details', { class: 'drill-help' }, h('summary', null, 'How this drill works'), d.help.concat(P.kindsOf(d, config).length ? GROW_HELP : []).map(p => h('p', null, p))) : null,
       keysLine));
     document.addEventListener('keydown', onKey);
+    root.addEventListener('gt-audio-output', outputChanged);
     const onResize = () => document.querySelectorAll('.answers, .pickset').forEach(even);
     root.addEventListener('resize', onResize);
     // Progress asked for a round on some items ("Practice these"): the visit starts with it.
@@ -673,9 +732,19 @@
     if (ask.length) review(ask); else next();
     onResize();
     // The phone was turned: an open question is drawn again with the neck that fits the new shape of the screen.
-    redraw = () => { if (session.q && !session.answered && !session.done) { d.render(session.q, ui); onResize(); } };
+    redraw = () => { if (session.q && !session.answered && !expire()) { d.render(session.q, ui); drawListening(); onResize(); } };
     // A drill that listens stops the microphone when you leave it.
-    return () => { pause(); document.removeEventListener('visibilitychange', visibility); document.removeEventListener('keydown', onKey); root.removeEventListener('resize', onResize); clearTimeout(advanceTimer); clearInterval(clock); hideDock(); redraw = null; if (d.stop) d.stop(); };
+    return () => {
+      expire(); spent(); pause();
+      document.removeEventListener('visibilitychange', visibility);
+      document.removeEventListener('keydown', onKey);
+      root.removeEventListener('gt-audio-output', outputChanged);
+      root.removeEventListener('resize', onResize);
+      clearInterval(practiceTick);
+      stopClock(); stopWaiting(); clearTimeout(advanceTimer);
+      hideDock(); redraw = null;
+      if (d.stop && !session.done) d.stop();
+    };
   }
 
   // ---------- routine ----------
@@ -726,7 +795,16 @@
   }
   // A page adds itself from its share menu. The time of a running step counts as practice (see progress.js).
   GT.routine = {
-    add(step) { routine.save(routine.steps().concat(Object.assign({ min: 5 }, step)).slice(0, 12)); },
+    add(step) {
+      try {
+        const steps = routine.steps();
+        if (!Array.isArray(steps)) return 'failed';
+        if (steps.length >= 12) return 'full';
+        const next = steps.concat(Object.assign({ min: 5 }, step));
+        routine.save(next);
+        return JSON.stringify(routine.steps()) === JSON.stringify(next) ? 'added' : 'failed';
+      } catch { return 'failed'; }
+    },
     counting: () => going.at >= 0 && !going.over
   };
   const total = steps => steps.reduce((sum, s) => sum + s.min, 0);

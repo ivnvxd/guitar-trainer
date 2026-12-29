@@ -8,6 +8,16 @@
   const pct = (ok, n) => n ? Math.round(ok / n * 100) + '%' : '–';
 
   function progressPage(main) {
+    main.append(h('div', null, GT.trainNav('progress'), h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Progress'), h('p', null, 'Your results stay in this browser. Save them to a file to keep a copy or to move them to another device.')))));
+    // Keep recovery available even if an old saved value makes the summary fail.
+    const recovery = backup(), summary = document.createDocumentFragment();
+    const damaged = store.damagedProgress();
+    if (damaged) main.append(h('p', { role: 'status' }, `Some saved progress is damaged (${damaged}). Use Backup to load an intact copy or delete practice history.`));
+    try { drawProgress(summary); main.append(summary); }
+    catch { main.append(h('p', { role: 'status' }, 'The progress summary could not be shown. You can still use Backup below.')); }
+    main.append(recovery);
+  }
+  function drawProgress(main) {
     const days = store.get('days', {});
     const last14 = [];
     for (let i = 13; i >= 0; i--) {
@@ -16,10 +26,8 @@
       last14.push({ key, label: d.toLocaleDateString(undefined, { weekday: 'narrow' }), min: (days[key] ? days[key].ms : 0) / 60000 });
     }
     const maxMin = Math.max(settings.goal || 10, ...last14.map(d => d.min));
-    const head = h('div', null, GT.trainNav('progress'), h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Progress'), h('p', null, 'Your results stay in this browser. Save them to a file to keep a copy or to move them to another device.'))));
     if (!Object.keys(days).length) {
-      main.append(head, GT.studio.pathCard(), GT.insight(),
-        backup());
+      main.append(GT.studio.pathCard(), GT.insight());
       return;
     }
     // Drills you have used get a row. The others share one line, so the page stays short.
@@ -34,7 +42,7 @@
     const rows = used.map(({ d, s }) => h('tr', null, h('td', null, h('a', { href: '#/train/' + d.id }, d.title)), cell('Answers', s.n), cell('Right', pct(s.ok, s.n)), cell('Typical time', secs(s.median)), cell('Solid', `${s.mastered} of ${s.total}`)));
     const goal = settings.goal || 10;
     main.append(
-      head, GT.insight(),
+      GT.insight(),
       h('section', { class: 'lib-section', style: 'margin-top:0' }, h('h2', null, 'Last 14 days'),
         // A bar per day with its minutes on top. A day with practice is never thinner than 8 px.
         h('div', { class: 'day-bars' }, last14.map(d => h('div', { class: 'day-bar' + (d.min >= goal ? ' is-goal' : d.min ? ' is-some' : ''), title: `${d.key}: ${P.minutesLabel(d.min * 60000)} min` },
@@ -46,7 +54,7 @@
         rows.length ? h('div', { style: 'overflow-x:auto' }, h('table', { class: 'table table-stack' }, h('thead', null, h('tr', null, ['Drill', 'Answers', 'Right', 'Typical time', 'Solid'].map(t => h('th', null, t)))), h('tbody', null, rows))) : null,
         rows.length ? h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Solid means review level 3 or higher for the current options. Fast correct answers raise the level, a miss resets it and time away can lower it. This measures drill recall, not playing technique.') : null,
         unused.length ? h('p', { class: 'small', style: 'margin-top:10px' }, h('span', { class: 'muted' }, 'Not started: '), unused.map(({ d }, i) => [i ? ', ' : '', h('a', { href: '#/train/' + d.id }, d.title)])) : null),
-      ...[weakSpots(used), timingTable(last14[0].key), intervalTable(), noteMap(), backup()].filter(Boolean));
+      ...[weakSpots(used), timingTable(last14[0].key), intervalTable(), noteMap()].filter(Boolean));
   }
   // For each drill you use: its weakest items and the pairs you mix up, with a short round on them.
   function weakSpots(used) {
@@ -119,17 +127,18 @@
     const file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
     file.addEventListener('change', async () => {
       const f = file.files[0]; if (!f) return;
+      const replaceHistory = replace.checked;
       // The page loads again, so the settings and the Library choices in memory come from the file too.
       try {
         const data = JSON.parse(await f.text());
-        if (replace.checked && !confirm('Replace practice history? Results missing from the file will be removed. Save a copy first.')) return;
-        store.importAll(data, replace.checked);
+        if (replaceHistory && !confirm('Replace practice history? Results missing from the file will be removed. Save a copy first.')) return;
+        store.importAll(data, replaceHistory);
         GT.clearRounds();
         status.textContent = 'Progress loaded from the file.';
         setTimeout(() => location.reload(), 600);
       }
       catch (e) { status.textContent = e.message || 'The file could not be read.'; }
-      file.value = '';
+      finally { file.value = ''; }
     });
     const save = () => {
       let copy;
@@ -142,26 +151,30 @@
     };
     const reset = () => {
       if (!confirm('Delete all progress in this browser? Your settings stay. This cannot be undone unless you saved a file.')) return;
-      try {
-        for (const key of Object.keys(localStorage)) {
-          if (/^gt\.(course$|roundLog$|days$|timing$|lastDrill$|stats\.|stage\.|minute\.)/.test(key)) localStorage.removeItem(key);
-        }
-      } catch {
-        status.textContent = 'Could not finish deleting progress. Check storage access.';
-        return;
-      }
-      // A set that the automatic mode grew goes back to the first group.
-      // A neck drill has a set for each string count.
+      const updates = new Map();
+      // Rewind drill options changed by automatic progression, without changing manual options.
+      // Stage those writes with the history deletion so either all of them succeed or none do.
       for (const d of D.list) for (const key of new Set(T.INSTRUMENTS[GT.instrument].counts.map(n => 'config.' + T.progressId(d.id, GT.instrument, n)))) {
-        const config = d.stages && store.get(key);
-        if (config && config.auto !== false) store.set(key, Object.assign(config, { set: D.defaultsOf(d).set }));
+        const saved = store.get(key);
+        if (!saved) continue;
+        try {
+          const defaults = D.defaultsOf(d);
+          const config = Object.assign({}, defaults, saved), back = {};
+          if (d.stages && config.auto !== false) back.set = defaults.set;
+          if (key === 'config.' + GT.progressId(d.id)) {
+            const begin = Object.assign({}, defaults, d.start ? d.start() : {});
+            for (const s of P.ladder(d, Object.assign({}, config, back))) {
+              if (s.kind === 'more' ? config.auto : config.harder) for (const k of Object.keys(s.patch)) back[k] = begin[k];
+            }
+          }
+          if (Object.keys(back).length) updates.set(key, Object.assign({}, saved, back, { skip: [] }));
+        } catch { /* a bad drill option must not make practice history impossible to delete */ }
       }
-      // The other options that the steps of a drill changed go back to their start values too, for each kind of
-      // step that is on. This is for the string count in use: the start values of a neck drill belong to it.
-      for (const d of D.list) {
-        const config = D.loadConfig(d), begin = Object.assign({}, D.defaultsOf(d), d.start ? d.start() : {}), back = {};
-        for (const s of P.ladder(d, config)) if (s.kind === 'more' ? config.auto : config.harder) for (const k of Object.keys(s.patch)) back[k] = begin[k];
-        if (Object.keys(back).length) store.set('config.' + GT.progressId(d.id), Object.assign(config, back, { skip: [] }));
+      try {
+        store.clearProgress(updates);
+      } catch (e) {
+        status.textContent = e.message || 'Could not finish deleting progress. Check storage access.';
+        return;
       }
       GT.clearRounds();
       status.textContent = 'Progress deleted.';

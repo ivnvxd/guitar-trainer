@@ -154,7 +154,7 @@
       if (q.mode === 'sing') {
         ui.title(`Sing ${an(iv.name.toLowerCase())} ${q.dir === 'harmonic' ? 'up' : DIR_TEXT[q.dir]}`);
         ui.sub(`From ${name(q.root)}. Sing the second note, then press Check to hear it.`);
-        ui.actions([['▶ First note', () => ui.play(), 'R'], ['▶ Check', () => playInterval(q.root, q.target, q.dir === 'harmonic' ? 'up' : q.dir)]]);
+        ui.actions([['▶ First note', () => ui.play(), 'R'], ['▶ Check', () => ui.play(() => playInterval(q.root, q.target, q.dir === 'harmonic' ? 'up' : q.dir))]]);
         ui.choices([{ value: 'yes', main: 'I sang it right' }, { value: 'no', main: 'I was off' }]);
         return;
       }
@@ -163,7 +163,7 @@
         ui.sub(`You hear the interval ${q.dir === 'harmonic' ? 'as one sound' : DIR_TEXT[q.dir]}. The first note is marked. Tap the second note.`);
         ui.actions([['▶ Replay', replay, 'R']]);
         ui.noChoices();
-        ui.board.replaceChildren(ui.neck([{ string: q.place.string, fret: q.place.fret, kind: 'root', label: name(q.root) }], { from: q.from, to: q.to, onPress: (s, f, midi) => { q.tapped = { string: s, fret: f }; A.note(midi, 0, 0.8); ui.submit(midi); }, label: 'Tap the second note' }));
+        ui.board.replaceChildren(ui.neck([{ string: q.place.string, fret: q.place.fret, kind: 'root', label: name(q.root) }], { from: q.from, to: q.to, onPress: (s, f, midi) => { if (!ui.canAnswer()) return; q.tapped = { string: s, fret: f }; A.note(midi, 0, 0.8); ui.submit(midi); }, label: 'Tap the second note' }));
         return;
       }
       ui.title('Which interval?');
@@ -303,7 +303,7 @@
     render(q, ui) {
       ui.title('Which degree?');
       ui.sub(`Key of ${KEY_NAMES[q.keyPc]} major.`);
-      ui.actions([['▶ Replay', () => ui.play(), 'R'], ['▶ Note only', () => A.note(q.midi, 0, 1.2)], ['▶ Cadence', () => cadence(q.keyPc)]]);
+      ui.actions([['▶ Replay', () => ui.play(), 'R'], ['▶ Note only', () => ui.play(() => { A.note(q.midi, 0, 1.2); })], ['▶ Cadence', () => cadence(q.keyPc)]]);
       ui.choices(this.labels(ui.config).map(l => ({ value: l, main: l, sub: SOLFEGE[l] })));
     },
     play(q) {
@@ -368,7 +368,7 @@
     render(q, ui) {
       ui.title('Which chord?');
       ui.sub(ui.config.inversions ? 'Triads may be inverted.' : 'Root position.');
-      ui.actions([['▶ Replay', () => ui.play(), 'R'], ['▶ Arpeggio', () => A.notes(q.midis, 'up', 0.32, 0.9)]]);
+      ui.actions([['▶ Replay', () => ui.play(), 'R'], ['▶ Arpeggio', () => ui.play(() => { A.notes(q.midis, 'up', 0.32, 0.9); return 0.32 * (q.midis.length - 1); })]]);
       ui.choices(this.ids(ui.config).map(id => ({ value: id, main: T.chordById(id).name, sub: T.chordById(id).tones })));
     },
     // A slow strum from the low note up, as the chords of the Library: in one block of sound the notes merge.
@@ -516,7 +516,7 @@
       const nums = this.numerals(ui.config);
       const drawSlots = () => slots.replaceChildren(...q.numerals.map((n, i) => h('span', { class: 'chip', 'aria-current': String(i === q.entered.length + 1) }, i === 0 ? first : (q.entered[i - 1] || '?'))));
       const add = n => {
-        if (q.done || q.entered.length >= rest) return;
+        if (!ui.canAnswer() || q.done || q.entered.length >= rest) return;
         q.entered.push(n); drawSlots();
         if (q.entered.length === rest) { q.done = true; ui.submit([first].concat(q.entered).join('-')); }
       };
