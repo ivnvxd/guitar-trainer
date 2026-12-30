@@ -2,22 +2,6 @@
 (function (root) {
   'use strict';
   const GT = root.GT;
-  // The launcher opens a separate tab without a referrer. Never embed a private destination here.
-  if (GT.labSource) {
-    const bar = document.createElement('div');
-    bar.className = 'lab-return';
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = '← Back to Lab';
-    const message = document.createElement('span');
-    message.setAttribute('role', 'status');
-    button.addEventListener('click', () => {
-      message.textContent = 'If this tab stays open, close this tab to return to Lab.';
-      root.close();
-    });
-    bar.append(button, message);
-    document.querySelector('.topbar').append(bar);
-  }
   GT.audio.setVoice(GT.voice());
   GT.audio.setVolume(GT.settings.volume);
   GT.applySound();

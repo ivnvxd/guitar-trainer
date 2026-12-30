@@ -522,10 +522,7 @@
     return box;
   }
   // The other site at the page that is open here. A page that it does not have opens its nearest page or its start page.
-  const labSources = new URLSearchParams(location.search).getAll('from');
-  const labSource = labSources.length === 1 && ['lab', 'preview'].includes(labSources[0]) ? labSources[0] : null;
-  const otherHref = (hash = location.hash) => otherSite.href + (labSource ? '?from=' + labSource : '') + hash;
-  GT.labSource = labSource;
+  const otherHref = (hash = location.hash) => otherSite.href + hash;
   // The site name in the top bar is a small menu with both sites: this one goes to the Library, the other one to its
   // copy of the open page.
   const brand = document.querySelector('.brand');

@@ -225,9 +225,6 @@ p { margin: 0; }
 /* Top bar. On a phone the four sections move to a tab bar at the bottom. */
 .topbar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); padding-top: env(safe-area-inset-top); }
 .topbar-inner { max-width: 1200px; margin: 0 auto; padding: 0 max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left)); height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.lab-return { max-width: 1200px; margin: 0 auto; padding: 0 max(24px, env(safe-area-inset-right)) 8px max(24px, env(safe-area-inset-left)); display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
-.lab-return button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--surface-3); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
-.lab-return span { color: var(--text); font-size: 14px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; font-size: 16px; letter-spacing: -.02em; }
 .brand-mark { width: 28px; height: 28px; flex: none; }
 .topbar nav { display: flex; gap: 2px; padding: 3px; border-radius: var(--radius); background: var(--surface); }
