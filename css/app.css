@@ -77,8 +77,8 @@
   --shape-e: #74c7ec;
   --shape-d: #cba6f7;
   /* The circle of fifths: the keys outside the key. */
-  --ring-major: #1b1b29;
-  --ring-minor: #191926;
+  --ring-major: #343548;
+  --ring-minor: #292a3c;
   --ring-gap: #1e1e2e;
   /* The chord or beat that sounds now. */
   --live: #f9e2af;
@@ -661,7 +661,7 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
 .circle .wheel { transform: rotate(var(--turn, 0deg)); transition: transform .55s cubic-bezier(.3, .7, .2, 1); }
 .circle .cell-text { transform: rotate(calc(-1 * var(--turn, 0deg))); transition: transform .55s cubic-bezier(.3, .7, .2, 1); }
 .circle-note { margin-top: 10px; font-size: 14px; color: var(--muted); max-width: 44ch; }
-.circle .cell path { fill: var(--ring-major); stroke: var(--ring-gap); stroke-width: 2; transition: fill .15s; }
+.circle .cell path { fill: var(--ring-major); stroke: var(--ring-gap); stroke-linejoin:round; stroke-width: 3; transition: fill .15s; }
 .circle .ring-minor path { fill: var(--ring-minor); }
 .circle .in-key path { fill: color-mix(in srgb, var(--q, var(--accent)) var(--q-mix), var(--bg)); }
 .circle .is-tonic path { fill: var(--q, var(--accent)); }
@@ -674,20 +674,25 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
 .circle .t-name { fill: var(--text); font-size: 21px; font-weight: 700; }
 .circle .ring-minor .t-name { fill: var(--muted); font-size: 17.5px; font-weight: 600; }
 .circle .in-key .t-name { fill: var(--q-text); font-weight: 700; }
-.circle:not(.is-intervals) .cell:not(.in-key) .t-name { fill: var(--faint); opacity: .6; }
-.circle:not(.is-intervals) .cell:not(.in-key) .t-sig { opacity: 0; }
-.circle .t-num { fill: var(--q-text); opacity: .8; font-size: 13.5px; font-weight: 700; }
-.circle .t-sig { fill: var(--faint); font-size: 13px; }
+.circle:not(.is-intervals) .cell:not(.in-key) .t-name { fill:var(--muted); }
+.circle.is-intervals .ring-major:not(.is-key) .t-name { fill:var(--text); }
+.circle .t-num { fill:var(--q-text); font-size:15px; font-weight:650; }
 /* A held cell plays its chord: no menu, no text selection, no zoom on a double tap. */
 .circle { touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.circle .in-key .t-sig { fill: var(--q-text); opacity: .65; }
-.circle .is-tonic .t-name, .circle .is-tonic .t-num, .circle .is-tonic .t-sig { fill: var(--q-ink); opacity: 1; }
+.circle .is-tonic .t-name, .circle .is-tonic .t-num { fill: var(--q-ink); opacity: 1; }
 /* The tonic of a minor key is blue, and blue takes the ink of a blue note. */
 .circle .ring-minor.is-tonic .t-name, .circle .ring-minor.is-tonic .t-num { fill: var(--dot-ink); }
-.circle .hub { fill: var(--bg); }
-.circle .t-hub { fill: var(--text); font-size: 32px; font-weight: 700; letter-spacing: -.02em; }
-.circle .t-hub-sub { fill: var(--muted); font-size: 13.5px; }
-.circle .t-hub-sig { fill: var(--accent-text); font-size: 13.5px; font-weight: 700; }
+.circle .hub { fill:var(--panel); stroke:var(--edge-soft); stroke-width:1.5; }
+.circle .t-hub { fill:var(--text); font-size:38px; font-weight:750; letter-spacing:-.02em; }
+.circle .t-hub-sub { fill:var(--text); font-size:15px; font-weight:650; }
+.circle .t-hub-sig { fill:var(--accent-text); font-size:15px; font-weight:650; }
+.circle .t-relative { fill:var(--muted); font-size:14px; }
+.topic-art .mini-sector { stroke:var(--panel); stroke-width:1.4; fill:color-mix(in srgb,var(--muted) 55%,var(--panel)); }
+.topic-art .mini-sector.inner { fill:color-mix(in srgb,var(--muted) 30%,var(--panel)); }
+.topic-art .mini-sector.outer.major { fill:var(--q-major); opacity:.72; }
+.topic-art .mini-sector.outer.tonic { fill:var(--q-major); }
+.topic-art .mini-sector.inner.minor { fill:var(--q-minor); }
+.topic-art .mini-sector.inner.dim { fill:var(--q-dim); }
 .circle .hot { fill: color-mix(in srgb, var(--live) 24%, transparent); stroke: var(--live); stroke-width: 3.5; stroke-linejoin: round; pointer-events: none; }
 
 /* Train hub */
@@ -1253,7 +1258,7 @@ input.bpm:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px;
 /* Circle of fifths, intervals view: the inner rings give way to the interval of each note from the key. */
 .circle-switches { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 10px; margin: 0 auto 12px; }
 .circle.is-intervals .ring-minor, .circle.is-intervals .hot { opacity: 0; pointer-events: none; }
-.circle.is-intervals .t-num, .circle.is-intervals .t-sig, .circle.is-intervals .t-hub, .circle.is-intervals .t-hub-sub, .circle.is-intervals .t-hub-sig { opacity: 0; }
+.circle.is-intervals .t-num, .circle.is-intervals .t-hub, .circle.is-intervals .t-hub-sub, .circle.is-intervals .t-hub-sig { opacity: 0; }
 .circle.is-intervals .in-key path { fill: var(--ring-major); }
 .circle.is-intervals .is-tonic path { fill: var(--accent); }
 .iv-cell { cursor: pointer; outline: none; }

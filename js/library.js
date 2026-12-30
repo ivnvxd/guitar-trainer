@@ -2382,7 +2382,7 @@
     svg.setAttribute('viewBox', '-212 -212 424 424');
     svg.setAttribute('class', 'circle');
     svg.setAttribute('role', 'group');
-    svg.setAttribute('aria-label', `Circle of fifths, turned to ${state.key} ${state.mode}. The colored cells at the top are the seven chords of the key. Clockwise is a fifth up.`);
+    svg.setAttribute('aria-label', `Circle of fifths, turned to ${state.key} ${state.mode}. Clockwise is a fifth up. ` + (lib.circleMode === 'intervals' ? 'Select intervals on the inner ring.' : 'The colored cells at the top are the seven chords of the key.'));
     const el = (name, attrs, parent) => { const n = document.createElementNS(NS, name); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); (parent || svg).appendChild(n); return n; };
     const STEP = Math.PI / 6;
     // Two rings: the major keys outside, their relative minors inside. The middle names the key.
@@ -2394,11 +2394,12 @@
     const inKey = new Map(cells.map(c => [`${c.ring}:${c.pos}`, c]));
     const paths = new Map();
     const wheel = el('g', { class: 'wheel' });
-    // Text lines per ring: numeral, name, signature (offsets from the middle of the cell).
-    const LAYOUT = { major: [[null, 2, 19], [-14, 5, 20]], minor: [[null, 6], [-8, 13]] };
+    // One centred label, or degree above chord. Key signatures live in the hub.
+    const LAYOUT = { major: [[null, 7], [-6, 16]], minor: [[null, 6], [-6, 14]] };
     T.CIRCLE.forEach((k, i) => {
       const a = i * STEP;
       for (const ring of ['major', 'minor']) {
+        if (ring === 'minor' && lib.circleMode === 'intervals') continue;
         const c = inKey.get(`${ring}:${i}`);
         const [r1, r2, mid] = RINGS[ring];
         const d = arc(r1, r2, a - STEP / 2, a + STEP / 2);
@@ -2412,13 +2413,11 @@
         const text = (cls, dy, value) => { const t = el('text', { x, y: (y + dy).toFixed(1), class: cls }, words); if (cls === 't-name') setSvgName(t, value); else t.textContent = value; };
         // The intervals view shows no chords, so every cell uses the plain layout: a change of mode then moves no name.
         const framed = c && lib.circleMode !== 'intervals';
-        const [numY, nameY, sigY] = LAYOUT[ring][framed ? 1 : 0];
+        const [numY, nameY] = LAYOUT[ring][framed ? 1 : 0];
         if (framed) text('t-num', numY, c.roman);
         // In the intervals view a note is spelled from the key: G♯ in E major, not A♭.
         const spelled = isKey || (ring === 'major' && lib.circleMode === 'intervals') ? T.spell(state.key, ['1', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', '6', '♭7', '7'][T.mod(T.pcOf(k.major) - T.pcOf(state.key))]) : null;
         text('t-name', nameY, spelled || (c ? c.name : ring === 'major' ? (k.alt ? `${k.major}/${k.alt.major}` : k.major) : `${k.minor}m`));
-        // Keys such as G♯ major (8♯) exist only in theory, so their cell shows no signature.
-        if (ring === 'major' && !(c && Math.abs(sigCount(c.root)) > 7)) text('t-sig', sigY, c ? sigText(sigCount(c.root), true) : k.alt ? `${sigText(k.count, true)}/${sigText(k.alt.count, true)}` : sigText(k.count, true));
         // Every cell turns the circle to its key, the cell of the diminished chord too: it turns to the minor key on its root.
         const pick = e => ring === 'major' ? e.major : e.minor;
         const entry = c && k.alt && pick(k.alt) === c.root ? k.alt : k;
@@ -2514,7 +2513,7 @@
     // Marks one chord of the key, for example while it plays. It turns with the wheel.
     const hot = el('path', { class: 'hot', visibility: 'hidden' }, wheel);
     svg.hot = c => {
-      if (!c) { hot.setAttribute('visibility', 'hidden'); return; }
+      if (!c || svg._drawIntervals) { hot.setAttribute('visibility', 'hidden'); return; }
       hot.setAttribute('d', paths.get(`${c.ring}:${c.pos}`));
       hot.setAttribute('visibility', 'visible');
     };
@@ -2527,10 +2526,14 @@
       flashTimer = setTimeout(() => hot.setAttribute('visibility', 'hidden'), 1200);
     };
     el('circle', { r: HUB - 2, class: 'hub' });
-    const hubName = el('text', { y: 0, class: 't-hub' }), hubSub = el('text', { y: 21, class: 't-hub-sub' }), hubSig = el('text', { y: 40, class: 't-hub-sig' });
+    const hubName = el('text', { y: -11, class: 't-hub' }), hubSub = el('text', { y: 10, class: 't-hub-sub' }), hubSig = el('text', { y: 31, class: 't-hub-sig' });
+    if (!svg._drawIntervals) {
+      const relative = state.mode === 'major' ? state.entry.minor + 'm' : state.entry.major;
+      el('text', { y: 52, class: 't-relative' }).textContent = `Relative: ${relative}`;
+    }
     setSvgName(hubName, state.key);
     hubSub.textContent = state.mode;
-    hubSig.textContent = state.entry.count === 0 ? 'no ♯ or ♭' : sigText(state.entry.count, true);
+    hubSig.textContent = state.entry.count === 0 ? 'No ♯ or ♭' : sigText(state.entry.count, true);
     if (svg._drawIntervals) { svg.appendChild(svg.querySelector('.iv-layer')); svg._drawIntervals(); }
     // Turn the short way round from the last key.
     // In the intervals view the note of the key itself goes to the top of the outer ring, also in a minor key.
@@ -3130,17 +3133,17 @@
     };
     const line = (points, cls) => path('M' + points.map(p => p.join(' ')).join('L'), cls);
     if (id === 'keys') {
-      // Clockwise fifths; name the tonic and its two neighbours.
-      dot(60, 36, 24, 'ring');
-      for (let i = 2; i <= 10; i++) {
-        const a = i * Math.PI / 6;
-        dot(60 + 24 * Math.sin(a), 36 - 24 * Math.cos(a), 2.8, 'quiet');
+      // The C-major wheel, simplified to two bands at thumbnail size.
+      const point = (r, a) => `${60+r*Math.sin(a)} ${36-r*Math.cos(a)}`;
+      for (let i=0; i<12; i++) {
+        const a = (i-.5)*Math.PI/6, b = (i+.5)*Math.PI/6;
+        for (const [lo, hi, band] of [[22,34,'outer'],[12,22,'inner']]) {
+          const lit = i===11 || i<2;
+          const tone = band==='outer' ? (i===0 ? 'tonic' : lit ? 'major' : '') : (lit ? 'minor' : i===2 ? 'dim' : '');
+          path(`M${point(hi,a)}A${hi} ${hi} 0 0 1 ${point(hi,b)}L${point(lo,b)}A${lo} ${lo} 0 0 0 ${point(lo,a)}Z`, `mini-sector ${band} ${tone}`);
+        }
       }
-      for (const [x, y, note] of [[41, 18, 'F'], [60, 10, 'C'], [79, 18, 'G']]) {
-        dot(x, y, 9.5, note === 'C' ? 'tonic' : 'raised');
-        label(x, y, note, 12, note === 'C' ? 'reverse' : 'ink');
-      }
-      path('M48 38Q60 25 72 38m-7 0h7v-7', 'accent-line');
+      label(60,36,'C',15);
     } else if (id === 'minute') {
       dot(60, 41, 24, 'ring');
       path('M54 6h12m-6 0v9m18 8 5-6m-3-3 6 6', 'pen');
