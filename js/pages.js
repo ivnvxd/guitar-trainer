@@ -258,7 +258,7 @@
       h('p', null, 'A color that you choose applies in the light and in the dark theme.'),
       h('div', null, startColors));
     colorEdit.addEventListener('toggle', () => { colorsOpen = colorEdit.open; });
-    const block = (title, ...rows) => h('section', { class: 'lib-section', id: 'prefs-' + title, tabindex: '-1' }, h('h2', null, title), h('div', { style: 'display:grid;gap:16px' }, rows));
+    const block = (title, ...rows) => h('section', { class: 'lib-section', id: 'prefs-' + title, tabindex: '-1' }, h('h2', { class: 'pref-heading' }, D.icon(title === 'Practice' ? 'train' : title.toLowerCase()), title), h('div', { style: 'display:grid;gap:16px' }, rows));
     main.append(h('div', { class: 'settings' },
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Settings'), h('p', null, 'Saved in this browser. They apply to the library and to every drill.'))),
       h('div', { class: 'jump-row', role: 'group', 'aria-label': 'Settings sections' }, ['Neck', 'Sound', 'Practice', 'Look', 'About'].map(label =>

@@ -3120,18 +3120,96 @@
     for (let round = 0; out.length < 8 && round < 8; round++) for (const list of byKind.values()) if (list[round] && out.length < 8) out.push(list[round]);
     return out;
   }
-  // A small picture for each topic, drawn with the same neck as the pages.
-  function thumb(id) {
-    const box = h('div', { class: 'topic-thumb', 'aria-hidden': 'true' });
+  // Small-scale diagrams use standard tuning, low string at the bottom.
+  function diagram(id) {
+    const el = FB.el, svg = el('svg', { viewBox: '0 0 120 72', class: 'topic-art' });
+    const path = (d, cls = 'guide') => el('path', { d, class: cls }, svg);
+    const dot = (cx, cy, r, cls = 'tonic') => el('circle', { cx, cy, r, class: cls }, svg);
+    const label = (x, y, text, size, cls = 'ink') => {
+      el('text', { x, y: y + size * .35, 'font-size': size, class: cls }, svg).textContent = text;
+    };
+    const line = (points, cls) => path('M' + points.map(p => p.join(' ')).join('L'), cls);
     if (id === 'keys') {
-      const el = FB.el, svg = el('svg', { viewBox: '-50 -50 100 100', class: 'thumb-circle' });
-      for (let i = 0; i < 12; i++) {
+      // Clockwise fifths; name the tonic and its two neighbours.
+      dot(60, 36, 24, 'ring');
+      for (let i = 2; i <= 10; i++) {
         const a = i * Math.PI / 6;
-        el('circle', { cx: (36 * Math.sin(a)).toFixed(1), cy: (-36 * Math.cos(a)).toFixed(1), r: i === 0 ? 9 : 7, class: i === 0 ? 'is-tonic' : i === 1 || i === 11 ? 'in-key' : '' }, svg);
+        dot(60 + 24 * Math.sin(a), 36 - 24 * Math.cos(a), 2.8, 'quiet');
       }
-      box.append(svg);
-      return box;
+      for (const [x, y, note] of [[41, 18, 'F'], [60, 10, 'C'], [79, 18, 'G']]) {
+        dot(x, y, 9.5, note === 'C' ? 'tonic' : 'raised');
+        label(x, y, note, 12, note === 'C' ? 'reverse' : 'ink');
+      }
+      path('M48 38Q60 25 72 38m-7 0h7v-7', 'accent-line');
+    } else if (id === 'minute') {
+      dot(60, 41, 24, 'ring');
+      path('M54 6h12m-6 0v9m18 8 5-6m-3-3 6 6', 'pen');
+      path('M60 17a24 24 0 0 1 24 24', 'accent-line');
+      label(60, 41, '60', 21);
+    } else if (id === 'fit') {
+      // A minor pentatonic with its chord tones highlighted.
+      const notes = ['A','C','D','E','G'];
+      path('M14 26H106M14 26V50H106V26', 'guide');
+      notes.forEach((note,i) => {
+        const x = 14 + i * 23;
+        dot(x, 26, 10, ['tonic','third','raised','fifth','raised'][i]);
+        label(x, 26, note, 13, i === 2 || i === 4 ? 'ink' : 'reverse');
+      });
+      path('M37 39v11m46-11v11');
+      el('rect', { x: 41, y: 40, width: 38, height: 22, rx: 7, class: 'raised' }, svg);
+      label(60, 51, 'Am', 14);
+    } else if (id === 'changes' && !onBass) {
+      // C-E-G to C-F-A: hold the common tone, move the other voices.
+      [[57,'C','C'],[37,'E','F'],[17,'G','A']].forEach(([y,a,b]) => {
+        const end = a === b ? y : y - 6;
+        label(22,y,a,14); label(98,end,b,14);
+        line([[36,y],[83,end]], a === b ? 'guide' : 'accent-line');
+        path(`M77 ${end-4}l6 4-5 5`, a === b ? 'guide' : 'accent-line');
+      });
+    } else if (id === 'chords') {
+      // Open C, x32010, in the same orientation as a chord chart.
+      for (let i=0;i<6;i++) path(`M${25+14*i} 19v45`);
+      for (let i=0;i<4;i++) path(`M25 ${19+15*i}h70`, i ? 'guide' : 'pen');
+      path('M22 6l6 6m-6 0 6-6', 'pen');
+      for (const x of [67,95]) dot(x,9,3.5,'ring');
+      dot(39,56.5,5.6); dot(53,41.5,5.6,'third'); dot(81,26.5,5.6);
+    } else {
+      const n = onBass ? 4 : 6, dy = 50/(n-1);
+      const at = ([s,f]) => [12 + f*19.2, 61-s*dy];
+      for (let i=0;i<n;i++) line([at([i,0]),at([i,5])]);
+      for (let i=.5;i<5;i++) line([at([0,i]),at([n-1,i])]);
+      const points = (list,join=false) => {
+        if (join) line(list.map(at),'thread');
+        list.forEach(p => dot(...at(p), 4.7, p[2] || 'quiet'));
+      };
+      switch(id) {
+        case 'notes': // C on the A and G strings, plus B on guitar. Frets 1–6.
+          for (const p of [[1,2],[3,4],...(onBass ? [] : [[4,0]])]) {
+            dot(...at(p),8.6); label(...at(p),'C',11,'reverse');
+          }
+          break;
+        case 'name':
+          points([[1,2,'tonic'],[2,1,'third'],[3,4,'fifth']]);
+          dot(60,36,14,'raised'); label(60,36,'?',21); break;
+        case 'intervals': points([[1,1,'tonic'],[2,3,'fifth']],true); break;
+        case 'scales': // A minor pentatonic, starting at fret 5.
+          [3,2,2,2,3,3].slice(0,n).forEach((f,s) => points([[s,1,s===0||s===5?'tonic':'quiet'],[s,1+f,s===2?'tonic':'quiet']])); break;
+        case 'arpeggios': // Ascending C major, frets 2–7.
+          points([[1,1,'tonic'],[2,0,'third'],[2,3,'fifth'],[3,3,'tonic']],true); break;
+        case 'triads': // Three voices, exactly one of each degree.
+          points(onBass ? [[1,4,'third'],[2,2,'fifth'],[3,2,'tonic']] : [[3,3,'tonic'],[4,3,'third'],[5,1,'fifth']],true); break;
+        case 'thirds':
+          if (onBass) { points([[0,0,'tonic'],[2,2,'tonic']],true); points([[0,4,'third'],[3,5,'third']],true); }
+          else for (const [lo,hi] of [[1,0],[2,2],[4,3]]) points([[3,lo,'tonic'],[4,hi,'third']],true);
+          break;
+        case 'changes': // Walk C–E–F–F♯–G on bass, frets 1–6.
+          points([[1,2,'tonic'],[2,1,'third'],[2,2],[2,3],[2,4,'fifth']],true); break;
+      }
     }
+    return svg;
+  }
+  function thumb(id) {
+    const box = h('div', { class: 'topic-thumb', dataset: { art: id }, 'aria-hidden': 'true' });
     // Slow down: a waveform with a loop marked on it.
     if (id === 'play') {
       const el = FB.el, svg = el('svg', { viewBox: '0 0 120 64', class: 'thumb-wave' });
@@ -3163,15 +3241,6 @@
       box.append(svg);
       return box;
     }
-    // One-minute changes: two chords and the way between them, there and back.
-    if (id === 'minute') {
-      const el = FB.el, svg = el('svg', { viewBox: '0 0 120 64', class: 'thumb-strum' });
-      [[26, 'is-down'], [94, 'is-up']].forEach(([x, cls]) => [[-8, 22], [0, 34], [8, 26]].forEach(([dx, y]) => el('circle', { cx: x + dx, cy: y, r: 5, class: cls + ' is-dot' }, svg)));
-      el('path', { d: 'M46 24 H74 M68 18 L74 24 L68 30', class: 'is-ghost' }, svg);
-      el('path', { d: 'M74 42 H46 M52 36 L46 42 L52 48', class: 'is-ghost' }, svg);
-      box.append(svg);
-      return box;
-    }
     // Rhythm: the strokes of D – D U – U D U, down strokes bright, ghost strokes faint.
     if (id === 'rhythm' && onBass) {
       // A bar of eighths: a long note, a short one, and the fifth and the octave above the line of the roots.
@@ -3191,45 +3260,7 @@
       box.append(svg);
       return box;
     }
-    const dot = (string, fret, kind) => ({ string, fret, kind });
-    const pictures = {
-      notes: { from: 0, to: 5, markers: [dot(1, 3, 'root'), dot(4, 1, 'root'), dot(0, 3, 'other'), dot(2, 2, 'other'), dot(3, 2, 'other'), dot(5, 5, 'other'), dot(2, 5, 'other')] },
-      intervals: { from: 1, to: 6, markers: [dot(1, 3, 'root'), dot(2, 5, 'fifth')], links: [{ points: [{ string: 1, fret: 3 }, { string: 2, fret: 5 }], cls: 'is-answer' }] },
-      scales: { from: 4, to: 9, markers: [[0, 5, 'root'], [0, 8], [1, 5], [1, 7], [2, 5], [2, 7, 'root'], [3, 5], [3, 7], [4, 5], [4, 8], [5, 5, 'root'], [5, 8]].map(([s, f, k]) => dot(s, f, k || 'other')) },
-      chords: { from: 0, to: 4, markers: [dot(1, 3, 'root'), dot(2, 2, 'third'), dot(3, 0, 'fifth'), dot(4, 1, 'root'), dot(5, 0, 'third')], links: [{ points: [[1, 3], [2, 2], [3, 0], [4, 1], [5, 0]].map(([string, fret]) => ({ string, fret })), cls: 'is-shape' }] },
-      triads: { from: 3, to: 9, markers: [dot(3, 5, 'root'), dot(4, 5, 'third'), dot(5, 3, 'fifth'), dot(3, 9, 'third'), dot(4, 8, 'fifth'), dot(5, 8, 'root')],
-        links: [[[3, 5], [4, 5], [5, 3]], [[3, 9], [4, 8], [5, 8]]].map(l => ({ points: l.map(([string, fret]) => ({ string, fret })), cls: 'is-shape' })) },
-      // Thirds: four pairs of C major on the G and the B string.
-      thirds: { from: 3, to: 9, markers: [[3, 4], [4, 3], [3, 5, 'root'], [4, 5], [3, 7], [4, 6], [3, 9], [4, 8]].map(([s, f, k]) => dot(s, f, k || 'other')),
-        links: [[[3, 4], [4, 3]], [[3, 5], [4, 5]], [[3, 7], [4, 6]], [[3, 9], [4, 8]]].map(l => ({ points: l.map(([string, fret]) => ({ string, fret })), cls: 'is-shape' })) },
-      // Chord to chord: C, F and G as three triads that stand close together.
-      changes: { from: 2, to: 8, markers: [dot(3, 5, 'root'), dot(4, 5, 'third'), dot(5, 3, 'fifth'), dot(4, 6, 'root'), dot(5, 5, 'third'), dot(3, 7, 'fifth'), dot(4, 8, 'root'), dot(5, 7, 'third')],
-        links: [[[3, 5], [4, 5], [5, 3]], [[3, 5], [4, 6], [5, 5]], [[3, 7], [4, 8], [5, 7]]].map(l => ({ points: l.map(([string, fret]) => ({ string, fret })), cls: 'is-shape' })) },
-      // How to read it: an open C chord with its degrees in the dots.
-      read: { from: 0, to: 4, markers: [[1, 3, 'root', '1'], [2, 2, 'third', '3'], [3, 0, 'fifth', '5'], [4, 1, 'root', '1'], [5, 0, 'third', '3']].map(([string, fret, kind, label]) => ({ string, fret, kind, label })) },
-      // Arpeggios: A minor in one box, a line through its notes from low to high.
-      arpeggios: { from: 4, to: 9, markers: [[0, 5, 'root'], [0, 8, 'third'], [1, 7, 'fifth'], [2, 7, 'root'], [3, 5, 'third'], [4, 5, 'fifth'], [5, 5, 'root'], [5, 8, 'third']].map(([s, f, k]) => dot(s, f, k)),
-        links: [{ points: [[0, 5], [0, 8], [1, 7], [2, 7], [3, 5], [4, 5], [5, 5], [5, 8]].map(([string, fret]) => ({ string, fret })), cls: 'is-shape' }] },
-      name: { from: 0, to: 4, markers: [[1, 3], [2, 2], [4, 1]].map(([string, fret]) => ({ string, fret, kind: 'target', label: '?' })) },
-      // A scale under a chord: the chord notes bright, the other notes of the scale faint.
-      fit: { from: 0, to: 4, markers: [dot(1, 3, 'root'), dot(2, 2, 'third'), dot(3, 0, 'fifth'), dot(4, 1, 'root'), dot(1, 0, 'ghost'), dot(2, 0, 'ghost'), dot(3, 2, 'ghost'), dot(4, 3, 'ghost'), dot(5, 1, 'ghost'), dot(5, 3, 'ghost')] }
-    };
-    // The bass site draws its pictures on four strings.
-    const line = (places, cls = 'is-shape') => ({ points: places.map(([string, fret]) => ({ string, fret })), cls });
-    if (onBass) Object.assign(pictures, {
-      notes: { from: 0, to: 5, markers: [dot(1, 3, 'root'), dot(3, 5, 'root'), dot(0, 3, 'other'), dot(2, 2, 'other'), dot(3, 2, 'other'), dot(2, 5, 'other'), dot(0, 5, 'other')] },
-      scales: { from: 4, to: 9, markers: [[0, 5, 'root'], [0, 8], [1, 5], [1, 7], [2, 5], [2, 7, 'root'], [3, 5], [3, 7]].map(([s, f, k]) => dot(s, f, k || 'other')) },
-      // Chord tones: A minor from its root to the octave and the third above it.
-      arpeggios: { from: 4, to: 9, markers: [[0, 5, 'root'], [0, 8, 'third'], [1, 7, 'fifth'], [2, 7, 'root'], [3, 5, 'third']].map(([s, f, k]) => dot(s, f, k)), links: [line([[0, 5], [0, 8], [1, 7], [2, 7], [3, 5]])] },
-      name: { from: 0, to: 4, markers: [[1, 3], [2, 2], [3, 0]].map(([string, fret]) => ({ string, fret, kind: 'target', label: '?' })) },
-      changes: { from: 1, to: 6, markers: [dot(1, 3, 'root'), dot(2, 2, 'third'), dot(2, 5, 'fifth'), dot(0, 2, 'other'), dot(0, 3, 'ghost')], links: [line([[1, 3], [2, 2], [2, 5], [0, 2]]), Object.assign(line([[0, 2], [0, 3]], 'is-move'), { arrow: true })] },
-      read: { from: 0, to: 4, markers: [[1, 3, 'root', '1'], [2, 2, 'third', '3'], [3, 0, 'fifth', '5'], [0, 3, 'fifth', '5']].map(([string, fret, kind, label]) => ({ string, fret, kind, label })) },
-      triads: { from: 1, to: 7, markers: [dot(1, 3, 'root'), dot(2, 2, 'third'), dot(3, 0, 'fifth'), dot(1, 7, 'third'), dot(2, 5, 'fifth'), dot(3, 5, 'root')].filter(m => m.fret >= 1), links: [line([[1, 7], [2, 5], [3, 5]])] },
-      // Octaves and tenths: two octaves, and one tenth from the lowest string to the highest.
-      thirds: { from: 2, to: 8, markers: [dot(0, 3, 'other'), dot(2, 5, 'other'), dot(1, 3, 'root'), dot(3, 5, 'root'), dot(0, 7, 'other'), dot(3, 8, 'third')], links: [line([[0, 3], [2, 5]]), line([[1, 3], [3, 5]]), line([[0, 7], [3, 8]])] },
-      fit: { from: 0, to: 4, markers: [dot(1, 3, 'root'), dot(2, 2, 'third'), dot(3, 0, 'fifth'), dot(0, 3, 'fifth'), dot(0, 1, 'ghost'), dot(1, 0, 'ghost'), dot(1, 2, 'ghost'), dot(2, 0, 'ghost'), dot(2, 3, 'ghost'), dot(3, 2, 'ghost')] }
-    });
-    FB.render(box, Object.assign({ tuning: onBass ? T.INSTRUMENTS.bass.tunings[4][0].midi : T.STANDARD, bare: true, orientation: 'horizontal' }, pictures[id]));
+    box.append(diagram(id));
     return box;
   }
   function home(main) {

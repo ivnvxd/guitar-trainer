@@ -19,6 +19,10 @@
       { href: '#/progress', text: 'Progress', current: current === 'progress' }]
       .concat(TRACKS.map(t => ({ href: `#/train/${t.id}`, text: t.short, current: current === t.id }))));
     nav.classList.add('page-subnav');
+    for (const tab of nav.querySelectorAll('a')) {
+      const id = tab.hash.split('/').pop();
+      tab.prepend(icon(id === 'train' ? 'today' : id, 'track-symbol'));
+    }
     return nav;
   }
   GT.trainNav = trainNav;
@@ -30,13 +34,24 @@
   const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
   // Small line icons, drawn in the current text color.
   const ICONS = {
+    today: 'M3 6h18v15H3zM7 3v6m10-6v6M3 11h18M8 16h3',
+    routine: 'M2 6l2 2 4-5M11 6h10M2 16l2 2 4-5m3 3h10',
+    path: 'M6 4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5M8.5 6.5H17a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h8m-2-3 3 3-3 3',
+    progress: 'M3 19V5m0 14h18M6 14l5-5 4 3 6-7',
+    ear: 'M4 10a8 8 0 1 1 13 6l-2 3a4 4 0 0 1-7-1M8 10a4 4 0 1 1 8 0M8 10q5 0 3 4',
+    neck: 'M3 5h18v14H3zM3 12h18M9 5v14m7-14v14',
+    keys: 'M12 3a9 9 0 1 0 .1 0M12 3v4m9 5h-4m-5 9v-4m-9-5h4M6 6l2 2m10-2-2 2m2 10-2-2M6 18l2-2',
+    rhythm: 'M9 17V6l11-3v11M9 9l11-3M9 17a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0M20 14a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0',
+    look: 'M12 7a5 5 0 1 0 .1 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+    sound: 'M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4',
+    about: 'M12 3a9 9 0 1 0 .1 0M12 11v6m0-10v.4',
     check: 'M5 12.5l4.5 4.5L19 7.5',
     cross: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
     plus: 'M12 5v14M5 12h14',
-    sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
-    grid: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z',
+    sliders: 'M3 7h9m6 0h3M3 17h3m6 0h9M15 4a3 3 0 1 0 0 6 3 3 0 1 0 0-6M9 14a3 3 0 1 0 0 6 3 3 0 1 0 0-6',
+    grid: 'M5 3h3q2 0 2 2v3q0 2-2 2h-3q-2 0-2-2v-3q0-2 2-2ZM5 14h3q2 0 2 2v3q0 2-2 2h-3q-2 0-2-2v-3q0-2 2-2ZM16 3h3q2 0 2 2v3q0 2-2 2h-3q-2 0-2-2v-3q0-2 2-2ZM16 14h3q2 0 2 2v3q0 2-2 2h-3q-2 0-2-2v-3q0-2 2-2Z',
     search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM20 20l-4.6-4.6',
-    train: 'M4 18V9m5 9V5m5 13v-6m5 6V8',
+    train: 'M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 1 0 0-19M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10M12 11.6v.8',
     share: 'M12 15V4M7.5 8.5L12 4l4.5 4.5M5 12.5V19h14v-6.5'
   };
   function icon(name, cls = '') {

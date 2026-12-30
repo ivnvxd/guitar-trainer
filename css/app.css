@@ -613,10 +613,36 @@ a.card[aria-current="true"], button.card[aria-pressed="true"] { border-color: va
 @media (hover: hover) { .topic:hover { border-color: var(--line-hover); transform: translateY(-1px); } }
 .topic-thumb { flex: 0 0 150px; pointer-events: none; }
 .topic-thumb svg { display: block; width: 100%; height: auto; }
-.thumb-circle { max-width: 104px; margin: 0 auto; }
-.thumb-circle circle { fill: var(--surface-3); }
-.thumb-circle .in-key { fill: color-mix(in srgb, var(--q-major) var(--q-mix), var(--surface-3)); }
-.thumb-circle .is-tonic { fill: var(--q-major); }
+/* The same optical weight at 18, 20 and 22 px. */
+@media (min-width:960px) {
+  .topbar nav .nav-icon { display:block; width:19px; height:19px; stroke-width:1.9; }
+  .topbar nav a[aria-current="true"] .nav-icon { color:var(--accent-text); }
+}
+.topbar :is(.metro-btn,.sound-btn) .icon { width:21px; height:21px; stroke-width:1.9; }
+.pref-heading, .page-subnav .lib-tabs a { display:flex; align-items:center; gap:7px; }
+.pref-heading .icon { color:var(--accent-text); width:21px; height:21px; stroke-width:1.9; }
+.page-subnav .track-symbol { stroke-width:1.9; }
+.page-subnav .lib-tabs a { justify-content:center; padding-inline:10px; }
+@media (max-width:950px) {
+  .page-subnav .lib-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .page-subnav .lib-tabs a { padding-inline:0; gap:4px; }
+}
+@media (max-width:520px) {
+  .page-subnav .lib-tabs a { flex-direction:column; gap:3px; padding-block:6px; }
+}
+.topic-art text { text-anchor:middle; font-weight:750; }
+.topic-art path, .topic-art .ring { stroke-linecap:round; stroke-linejoin:round; fill:none; }
+.topic-art .guide { stroke:var(--muted); stroke-opacity:.34; stroke-width:1.3; }
+.topic-art .ring, .topic-art .pen { stroke:var(--muted); stroke-width:2.6; }
+.topic-art .thread { stroke:var(--text); stroke-width:2.3; }
+.topic-art .accent-line { stroke:var(--accent-text); stroke-width:3; }
+.topic-art .tonic { fill:var(--accent-text); }
+.topic-art .third { fill:var(--third); }
+.topic-art .fifth { fill:var(--fifth); }
+.topic-art .quiet { fill:var(--muted); }
+.topic-art .raised { fill:var(--surface-3); }
+.topic-art .ink { fill:var(--text); }
+.topic-art .reverse { fill:var(--bg); }
 .topic-text { min-width: 0; }
 .topic-text h3 { margin: 0; font-size: 18px; font-weight: 700; }
 .topic-no { flex: none; display: inline-grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; background: var(--surface-3); color: var(--muted); font-size: 13px; font-weight: 700; letter-spacing: 0; }

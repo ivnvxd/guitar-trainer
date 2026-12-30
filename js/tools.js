@@ -176,7 +176,7 @@
   }
   // The button in the top bar, before the sound button: it opens the bar, and a second tap closes it.
   const topIcon = GT.fretboard.el('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' });
-  GT.fretboard.el('path', { d: 'M8.5 20h7l-2.4-15h-2.2zM12 15l5-8' }, topIcon);
+  GT.fretboard.el('path', { d: 'M4 21 8 3h5l1 5m2 6 1.5 7H4M10 17l10-13M16 9l2 1.5M7 17h6' }, topIcon);
   const topButton = h('button', { type: 'button', class: 'metro-btn', 'aria-pressed': 'false', 'aria-label': 'Metronome', title: 'Metronome', onclick: () => {
     if (clickBar.open) { A.stopMetronome(); practice = null; clickBar.open = false; } else clickBar.open = true;
     showClickBar();
