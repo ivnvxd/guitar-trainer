@@ -1904,6 +1904,11 @@ body.has-click-bar.has-routine .result-dock { bottom: calc(128px + env(safe-area
 }
 .page-head h1, .lib-title h1, .study h1 { letter-spacing: -.042em; line-height: 1.14; text-wrap: balance; }
 .lib-home .page-head { margin-bottom: 16px; }
+.lib-home .library-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; }
+.lib-home .library-intro { width:100%; }
+.library-dictionary { display:inline-flex; align-items:center; min-height:44px; gap:7px; color:var(--accent-text); font-size:15px; font-weight:600; text-decoration:none; }
+.library-dictionary::after { content:''; width:7px; height:7px; border:solid currentColor; border-width:1.5px 1.5px 0 0; transform:rotate(45deg); margin-right:4px; }
+.library-dictionary:hover { text-decoration:underline; text-underline-offset:4px; }
 .lib-home .search-box { margin-bottom: 12px; max-width: none; }
 .lib-home .search, .study .search { background-color: var(--panel); border: 1px solid var(--line-strong); border-radius: 14px; }
 .lib-home .search:focus, .study .search:focus { box-shadow: 0 0 0 5px var(--accent-soft); }
@@ -1987,7 +1992,6 @@ html:has(.board-view[open]) { overflow:hidden; }
   .fb-pos[role="button"]:active .fb-dot { animation:pick-note .16s ease-in-out; }
 }
 @media (max-width:600px) {
-  .desk > nav.desk-links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:0; }
   .desk-links .btn { padding-inline:8px; text-align:center; }
   .study { gap:12px; }
   .study details { padding-inline:13px; }

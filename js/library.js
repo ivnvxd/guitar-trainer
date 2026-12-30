@@ -3244,7 +3244,10 @@
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { const first = results.querySelector('a'); if (first) location.hash = first.getAttribute('href'); } });
     const last = lib.last || {};
     main.append(h('div', { class: 'lib-home' },
-      h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Library'), h('p', null, 'Every note, scale, chord and key, shown on the neck.', h('span', { class: 'lede-more' }, ' Choose a topic, then change the root and the type with one tap.')))),
+      h('div', { class: 'page-head' }, h('div', { class: 'library-intro' },
+        h('div', { class: 'library-heading' }, h('h1', null, 'Library'),
+          h('a', { class: 'library-dictionary', href: '#/library/glossary', 'aria-label': 'Music dictionary' }, 'Dictionary')),
+        h('p', null, 'Every note, scale, chord and key, shown on the neck.', h('span', { class: 'lede-more' }, ' Choose a topic, then change the root and the type with one tap.')))),
       h('div', { class: 'search-box' }, input, h('p', { class: 'small muted search-hint' }, onBass ? 'For example: Am7, D dorian, F# minor. ' : 'For example: Am7, D dorian, F# minor, E major triads. ', VIEWS.read ? h('a', { href: '#/library/read' }, 'New here? How to read the pictures') : null), results),
       GT.studio.desk(),
       // A shelf is a name and its pages. A page opens where you left it. The two tools of the last shelf keep
