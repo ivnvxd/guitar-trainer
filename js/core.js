@@ -301,6 +301,10 @@
   // string count in Settings, and in About.
   const SITES = { guitar: { name: 'Guitar Trainer', href: 'https://guitar.ivnv.io/' }, bass: { name: 'Bass Trainer', href: 'https://bass.ivnv.io/' } };
   const otherSite = SITES[instrument === 'bass' ? 'guitar' : 'bass'];
+  if (['preview-guitar-trainer.ivnv-xd.workers.dev', 'preview-bass-trainer.ivnv-xd.workers.dev'].includes(location.hostname)) {
+    const sibling = instrument === 'bass' ? 'guitar' : 'bass';
+    otherSite.href = `https://preview-${sibling}-trainer.ivnv-xd.workers.dev/`;
+  }
   // The string count is a setting: 6 or 7 on a guitar, 4 or 5 on a bass. Each count has its own list of tunings and
   // remembers its own tuning. A tuning is MIDI numbers, low string first. The capo is not part of it.
   const strings = () => T.stringCount(instrument, settings);
@@ -518,7 +522,10 @@
     return box;
   }
   // The other site at the page that is open here. A page that it does not have opens its nearest page or its start page.
-  const otherHref = () => otherSite.href + location.hash;
+  const labSources = new URLSearchParams(location.search).getAll('from');
+  const labSource = labSources.length === 1 && ['lab', 'preview'].includes(labSources[0]) ? labSources[0] : null;
+  const otherHref = (hash = location.hash) => otherSite.href + (labSource ? '?from=' + labSource : '') + hash;
+  GT.labSource = labSource;
   // The site name in the top bar is a small menu with both sites: this one goes to the Library, the other one to its
   // copy of the open page.
   const brand = document.querySelector('.brand');
@@ -528,7 +535,7 @@
     const top = h('summary', { class: 'brand', title: 'Guitar site or bass site' });
     top.append(...brand.childNodes, arrow);
     const here = h('a', { class: 'site-row', href: '#/library', 'aria-current': 'true', onclick: () => { menu.open = false; } }, siteMark(instrument, 'bm-here'), SITES[instrument].name, h('span', { class: 'site-row-on', 'aria-hidden': 'true' }, '✓'));
-    const there = h('a', { class: 'site-row', href: otherSite.href }, siteMark(instrument === 'bass' ? 'guitar' : 'bass', 'bm-there'), otherSite.name);
+    const there = h('a', { class: 'site-row', href: otherHref() }, siteMark(instrument === 'bass' ? 'guitar' : 'bass', 'bm-there'), otherSite.name);
     const menu = h('details', { class: 'brand-menu' }, top, h('div', { class: 'brand-list' }, here, there));
     menu.addEventListener('toggle', () => { if (menu.open) there.href = otherHref(); });
     document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });

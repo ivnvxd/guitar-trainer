@@ -3298,7 +3298,7 @@
               last[id] && TOPICS.includes(t) ? h('p', { class: 'topic-last' }, `You looked at: ${last[id].title}`) : null)));
         }))))),
       // The site for the other instrument, at the foot of the page.
-      h('p', { class: 'small muted lib-other' }, onBass ? 'Play guitar too? ' : 'Play bass too? ', h('a', { href: GT.otherSite.href }, GT.otherSite.name), onBass ? ' has these pages for 6 and 7 strings, with chords and CAGED.' : ' has these pages for a bass with 4 or 5 strings.')));
+      h('p', { class: 'small muted lib-other' }, onBass ? 'Play guitar too? ' : 'Play bass too? ', h('a', { href: GT.otherHref('') }, GT.otherSite.name), onBass ? ' has these pages for 6 and 7 strings, with chords and CAGED.' : ' has these pages for a bass with 4 or 5 strings.')));
     document.title = `Library · ${GT.siteName}`;
   }
 

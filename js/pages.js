@@ -278,7 +278,7 @@
         h('p', { class: 'small muted' }, `Horizontal: the nut on the left and the high ${names[names.length - 1]} on top, like tab. On a phone a long neck scrolls sideways. Vertical: the nut on top and the low ${names[0]} on the left, like a chord chart. On a phone, a switch beside each neck changes this too.`),
         D.field('Frets in the library', GT.segmented('Frets', [[12, '12'], [15, '15'], [24, '24']], settings.frets, v => set({ frets: v }))),
         D.field('Strings', GT.segmented('Strings', counts.map(n => [n, String(n)]), count, v => set({ strings: v }))),
-        h('p', { class: 'small muted' }, OTHER.strings, h('a', { href: OTHER.href }, OTHER.name), '.'),
+        h('p', { class: 'small muted' }, OTHER.strings, h('a', { href: GT.otherHref('') }, OTHER.name), '.'),
         D.field('Tuning', tuning),
         custom,
         bass ? null : D.field('Capo', capo),
